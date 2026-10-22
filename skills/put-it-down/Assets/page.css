@@ -1,0 +1,124 @@
+/*
+ * House style for captured pages. Inline this whole file into a <style> block.
+ * Reading column, serif, theme aware. Every colour is a token defined on :root and
+ * redefined under prefers-color-scheme: dark, so nothing is defined only inside a
+ * media query and the page never borrows the host's theme.
+ */
+
+:root {
+  --bg: #fbfaf8;
+  --fg: #1b1a18;
+  --muted: #6b6862;
+  --rule: #e0dcd4;
+  --card: #ffffff;
+  --accent: #7a5c2e;
+  --good: #2f6b3f;
+  --bad: #97372c;
+  --warn: #8a6d1f;
+  --code-bg: #f3f0ea;
+}
+@media (prefers-color-scheme: dark) {
+  :root {
+    --bg: #161513;
+    --fg: #e8e5df;
+    --muted: #9b968c;
+    --rule: #2e2c28;
+    --card: #1e1d1a;
+    --accent: #c9a35f;
+    --good: #7db98c;
+    --bad: #e08c7d;
+    --warn: #d8b558;
+    --code-bg: #232120;
+  }
+}
+
+* { box-sizing: border-box; }
+body {
+  margin: 0; padding: 3rem 1.25rem 6rem;
+  background: var(--bg); color: var(--fg);
+  font: 16px/1.65 ui-serif, Georgia, "Iowan Old Style", serif;
+}
+main { max-width: 52rem; margin: 0 auto; }
+
+h1 { font-size: 2rem; line-height: 1.2; margin: 0 0 .4rem; letter-spacing: -.01em; }
+h2 {
+  font-size: 1.25rem; margin: 3rem 0 .75rem; padding-top: 1.25rem;
+  border-top: 1px solid var(--rule); letter-spacing: -.005em;
+}
+h3 { font-size: 1rem; margin: 1.75rem 0 .4rem; }
+p, li { margin: .6rem 0; }
+ul { padding-left: 1.15rem; }
+
+.sub { color: var(--muted); font-size: .95rem; margin: 0 0 2rem; }
+.lede { font-size: 1.1rem; }
+.kicker {
+  display: inline-block; font: 600 .72rem/1 ui-sans-serif, system-ui, sans-serif;
+  text-transform: uppercase; letter-spacing: .08em; color: var(--accent);
+  margin-bottom: .5rem;
+}
+.tag {
+  display: inline-block; font: 600 .68rem/1 ui-sans-serif, system-ui, sans-serif;
+  text-transform: uppercase; letter-spacing: .06em; color: var(--muted);
+  border: 1px solid var(--rule); border-radius: 3px; padding: .25em .5em;
+  margin-left: .5rem; vertical-align: middle;
+}
+
+code, .mono {
+  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+  font-size: .87em; background: var(--code-bg); padding: .1em .35em; border-radius: 3px;
+}
+pre {
+  background: var(--code-bg); border: 1px solid var(--rule); border-radius: 6px;
+  padding: .9rem 1rem; overflow-x: auto; font-size: .82rem; line-height: 1.5;
+  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+}
+pre code { background: none; padding: 0; font-size: 1em; }
+
+table { border-collapse: collapse; width: 100%; margin: 1rem 0; font-size: .92rem; }
+th, td { text-align: left; padding: .5rem .6rem; border-bottom: 1px solid var(--rule); vertical-align: top; }
+th { font-weight: 600; color: var(--muted); font-size: .8rem; text-transform: uppercase; letter-spacing: .04em; }
+/* overflow-x:auto alone implies overflow-y:auto, and at a fractional device scale a table that
+   exactly fills its box overflows by a subpixel, which draws both scrollbars over the last row. */
+.wrap { overflow-x: auto; overflow-y: hidden; }
+
+.card {
+  background: var(--card); border: 1px solid var(--rule); border-radius: 8px;
+  padding: 1rem 1.15rem; margin: 1.25rem 0;
+}
+.card h3 { margin-top: 0; }
+.card.flag { border-left: 3px solid var(--warn); }
+.card.risk { border-left: 3px solid var(--bad); }
+
+.ok { color: var(--good); font-weight: 600; }
+.no { color: var(--bad); font-weight: 600; }
+
+blockquote {
+  margin: 1rem 0; padding: .4rem 0 .4rem 1rem;
+  border-left: 3px solid var(--accent); color: var(--muted); font-style: italic;
+}
+footer { margin-top: 4rem; padding-top: 1rem; border-top: 1px solid var(--rule); color: var(--muted); font-size: .85rem; }
+
+/*
+ * Box diagrams. Stacked bands of labelled boxes, for showing layers and flow without
+ * an image and without ASCII art. Boxes reflow to one column on narrow screens.
+ */
+.arch { margin: 1.5rem 0; font-family: ui-sans-serif, system-ui, sans-serif; }
+.band {
+  border: 1px solid var(--rule); border-radius: 8px; background: var(--card);
+  padding: .7rem .8rem;
+}
+.band > .bl {
+  display: block; font: 600 .68rem/1 ui-sans-serif, system-ui, sans-serif;
+  text-transform: uppercase; letter-spacing: .07em; color: var(--accent); margin-bottom: .55rem;
+}
+.boxes { display: flex; flex-wrap: wrap; gap: .5rem; }
+.box {
+  flex: 1 1 8rem; border: 1px solid var(--rule); border-radius: 5px;
+  padding: .45rem .6rem; font-size: .82rem; background: var(--bg);
+}
+.box span { display: block; color: var(--muted); font-size: .74rem; margin-top: .15rem; }
+.arrow { text-align: center; color: var(--muted); font-size: 1rem; line-height: 1.6; }
+.split { display: flex; gap: .8rem; align-items: stretch; flex-wrap: wrap; }
+.split > .band { flex: 1 1 20rem; }
+.split > .band.side { flex: 0 1 15rem; }
+@media (max-width: 40rem) { .box { flex-basis: 100%; } }

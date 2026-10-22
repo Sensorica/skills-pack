@@ -1,0 +1,14 @@
+{
+  "name": "brainstorm-board-tools",
+  "private": true,
+  "type": "module",
+  "dependencies": {
+    "@excalidraw/excalidraw": "^0.18.1",
+    "@excalidraw/mermaid-to-excalidraw": "^2.2.2",
+    "react": "^19.3.0",
+    "react-dom": "^19.3.0"
+  },
+  "devDependencies": {
+    "happy-dom": "^20.14.5"
+  }
+}

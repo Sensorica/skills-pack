@@ -1,0 +1,201 @@
+# ImplIssueAction.yml — Reusable template
+#
+# PURPOSE
+#   When a PR containing "Impl #N" in its body is merged, moves the referenced
+#   GitHub issue(s) to a specified status on a GitHub Projects V2 board.
+#
+# HOW TO DEPLOY
+#   1. Copy to .github/workflows/ in your project repository.
+#   2. Replace every <<PLACEHOLDER>> value (see list below).
+#   3. Add a repository secret named PROJECT_TOKEN (PAT with "project" + "repo" scopes).
+#   4. Ensure .github/ is not in .gitignore — workflows must be committed to run.
+#   5. Commit and push.
+#
+# PLACEHOLDERS
+#   <<ORG_LOGIN>>         GitHub organisation login, e.g. happenings-community
+#   <<PROJECT_NUMBER>>    Integer project number from the project URL
+#   <<STATUS_FIELD_NAME>> Exact name of the Status option, e.g. "Tests and Documentation"
+#
+# REQUIRED SECRET
+#   PROJECT_TOKEN — GitHub PAT with scopes: project (read/write) + repo (read)
+#   Classic PATs: check "repo" + "project" boxes.
+#   Fine-grained PATs: needs "Projects (read/write)" at org level + "Issues (read)" at repo level.
+#   Add at: Settings → Secrets and variables → Actions → New repository secret
+#
+# LIMITATIONS
+#   - Only processes issues already on the project board; others are skipped with a log message.
+#   - Pagination is limited to first 100 project items. Increase `first:` value for larger boards.
+
+name: git
+
+on:
+  pull_request:
+    types: [closed]
+
+jobs:
+  move-impl-issues:
+    # Only run when the PR was actually merged (not just closed/abandoned)
+    if: github.event.pull_request.merged == true
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Parse Impl issue numbers from PR body
+        id: parse
+        env:
+          PR_BODY: ${{ github.event.pull_request.body }}
+        run: |
+          # Match "Impl #N" case-insensitively, with or without whitespace before #
+          # Second grep extracts just the digits; sort -u deduplicates
+          ISSUE_NUMBERS=$(echo "$PR_BODY" \
+            | grep -oiE 'impl\s*#[0-9]+' \
+            | grep -oE '[0-9]+' \
+            | sort -u \
+            | tr '\n' ' ' \
+            | xargs)
+          echo "Found issue numbers: ${ISSUE_NUMBERS:-none}"
+          echo "issue_numbers=${ISSUE_NUMBERS}" >> "$GITHUB_OUTPUT"
+
+      - name: Move each Impl issue to target status
+        if: steps.parse.outputs.issue_numbers != ''
+        env:
+          GH_TOKEN: ${{ secrets.PROJECT_TOKEN }}
+          ORG_LOGIN: <<ORG_LOGIN>>
+          PROJECT_NUMBER: <<PROJECT_NUMBER>>
+          STATUS_FIELD_NAME: <<STATUS_FIELD_NAME>>
+          ISSUE_NUMBERS: ${{ steps.parse.outputs.issue_numbers }}
+          REPO_OWNER: ${{ github.repository_owner }}
+          REPO_NAME: ${{ github.event.repository.name }}
+        run: |
+          set -euo pipefail
+
+          # ── Step 1: Resolve project node ID and Status field + option IDs ────────
+
+          echo "Fetching project metadata for ${ORG_LOGIN} project #${PROJECT_NUMBER}..."
+
+          PROJECT_META=$(gh api graphql -f query='
+            query($org: String!, $number: Int!) {
+              organization(login: $org) {
+                projectV2(number: $number) {
+                  id
+                  fields(first: 30) {
+                    nodes {
+                      ... on ProjectV2SingleSelectField {
+                        id
+                        name
+                        options { id name }
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          ' -f org="$ORG_LOGIN" -F number="$PROJECT_NUMBER")
+
+          PROJECT_ID=$(echo "$PROJECT_META" | jq -r '.data.organization.projectV2.id')
+          if [ -z "$PROJECT_ID" ] || [ "$PROJECT_ID" = "null" ]; then
+            echo "ERROR: Project ${PROJECT_NUMBER} not found in org ${ORG_LOGIN}."
+            echo "Verify PROJECT_TOKEN has 'project' scope and org/number are correct."
+            exit 1
+          fi
+          echo "Project ID: $PROJECT_ID"
+
+          STATUS_FIELD_ID=$(echo "$PROJECT_META" \
+            | jq -r '.data.organization.projectV2.fields.nodes[] | select(.name == "Status") | .id')
+          TARGET_OPTION_ID=$(echo "$PROJECT_META" \
+            | jq -r --arg name "$STATUS_FIELD_NAME" \
+              '.data.organization.projectV2.fields.nodes[]
+                | select(.name == "Status") | .options[] | select(.name == $name) | .id')
+
+          if [ -z "$STATUS_FIELD_ID" ] || [ "$STATUS_FIELD_ID" = "null" ]; then
+            echo "ERROR: Status field not found in project ${PROJECT_NUMBER}. Available fields:"
+            echo "$PROJECT_META" | jq -r '.data.organization.projectV2.fields.nodes[].name // empty'
+            exit 1
+          fi
+          if [ -z "$TARGET_OPTION_ID" ] || [ "$TARGET_OPTION_ID" = "null" ]; then
+            echo "ERROR: Status option '${STATUS_FIELD_NAME}' not found. Available options:"
+            echo "$PROJECT_META" | jq -r \
+              '.data.organization.projectV2.fields.nodes[] | select(.name == "Status") | .options[].name'
+            exit 1
+          fi
+
+          echo "Status field ID: $STATUS_FIELD_ID"
+          echo "Target option '${STATUS_FIELD_NAME}' ID: $TARGET_OPTION_ID"
+
+          # ── Step 2: For each issue, find its project item and update Status ──────
+
+          for ISSUE_NUM in $ISSUE_NUMBERS; do
+            echo ""
+            echo "Processing issue #${ISSUE_NUM}..."
+
+            # Resolve issue node ID and title in one query
+            ISSUE_DATA=$(gh api graphql -f query='
+              query($owner: String!, $repo: String!, $number: Int!) {
+                repository(owner: $owner, name: $repo) {
+                  issue(number: $number) { id title }
+                }
+              }
+            ' -f owner="$REPO_OWNER" -f repo="$REPO_NAME" -F number="$ISSUE_NUM")
+
+            ISSUE_NODE_ID=$(echo "$ISSUE_DATA" | jq -r '.data.repository.issue.id // empty')
+            ISSUE_TITLE=$(echo "$ISSUE_DATA" | jq -r '.data.repository.issue.title // empty')
+
+            if [ -z "$ISSUE_NODE_ID" ]; then
+              echo "  SKIP: Issue #${ISSUE_NUM} not found in ${REPO_OWNER}/${REPO_NAME}."
+              continue
+            fi
+            echo "  Title: ${ISSUE_TITLE}"
+
+            # Search for this issue's project item (first 100 items)
+            ITEM_ID=$(gh api graphql -f query='
+              query($projectId: ID!) {
+                node(id: $projectId) {
+                  ... on ProjectV2 {
+                    items(first: 100) {
+                      nodes {
+                        id
+                        content { ... on Issue { id } }
+                      }
+                    }
+                  }
+                }
+              }
+            ' -f projectId="$PROJECT_ID" \
+              | jq -r --arg issueId "$ISSUE_NODE_ID" \
+                '.data.node.items.nodes[] | select(.content.id == $issueId) | .id // empty')
+
+            if [ -z "$ITEM_ID" ]; then
+              echo "  SKIP: Issue #${ISSUE_NUM} is not on project board #${PROJECT_NUMBER}."
+              echo "        Add it to the board manually if status tracking is needed."
+              continue
+            fi
+            echo "  Project item ID: $ITEM_ID"
+
+            # Update the Status field for this item
+            UPDATE_RESULT=$(gh api graphql -f query='
+              mutation($projectId: ID!, $itemId: ID!, $fieldId: ID!, $optionId: String!) {
+                updateProjectV2ItemFieldValue(input: {
+                  projectId: $projectId
+                  itemId: $itemId
+                  fieldId: $fieldId
+                  value: { singleSelectOptionId: $optionId }
+                }) {
+                  projectV2Item { id }
+                }
+              }
+            ' -f projectId="$PROJECT_ID" -f itemId="$ITEM_ID" \
+              -f fieldId="$STATUS_FIELD_ID" -f optionId="$TARGET_OPTION_ID")
+
+            UPDATED=$(echo "$UPDATE_RESULT" \
+              | jq -r '.data.updateProjectV2ItemFieldValue.projectV2Item.id // empty')
+
+            if [ -n "$UPDATED" ]; then
+              echo "  OK: Issue #${ISSUE_NUM} → '${STATUS_FIELD_NAME}'"
+            else
+              echo "  ERROR: Mutation failed for issue #${ISSUE_NUM}."
+              echo "  Response: $UPDATE_RESULT"
+              exit 1
+            fi
+          done
+
+          echo ""
+          echo "Done."

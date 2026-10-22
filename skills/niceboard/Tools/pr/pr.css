@@ -1,0 +1,332 @@
+/* The PR Niceboard: an editor, not a wall. Every colour comes from the project's theme tokens. */
+* { box-sizing: border-box }
+html, body { margin: 0; height: 100% }
+body.prb {
+  --code-bg: color-mix(in srgb, var(--bg) 70%, #000 30%);
+  --row-add: color-mix(in srgb, var(--ok) 15%, transparent);
+  --row-add-strong: color-mix(in srgb, var(--ok) 30%, transparent);
+  --row-del: color-mix(in srgb, var(--bad) 15%, transparent);
+  --row-del-strong: color-mix(in srgb, var(--bad) 30%, transparent);
+  --hl: color-mix(in srgb, var(--accent) 22%, transparent);
+  --sans: system-ui, -apple-system, "Segoe UI", Inter, sans-serif;
+  --mono: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  background: var(--bg); color: var(--ink); font: 14px/1.45 var(--sans); overflow: hidden;
+}
+@media (prefers-color-scheme: light) { body.prb { --code-bg: color-mix(in srgb, var(--bg) 35%, #fff 65%) } }
+/* links mixed toward the ink: the bare accent reads at about 2.3:1 on the dark panels, under AA */
+a { color: color-mix(in srgb, var(--accent) 45%, var(--ink)); text-underline-offset: 2px }
+code { font-family: var(--mono); font-size: .9em }
+/* inline code in prose (cards, threads, the overview, the drawer's chat) gets its own chip, so a name reads
+   as code at a glance (text 8:1 or more, border about 3:1 on the card, both themes); fenced blocks and the diff keep their frames */
+body.prb :not(pre) > code, body.prb #liveMsgs .m code { padding: .05em .35em; border: 1px solid color-mix(in srgb, var(--accent) 60%, var(--panel)); border-radius: 4px; background: color-mix(in srgb, var(--accent) 26%, var(--panel)); color: var(--ink); font: .88em/1.3 var(--mono); overflow-wrap: anywhere }
+button { font: inherit; color: inherit }
+.dim { color: var(--dim) }
+.sp { flex: 1 }
+
+/* The app fills the window and ignores body padding, so Live's bottom room never pushes the status bar off. */
+.app { position: fixed; inset: 0; display: grid; grid-template-rows: auto 1fr auto; min-height: 0 }
+
+/* ── top bar ── */
+.bar { display: flex; align-items: center; gap: .6rem; padding: .45rem .8rem; background: var(--panel); border-bottom: 1px solid var(--line); min-width: 0 }
+.bar > * { flex: none }
+.bar .pr-id { font-size: .8rem; text-transform: uppercase; letter-spacing: .06em; color: var(--dim) }
+.bar .pr-id b { color: var(--ink); letter-spacing: 0 }
+.bar .name { color: var(--ink); text-decoration: none; flex: 0 1 auto; font-weight: 650; min-width: 6ch; max-width: 46ch; overflow: hidden; text-overflow: ellipsis; white-space: nowrap }
+.bar .refs { flex: 0 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; color: var(--dim); font-size: .85rem; white-space: nowrap }
+.bar .sp { flex: 1 1 0 }
+.bar #saved { color: var(--dim); font-size: .8rem }
+.btn { padding: .28rem .7rem; border: 1px solid var(--line); border-radius: 6px; background: var(--bg); cursor: pointer; font-size: .85rem }
+.btn:hover { border-color: var(--accent) }
+.pill { display: inline-flex; align-items: center; gap: .3rem; padding: .1rem .55rem; border-radius: 999px; border: 1px solid var(--line); font-size: .78rem; text-decoration: none; color: var(--ink); white-space: nowrap }
+.pill.ok { border-color: var(--ok); color: var(--ok) }
+.pill.warn { border-color: var(--warn); color: var(--warn) }
+.pill.bad { border-color: var(--bad); color: var(--bad) }
+
+/* ── the four columns ── */
+.ide { display: grid; grid-template-columns: 52px minmax(200px, 270px) minmax(0, 1fr) clamp(280px, 26vw, 360px); min-height: 0; transition: grid-template-columns .22s ease }
+.acts { display: flex; flex-direction: column; gap: .2rem; padding: .4rem .3rem; background: var(--panel); border-right: 1px solid var(--line) }
+.acts button { display: flex; flex-direction: column; align-items: center; gap: .1rem; padding: .45rem 0; border: 0; border-left: 2px solid transparent; background: none; cursor: pointer; color: var(--dim); font-size: 1.05rem }
+.acts button i { font-style: normal; font-size: .62rem; letter-spacing: .03em }
+.acts button.on, .acts button:hover { color: var(--ink); border-left-color: var(--accent) }
+.acts [data-tab-go] { margin-bottom: .4rem; padding-bottom: .6rem; border-bottom: 1px solid var(--line) }
+#viewAs button { font-size: .8rem; padding: .15rem .65rem }
+body.view-author #viewAs [data-view-as="author"], body.view-review #viewAs [data-view-as="review"] { background: var(--hl); color: var(--ink); font-weight: 600 }
+.side, .panel { overflow: auto; background: color-mix(in srgb, var(--panel) 60%, var(--bg)); min-height: 0 }
+.side { border-right: 1px solid var(--line); overflow-x: hidden }
+.panel { border-left: 1px solid var(--line) }
+.sec-h { position: sticky; top: 0; z-index: 2; display: flex; align-items: baseline; gap: .5rem; padding: .55rem .8rem .4rem; background: inherit; font-size: .72rem; font-weight: 700; letter-spacing: .07em; text-transform: uppercase; color: var(--dim) }
+.sec-h .n { margin-left: auto; font-weight: 500; letter-spacing: 0; text-transform: none }
+
+/* the right panel folds away, and the editor takes its width */
+body.panel-off .ide { grid-template-columns: 52px minmax(200px, 270px) minmax(0, 1fr) 0px }
+.ide > .panel { transition: opacity .22s ease, visibility 0s }
+body.panel-off .panel { opacity: 0; visibility: hidden; overflow: hidden; transition: opacity .22s ease, visibility 0s linear .22s }
+@media (prefers-reduced-motion: reduce) { .ide, .ide > .panel, body.panel-off .panel { transition: none } }
+
+/* file tree */
+.tree { list-style: none; margin: 0; padding: 0 0 .6rem; font-size: .86rem }
+.tree li { list-style: none }
+.tree .dir, .tree .file { display: flex; align-items: center; gap: .35rem; width: 100%; padding: .16rem .6rem .16rem calc(.6rem + var(--depth, 0) * .85rem); border: 0; background: none; text-align: left; cursor: pointer; white-space: nowrap }
+.tree .dir { color: var(--dim) }
+.tree .dir::before { content: "▾"; font-size: .7rem; width: .7rem }
+.tree .dir.shut::before { content: "▸" }
+.tree .file:hover, .tree .dir:hover { background: var(--hl) }
+.tree .file.on { background: var(--hl); box-shadow: inset 2px 0 var(--accent) }
+.tree .file .fn { overflow: hidden; text-overflow: ellipsis; min-width: 0 }
+.tree .file.viewed .fn { color: var(--dim); text-decoration: line-through; text-decoration-color: color-mix(in srgb, var(--dim) 60%, transparent) }
+.tree .st { flex: none; width: 1rem; font: 700 .72rem var(--mono); text-align: center }
+.st.M { color: var(--warn) } .st.A { color: var(--ok) } .st.D { color: var(--bad) } .st.R { color: var(--accent) }
+.tree .meta { margin-left: auto; display: flex; gap: .3rem; flex: none; font: .72rem var(--mono) }
+.add { color: var(--ok) } .del { color: var(--bad) }
+.badge { padding: 0 .35rem; border-radius: 999px; font: 700 .68rem/1.4 var(--sans); background: var(--line); color: var(--ink) }
+.badge.critical { background: #7a0f1f; color: #fff; box-shadow: 0 0 0 1px var(--bad) } .badge.high { background: var(--bad); color: #fff } .badge.medium { background: var(--warn); color: #000 } .badge.low { background: var(--accent); color: #fff } .badge.nit { background: var(--idle); color: #fff }
+.badge.me { background: none; border: 1px solid var(--accent); color: var(--accent) }
+.tree .changed .fn { color: var(--ink); font-weight: 600 }
+.filter { display: block; width: calc(100% - 1.6rem); margin: 0 .8rem .4rem; padding: .3rem .5rem; border: 1px solid var(--line); border-radius: 6px; background: var(--bg); color: var(--ink); font: .85rem var(--sans) }
+.commit { padding: .45rem .8rem; border-bottom: 1px solid var(--line); font-size: .85rem }
+.commit code { color: var(--accent) }
+.commit .who { color: var(--dim); font-size: .78rem }
+
+/* ── editor ── */
+.ed { display: grid; grid-template-rows: auto auto 1fr; min-width: 0; min-height: 0; background: var(--code-bg) }
+.tabs { display: flex; overflow-x: auto; background: var(--panel); border-bottom: 1px solid var(--line); scrollbar-width: thin }
+.tab { display: flex; align-items: center; gap: .4rem; padding: .4rem .5rem .4rem .8rem; border: 0; border-right: 1px solid var(--line); background: none; cursor: pointer; white-space: nowrap; font-size: .83rem; color: var(--dim) }
+.tab.on { background: var(--code-bg); color: var(--ink); box-shadow: inset 0 2px var(--accent) }
+.tab .x { padding: 0 .25rem; border-radius: 3px; opacity: .55 }
+.tab .x:hover { background: var(--hl); opacity: 1 }
+.crumbs { display: flex; align-items: center; gap: .6rem; padding: .3rem .8rem; font: .8rem var(--mono); color: var(--dim); border-bottom: 1px solid var(--line); min-height: 1.9rem; flex-wrap: wrap }
+.crumbs .sp { flex: 1 }
+.crumbs .chip { white-space: nowrap; font-family: var(--sans) }
+.crumbs label { font-family: var(--sans); display: inline-flex; gap: .3rem; align-items: center; cursor: pointer }
+.seg { display: inline-flex; border: 1px solid var(--line); border-radius: 6px; overflow: hidden; font-family: var(--sans) }
+.seg button { padding: .1rem .55rem; border: 0; background: none; cursor: pointer; font-size: .78rem; color: var(--dim) }
+.seg button.on { background: var(--hl); color: var(--ink) }
+.view { overflow: auto; min-height: 0; position: relative }
+
+/* diff table */
+table.diff { width: 100%; border-collapse: collapse; table-layout: fixed; font: 12.5px/1.55 var(--mono) }
+table.diff col.no { width: 3.6rem }
+table.diff td { padding: 0 .6rem; vertical-align: top; white-space: pre-wrap; overflow-wrap: anywhere; tab-size: 4 }
+table.diff td.no { padding: 0 .5rem 0 0; text-align: right; color: var(--idle); user-select: none; cursor: pointer; position: relative; border-right: 1px solid var(--line) }
+table.diff td.no:hover { color: var(--accent) }
+table.diff td.no:hover::before { content: "+"; position: absolute; left: .2rem; top: 0; width: 1rem; height: 1.2rem; border-radius: 3px; background: var(--accent); color: #fff; text-align: center; font-weight: 700; line-height: 1.2rem }
+table.diff td.no:empty { cursor: default } table.diff td.no:empty::before { display: none }
+table.diff tr.a td.R, table.diff tr.m td.R { background: var(--row-add) }
+table.diff tr.a td.no.R, table.diff tr.m td.no.R { background: var(--row-add-strong); color: var(--ink) }
+table.diff tr.d td.L, table.diff tr.m td.L { background: var(--row-del) }
+table.diff tr.d td.no.L, table.diff tr.m td.no.L { background: var(--row-del-strong); color: var(--ink) }
+table.diff tr.a td.L:not(.no), table.diff tr.d td.R:not(.no) { background: repeating-linear-gradient(135deg, transparent 0 6px, color-mix(in srgb, var(--line) 35%, transparent) 6px 7px) }
+table.diff td.L.code { border-right: 1px solid var(--line) }
+/* a selection in progress: a solid accent wash over its own side, drawn over any diff colour, with an accent
+   bar on its line numbers and a frame at its two ends, so the block reads at a glance on green and red rows */
+table.diff td.selc { background: color-mix(in srgb, var(--accent) 38%, var(--code-bg)) !important; color: var(--ink) }
+table.diff td.no.selc { box-shadow: inset 4px 0 var(--accent); font-weight: 700 }
+table.diff td.selTop { border-top: 2px solid var(--accent) }
+table.diff td.selEnd { border-bottom: 2px solid var(--accent) }
+table.diff { user-select: text }
+table.diff.dragging { user-select: none; cursor: ns-resize }
+/* a saved block comment keeps a band on its line numbers */
+table.diff tr.inrange td.no { box-shadow: inset 4px 0 color-mix(in srgb, var(--ok) 70%, var(--ink)) }
+table.diff td.code { cursor: text }
+body.alt-down table.diff td.code { cursor: pointer }
+table.diff tr.flash td { animation: flash 1.6s ease-out }
+@keyframes flash { 0% { background: color-mix(in srgb, var(--accent) 45%, transparent) } }
+table.diff.unified td.code::before { display: inline-block; width: 1ch; margin-left: -1ch; color: var(--dim) }
+table.diff.unified tr.ua td.code::before { content: "+"; color: var(--ok) }
+table.diff.unified tr.ud td.code::before { content: "−"; color: var(--bad) }
+table.diff.unified tr.ua td { background: var(--row-add) } table.diff.unified tr.ud td { background: var(--row-del) }
+tr.fold td { padding: .15rem .8rem; background: color-mix(in srgb, var(--accent) 9%, transparent); color: var(--dim); font-family: var(--sans); font-size: .78rem; cursor: pointer }
+tr.fold td:hover { color: var(--ink) }
+tr.note td { padding: .35rem .8rem .5rem; background: var(--bg); font-family: var(--sans); font-size: .87rem; white-space: normal }
+.nfold { font: .72rem/1.2 var(--sans); color: var(--dim); background: transparent; border: 1px solid var(--line); border-radius: 999px; padding: .1rem .5rem; cursor: pointer }
+.nfold:hover, .nfold:focus-visible { color: var(--ink); border-color: var(--accent) }
+tr.note:not(.folded) .nfold { float: right; margin: .1rem 0 .2rem .5rem }
+tr.note.folded td { padding: .15rem .8rem }
+/* token colours, prefixed t so they never meet a row class; mixed toward the ink so they hold AA on the code
+   background in both themes. Only comments are grey and italic: nothing else may look like one. */
+table.diff td.code, pre.file { color: var(--ink) }
+.tk { color: color-mix(in srgb, var(--accent) 55%, var(--ink)); font-weight: 600 }
+.ts { color: color-mix(in srgb, var(--ok) 60%, var(--ink)) }
+.tn { color: color-mix(in srgb, var(--warn) 70%, var(--ink)) }
+.tc { color: var(--dim); font-style: italic }
+.tf { color: color-mix(in srgb, #4fb3d9 65%, var(--ink)) }
+.tb { color: color-mix(in srgb, var(--warn) 45%, var(--ink)) }
+.to { color: color-mix(in srgb, var(--ink) 78%, var(--accent)) }
+
+/* a finding or a comment, inline under its line */
+.ann { max-width: 62rem; border: 1px solid var(--line); border-left: 4px solid var(--accent); border-radius: 6px; background: var(--panel); padding: .45rem .7rem; margin: .1rem 0 }
+.ann + .ann { margin-top: .4rem }
+.ann.critical { border-left-color: #7a0f1f; border-left-width: 5px } .ann.high { border-left-color: var(--bad) } .ann.medium { border-left-color: var(--warn) } .ann.low { border-left-color: var(--accent) } .ann.nit { border-left-color: var(--idle) }
+.ann.dismissed { opacity: .55 }
+.ann-h { display: flex; align-items: center; gap: .5rem; flex-wrap: wrap }
+.ann-h b { font-weight: 650 }
+.ann-h .who { font-size: .72rem; text-transform: uppercase; letter-spacing: .06em; color: var(--dim) }
+.ann .body > :first-child { margin-top: .3rem } .ann .body > :last-child { margin-bottom: 0 }
+.ann .body p { margin: .35rem 0 }
+.acts-row { display: flex; gap: .35rem; margin-top: .4rem; flex-wrap: wrap }
+.chip { padding: .1rem .55rem; border: 1px solid var(--line); border-radius: 999px; background: var(--bg); cursor: pointer; font-size: .78rem }
+.chip:hover { border-color: var(--accent) }
+.chip.on { border-color: var(--accent); background: var(--hl); color: var(--ink); font-weight: 600 }
+.ann textarea, .panel textarea, .cbox textarea { display: block; width: 100%; margin-top: .4rem; padding: .4rem .5rem; border: 1px solid var(--line); border-radius: 6px; background: var(--bg); color: var(--ink); font: .88rem/1.45 var(--sans); resize: vertical; min-height: 2.6rem }
+.ann textarea:focus, .panel textarea:focus { outline: 2px solid color-mix(in srgb, var(--accent) 60%, transparent); outline-offset: 0 }
+.ann.mine { border-left-color: var(--ok) }
+.ann.inreview { border-left-color: var(--ok); background: color-mix(in srgb, var(--ok) 10%, var(--panel)) }
+.badge.rv { background: var(--ok); color: #000 }
+.badge.rev { background: none; border: 1px solid var(--warn); color: color-mix(in srgb, var(--warn) 60%, var(--ink)) }
+.chip.go { font-weight: 600 }
+.chip:disabled { opacity: .5; cursor: default; border-color: var(--line) }
+.cnote { font-size: .75rem; align-self: center }
+/* a thread under a finding or a comment: their words, then my answer, each marked */
+.reply { margin: .45rem 0 0; padding: .35rem .6rem; border-radius: 6px; font-size: .87rem }
+.reply .who { display: block; font-size: .7rem; text-transform: uppercase; letter-spacing: .06em; color: color-mix(in srgb, var(--dim) 55%, var(--ink)) }
+.reply.claude { background: color-mix(in srgb, var(--accent) 12%, var(--bg)); border-left: 3px solid var(--accent) }
+.reply.you { background: color-mix(in srgb, var(--ok) 10%, var(--bg)); border-left: 3px solid var(--ok) }
+.reply .body p { margin: .2rem 0 }
+.state-chip { padding: 0 .45rem; border-radius: 999px; font: 600 .68rem/1.5 var(--sans); border: 1px solid var(--line); color: color-mix(in srgb, var(--dim) 55%, var(--ink)) }
+.state-chip.sent { border-color: var(--accent); color: color-mix(in srgb, var(--accent) 45%, var(--ink)) }
+.state-chip.answered { border-color: var(--accent); background: color-mix(in srgb, var(--accent) 25%, transparent); color: var(--ink) }
+.state-chip.folded, .state-chip.review { border-color: var(--ok); background: color-mix(in srgb, var(--ok) 25%, transparent); color: var(--ink) }
+/* a dismissed finding folds to its title; a click on the title opens it again */
+.ann.dismissed .body, .ann.dismissed textarea, .ann.dismissed .reply, .ann.dismissed .done-note { display: none }
+.ann.dismissed.open .body, .ann.dismissed.open .reply { display: block }
+.ann.dismissed .ann-h b { cursor: pointer }
+.ann .taken { font-size: .75rem; color: var(--ok) }
+
+/* overview */
+.doc { max-width: 54rem; padding: 1.2rem 1.6rem 3rem; font-size: .95rem }
+.doc h1 { font-size: 1.35rem; margin: 0 0 .3rem }
+.doc h2 { font-size: 1.02rem; margin: 1.6rem 0 .5rem; padding-bottom: .25rem; border-bottom: 1px solid var(--line) }
+.doc h3 { font-size: .95rem }
+.doc pre { background: var(--code-bg); padding: .6rem .8rem; border-radius: 6px; overflow: auto }
+.doc .lede { color: var(--dim) }
+.doc .card { border: 1px solid var(--line); border-radius: 8px; padding: .4rem 1rem; background: var(--panel) }
+.stat-row { display: flex; gap: .5rem; flex-wrap: wrap; margin: .6rem 0 }
+
+/* the stack: a vertical chain, top PR first, this one ringed, the base branch at the foot */
+ol.stack { list-style: none; margin: .6rem 0 1rem; padding: 0 0 0 .4rem; position: relative }
+ol.stack::before { content: ""; position: absolute; left: .82rem; top: .9rem; bottom: .9rem; width: 2px; background: var(--line) }
+ol.stack li { position: relative; display: grid; grid-template-columns: 1.4rem 1fr; gap: .1rem .4rem; padding: .35rem .5rem .35rem 0; border-radius: 8px }
+ol.stack li .dot { grid-row: span 2; width: .85rem; height: .85rem; margin: .3rem 0 0 .1rem; border-radius: 50%; background: var(--panel); border: 2px solid var(--dim); z-index: 1 }
+ol.stack li .meta { grid-column: 2; font-size: .78rem; color: var(--dim) }
+ol.stack li.me { background: var(--hl) }
+ol.stack li.me .dot { background: var(--accent); border-color: var(--accent); box-shadow: 0 0 0 3px color-mix(in srgb, var(--accent) 30%, transparent) }
+ol.stack li.root .dot { border-radius: 2px; background: var(--line) }
+ol.stack.compact li { font-size: .84rem }
+.pill.stackp { border-color: var(--accent); color: color-mix(in srgb, var(--accent) 45%, var(--ink)) }
+
+.proposal { margin-top: .5rem; padding: .45rem .6rem; border: 1px dashed var(--warn); border-radius: 8px; background: var(--bg); font-size: .86rem }
+.proposal .ptext { white-space: pre-wrap; margin: .3rem 0 }
+
+/* review panel */
+.panel .group { padding: 0 .8rem .8rem }
+.verdict { display: grid; gap: .35rem }
+.verdict .opt { display: flex; align-items: baseline; gap: .5rem; padding: .45rem .6rem; border: 1px solid var(--line); border-radius: 8px; background: var(--bg); cursor: pointer; text-align: left }
+.verdict .opt:hover { border-color: var(--accent) }
+.verdict .opt.on { border-color: var(--accent); background: var(--hl); font-weight: 600 }
+.verdict .opt .lean { margin-left: auto; font-size: .72rem; color: var(--accent); font-weight: 600 }
+.verdict .why { font-size: .82rem; color: var(--dim); margin: .2rem 0 0 }
+.flist { list-style: none; margin: 0; padding: 0 }
+.flist li { list-style: none }
+.fitem { display: grid; grid-template-columns: auto 1fr; gap: .1rem .5rem; width: 100%; padding: .45rem .5rem; border: 0; border-radius: 6px; background: none; cursor: pointer; text-align: left }
+.fitem:hover { background: var(--hl) }
+.fitem .badge { align-self: start; margin-top: .15rem }
+.fitem .loc { grid-column: 2; font: .74rem var(--mono); color: var(--dim); overflow: hidden; text-overflow: ellipsis; white-space: nowrap }
+.fitem.dismissed .t { text-decoration: line-through; color: var(--dim) }
+.fitem .state { grid-column: 2; font-size: .72rem; color: var(--accent) }
+.claim { padding: .45rem .5rem; border-radius: 6px; font-size: .86rem }
+.claim .v { font: 700 .68rem var(--sans); text-transform: uppercase; letter-spacing: .05em }
+.claim .v.confirmed { color: var(--ok) } .claim .v.contradicted { color: var(--bad) } .claim .v.unverified { color: var(--warn) }
+.claim .ev { color: var(--dim); font-size: .8rem } .claim .ev p { margin: .2rem 0 }
+.checks { list-style: none; margin: 0; padding: 0; font-size: .82rem }
+.checks li { display: flex; align-items: center; gap: .45rem; padding: .2rem .5rem; border-radius: 4px }
+.checks li:hover { background: var(--hl) }
+.checks .ico { flex: none; width: 1rem; text-align: center; font-weight: 700 }
+.checks .ok { color: var(--ok) } .checks .bad { color: var(--bad) } .checks .warn { color: var(--warn) } .checks .skip { color: var(--idle) }
+.checks .wf { margin-left: auto; color: var(--dim); font-size: .72rem; white-space: nowrap }
+.checks a { color: inherit; text-decoration: none; overflow: hidden; text-overflow: ellipsis; white-space: nowrap }
+.mine-list { list-style: none; margin: 0; padding: 0; font-size: .84rem }
+.mine-list li { padding: .35rem .5rem; border-radius: 6px; cursor: pointer }
+.mine-list li:hover { background: var(--hl) }
+.mine-list .loc { font: .74rem var(--mono); color: var(--dim) }
+.empty { padding: .4rem .5rem; color: var(--dim); font-size: .84rem }
+
+/* fenced code from the renderer, wherever it lands (overview, description, preview, a review comment, a finding):
+   framed, wrapped, with a Copy button that reads in both themes */
+.code { position: relative; margin: .4rem 0 .8rem }
+.code pre { margin: 0; padding: .55rem 4.8rem .55rem .75rem; white-space: pre-wrap; overflow-wrap: anywhere; border: 1px solid var(--line); border-radius: 6px; background: var(--code-bg); color: var(--ink); font: 12.5px/1.5 var(--mono) }
+.code .copy { position: absolute; top: .4rem; right: .4rem; padding: .3rem .6rem; border: 1px solid var(--line); border-radius: 4px; background: var(--panel); color: var(--ink); font: 600 .72rem/1 var(--mono); cursor: pointer }
+.code .copy:hover, .code .copy:focus-visible { color: var(--ink); border-color: var(--accent); background: var(--hl) }
+.doc blockquote { margin: .6rem 0; padding: .1rem 0 .1rem 1rem; border-left: 3px solid var(--line); color: var(--dim) }
+
+/* markdown preview, beside its source or alone */
+.md-both { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); min-height: 100% }
+.md-both .md-src { border-right: 1px solid var(--line); overflow: auto; min-width: 0 }
+.md-both .md-src table.diff.split col.no { width: 3rem }
+.md-preview { background: var(--bg); min-width: 0; overflow-wrap: anywhere }
+.md-preview img { max-width: 100% }
+.md-preview table { border-collapse: collapse } .md-preview td, .md-preview th { border: 1px solid var(--line); padding: .25rem .5rem }
+@media (max-width: 900px) { .md-both { grid-template-columns: 1fr } .md-both .md-src { border-right: 0; border-bottom: 1px solid var(--line) } }
+
+/* the plain file view, for files outside the diff */
+pre.file { margin: 0; font: 12.5px/1.55 var(--mono); counter-reset: ln }
+.notice { margin: 2rem; padding: 1rem 1.2rem; border: 1px dashed var(--line); border-radius: 8px; color: var(--dim); max-width: 40rem }
+
+/* status bar, toast, errors */
+.status { display: flex; gap: 1.2rem; align-items: center; padding: .22rem .8rem; background: var(--panel); border-top: 1px solid var(--line); font-size: .75rem; color: var(--dim); white-space: nowrap; overflow: hidden }
+.toast { position: fixed; left: 50%; bottom: 2.6rem; transform: translateX(-50%) translateY(1rem); opacity: 0; padding: .45rem .9rem; border-radius: 8px; background: var(--ink); color: var(--bg); font-size: .85rem; transition: .2s; pointer-events: none; z-index: 70 }
+.toast.show { opacity: 1; transform: translateX(-50%) }
+.errs { display: none; position: fixed; top: 3rem; left: 1rem; right: 1rem; z-index: 80; padding: .6rem .8rem; background: var(--bad); color: #fff; font: .8rem var(--mono); white-space: pre-wrap; border-radius: 6px }
+
+/* narrow screens: one column, the side and the panel above and below the editor */
+@media (max-width: 900px) {
+  body.prb { overflow: auto }
+  .app { position: static; display: block }
+  .ide { display: flex; flex-direction: column }
+  .acts { flex-direction: row; border-right: 0; border-bottom: 1px solid var(--line) }
+  .acts button { flex: 1; flex-direction: row; justify-content: center; gap: .4rem; border-left: 0; border-bottom: 2px solid transparent }
+  .acts button.on { border-bottom-color: var(--accent) }
+  .side { max-height: 40vh; border-right: 0; border-bottom: 1px solid var(--line) }
+  .ed { min-height: 60vh }
+  .view { max-height: 75vh }
+  .panel { border-left: 0; border-top: 1px solid var(--line) }
+  body.panel-off .panel { display: none }
+  .bar { flex-wrap: wrap }
+  .bar .name { max-width: 100% }
+  .bar .refs { white-space: normal }
+  table.diff col.no { width: 2.6rem }
+  .status { flex-wrap: wrap; white-space: normal }
+}
+
+/* the bar's Publish, the one filled button: the way out of a review */
+.bar #publishGo { background: color-mix(in srgb, var(--accent) 80%, #000); color: #fff; border-color: var(--accent); font-weight: 600 }
+.bar #publishGo:hover { filter: brightness(1.1) }
+.sec-h.flash { animation: flash 1.2s ease-out }
+/* title over its branches, so neither fights the bar's buttons for width */
+.bar .ttl { flex: 1 1 auto; min-width: 8ch; display: flex; flex-direction: column; line-height: 1.25 }
+.bar .ttl .name { max-width: none }
+.bar .ttl .refs { font-size: .75rem }
+/* the forge's own conversation: neutral, so it never reads as Claude's or as their drafts */
+.badge.gh { background: color-mix(in srgb, var(--ink) 18%, var(--panel)); color: var(--ink) }
+.ann.forge { border-left-color: color-mix(in srgb, var(--ink) 45%, transparent) }
+.ann.forge.resolved { opacity: .7 }
+.reply.forge .who a { color: inherit }
+/* the author's list: each item carries its reply box */
+.ann.address { margin: .5rem 0 }
+.reply-box textarea { width: 100%; margin-top: .4rem }
+/* their own wording for a comment: an editor in place, then shown as written */
+textarea.edit-text { width: 100%; min-height: 6rem; font: inherit; font-size: .9rem }
+.body.edited .mine-text { white-space: pre-wrap; font: inherit; margin: .3rem 0 0 }
+
+/* severity picker: a badge that opens a list, nit to critical */
+select.sev { appearance: none; -webkit-appearance: none; border: 0; cursor: pointer; padding: 0 .45rem; margin-right: .35rem }
+select.sev.none { background: transparent; color: var(--ink); box-shadow: inset 0 0 0 1px var(--line) }
+select.sev option { background: var(--bg, #fff); color: var(--ink) }
+
+/* go to definition: the panel a Ctrl+click on a name opens, from the SCIP index */
+td.code.xhover { cursor: pointer }
+.xref { position: fixed; z-index: 70; min-width: 16rem; max-width: min(34rem, 92vw); max-height: 60vh; overflow: auto; padding: .45rem .6rem; border: 1px solid var(--line); border-left: 3px solid var(--accent); border-radius: 6px; background: var(--panel); color: var(--ink); font: .82rem/1.45 var(--sans); box-shadow: 0 8px 24px rgba(0,0,0,.35) }
+.xref .xh { display: flex; align-items: center; gap: .4rem } .xref .xh .sp { flex: 1 }
+.xref .x { background: none; border: 0; color: var(--dim); font-size: 1rem; cursor: pointer }
+.xref .xs { margin-top: .4rem; font-size: .7rem; text-transform: uppercase; letter-spacing: .06em; color: var(--dim) }
+.xref ul.xl { margin: .15rem 0 0; padding-left: 1rem } .xref .xl { margin-top: .15rem }
+.xhint { margin: .8rem 2rem 0; font-size: .82rem }

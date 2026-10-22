@@ -1,0 +1,36 @@
+/* board-index: a list the reader searches and narrows by chips. Inlined only on a board that has one,
+   so every other board's page stays byte for byte what it was. Colours are the project's tokens. */
+.bidx{display:flex;flex-direction:column;gap:.7rem}
+.bidx-bar{display:flex;gap:.8rem;align-items:center;flex-wrap:wrap}
+.bidx-q{flex:1;min-width:14rem;font:inherit;font-size:1.05rem;color:var(--ink);background:var(--bg);border:2px solid var(--line);
+border-radius:255px 15px 225px 15px/15px 225px 15px 255px;padding:.45rem .9rem}
+.bidx-q:focus{outline:none;border-color:var(--accent)}
+.bidx-count{color:var(--dim);font-size:.95rem;white-space:nowrap}
+.bidx-clear{font-size:.85rem}
+.bidx-facets{display:flex;flex-direction:column;gap:.35rem}
+.bidx-facet{display:flex;flex-wrap:wrap;gap:.3rem .35rem;align-items:center}
+.bidx-facet>b{font-family:var(--title);font-size:1.15rem;color:var(--dim);font-weight:400;min-width:5.5rem}
+.bidx-chip{font-family:var(--hand);font-size:.85rem;color:var(--ink);background:transparent;border:1.5px dashed var(--line);
+border-radius:999px;padding:.05rem .6rem;cursor:pointer;line-height:1.5}
+.bidx-chip i{font-style:normal;color:var(--dim);margin-left:.25rem;font-size:.8em}
+.bidx-chip:hover{border-color:var(--accent)}
+.bidx-chip.on{border-style:solid;border-color:var(--accent);color:var(--accent);background:color-mix(in srgb,var(--accent) 12%,transparent)}
+.bidx-chip.zero{opacity:.45}
+.bidx-chip.extra{display:none}
+.bidx-facet.open .bidx-chip.extra{display:inline-block}
+.bidx-more{font-size:.8rem;color:var(--dim);background:none;border:none;cursor:pointer;text-decoration:underline dotted}
+.bidx-list{list-style:none;margin:0;padding:0;display:grid;grid-template-columns:repeat(auto-fill,minmax(19rem,1fr));gap:.55rem}
+.bidx-item{border:1.5px solid var(--line);border-radius:12px 4px 12px 4px;padding:.45rem .7rem;background:color-mix(in srgb,var(--bg) 70%,transparent);
+display:flex;flex-direction:column;gap:.15rem;min-width:0}
+.bidx-item[hidden]{display:none}
+.bidx-item>a{font-weight:700;text-decoration:none;overflow-wrap:anywhere}
+.bidx-item>a:hover{text-decoration:underline}
+.bidx-meta{color:var(--dim);font-size:.85rem;overflow-wrap:anywhere}
+.bidx-tags{display:flex;flex-wrap:wrap;gap:.25rem}
+.bidx-tags span{font-size:.72rem;border:1px solid var(--line);border-radius:999px;padding:0 .45rem;color:var(--dim)}
+.bidx-tags span.t-state{border-color:var(--accent);color:var(--accent)}
+.bidx-snip{font-family:var(--mono);font-size:.74rem;color:var(--dim);overflow-wrap:anywhere}
+.bidx-snip mark{background:color-mix(in srgb,var(--k-habit) 45%,transparent);color:inherit;border-radius:2px}
+.bidx-x{display:none}
+.bidx-show{align-self:flex-start}
+.bidx-none{color:var(--dim);margin:0}

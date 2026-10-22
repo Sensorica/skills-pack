@@ -1,0 +1,46 @@
+# OVN venture registry: copy this file to `.notes/ovn-registry.yaml` at the root of the
+# repository you work from, and fill in your own values.
+#
+# An OVN is a network (Sensorica, for example). A venture is an endeavour incubated inside it
+# (Nondominium, at Sensorica). Each venture names its OVN with `ovn:`; the skill loads the
+# matching profile from the OVN skill's root (`{Ovn}.md`), which supplies the contribution form,
+# the process taxonomy and the role vocabulary.
+#
+# To register a new venture, add a block under `ventures:`.
+# To register a new OVN, write `{Name}.md` in the OVN skill's root, following `Sensorica.md`,
+# and point a venture at it.
+
+# Who you are, so the reports count your commits and nobody else's. When this block is absent,
+# the skill reads `git config user.name` and `git config user.email` in the venture's repository.
+contributor:
+  name: "Your Name"
+  git_names: ["Your Name", "your-git-username"]
+  git_emails: ["you@example.org"]
+  github: "your-github-handle"
+
+ventures:
+  nondominium:
+    display_name: "Nondominium"
+    ovn: Sensorica
+    venture_page: "https://www.sensorica.co/ventures/infrastructure/nondominium"
+    repo_path: /path/to/nondominium
+    extra_repo_paths:
+      - /path/to/nondominium-design-system
+    # People who also commit to these repositories. Their work is named in the report and
+    # never counted as yours.
+    known_collaborators:
+      - name: "A Collaborator"
+        git_names: ["A Collaborator"]
+        github: "collaborator-handle"
+    # Vocabulary for LogSession's ovn-log.yaml entries.
+    # Deliberately separate from the contribution form's Role list, which lives in
+    # the OVN profile. Do not conflate the two.
+    activity_types:
+      - backend_development
+      - frontend_development
+      - testing
+      - documentation
+      - architecture_design
+      - code_review
+      - meetings
+      - governance
