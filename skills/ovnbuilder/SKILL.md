@@ -1,18 +1,27 @@
 ---
 name: ovnbuilder
-description: >
-  Design, stand up, operate, and diagnose Open Value Networks (OVNs) — governance, ventures,
-  contribution accounting, digital environment, collaborative entrepreneurship — infrastructure-agnostic.
-  USE WHEN: OVN, open value network, Sensorica-like network, collaborative entrepreneurship, venture custodian,
-  contribution accounting, benefit redistribution, nondominium, NRP-CAS, diagnose P2P-ness, fourth sector, 4th sector.
-  NOT FOR generic startup incorporation without OVN intent.
+category: domain
+version: 1.1.0
+description: "Helps design, stand up, operate, and diagnose Open Value Networks (OVNs) — governance, ventures, contribution accounting, digital environment features, and collaborative entrepreneurship — infrastructure-agnostic. USE WHEN OVN OR open value network OR Sensorica-like network OR collaborative entrepreneurship OR venture custodian OR contribution accounting OR benefit redistribution OR nondominium OR NRP-CAS OR diagnose P2P-ness OR fourth sector OR 4th sector. NOT FOR generic startup incorporation without OVN intent. Distinct from the ovn contribution-tracking skill."
 ---
 
 > **Make this skill yours.** It was written for another person's setup and exported from their library. Before you rely on it, and whenever it does not fit, adapt it to this machine and its user: replace paths, tools, project names, themes and conventions that do not exist here with the ones that do, drop the steps your user does not need, and ask your user when a choice is theirs to make. Edit this skill in place; it is now your user's copy.
 
----
+# OvnBuilder
 
+Portable skill for designing and operating Open Value Networks. License for this skill folder: CC BY-SA 4.0 (see `LICENSE` and `ATTRIBUTION.md`); the rest of the skills-pack is Apache-2.0.
 
+## Customization
+
+Before executing, check for project-local `network.yaml`, or a user customization folder if your agent harness uses one.
+
+If present, load `network.yaml` / preferences. These override defaults. If absent, use `network.example.yaml` patterns and ask for network name / jurisdiction when needed.
+
+## What / Problem / How
+
+**What:** Portable skill for designing and operating Open Value Networks.
+
+**Problem:** OVN doctrine and Sensorica praxis are scattered across wiki, Drive TEMPLATEs, and living ventures; AI agents invent doctrine or skip human judgment where complexity requires experience.
 
 **How:** Route to workflows; ground answers in `Knowledge/` (ArgIndex + excerpts); remix Drive TEMPLATEs via `Templates/Catalog.md`; escalate to humans via `HumanEscalation.md` + `HelpHumans.md` when stakes require lived network experience.
 
