@@ -11,9 +11,13 @@
 import { existsSync, readFileSync } from "node:fs"
 import { homedir } from "node:os"
 import { basename, dirname, isAbsolute, relative, resolve } from "node:path"
-import { escapeHtml } from "../render/RenderMarkdown.ts"
+import { COPY_SCRIPT, escapeHtml } from "../render/RenderMarkdown.ts"
+import { VIEWER_CSS, VIEWER_SCRIPT, viewerHtml } from "../render/DiagramViewer.ts"
 import { resolveTheme } from "../render/projectTheme.ts"
+import { ERRS_HTML, ERRS_SCRIPT } from "../render/ErrorBanner.ts"
 import { iconLink, resolveIcon } from "../projectIcon.ts"
+import { pinsMarkup, pinsOn } from "../shared/pinkeys.ts"
+import { MOTION_CSS } from "../shared/motion.ts"
 import { type Block, type Lang, type Meeting, type Span, parseMeeting, plain } from "./parse.ts"
 
 const HERE = import.meta.dir
@@ -22,7 +26,7 @@ export type MeetingOptions = { out: string; source: string; sourcePath?: string;
 
 export const LABELS: Record<Lang, Record<string, string>> = {
   en: {
-    kicker: "Meeting", attendees: "Attendees", comment: "comment", agree: "agree", question: "question", settle: "settle", settled: "settled",
+    kicker: "Meeting", figure: "Figure", attendees: "Attendees", comment: "comment", agree: "agree", question: "question", settle: "settle", settled: "settled",
     questionPh: "What's the question?", openPh: "Your view, or what it would take to decide…", notePh: "Your comment on this paragraph…", actPh: "note",
     everyone: "everyone", actionsDone: "Actions done", openSettled: "Open questions settled", readingAs: "reading as", choose: "choose…", reset: "reset",
     copy: "copy my answers", anything: "Anything else", anythingPh: "General comments on the meeting or this resume…", minutes: "minutes",
@@ -33,7 +37,7 @@ export const LABELS: Record<Lang, Record<string, string>> = {
     source: "Source", theme: "theme", recorded: "Done on the record (ticked in the journal)",
   },
   fr: {
-    kicker: "Rencontre", attendees: "Participants", comment: "commenter", agree: "d'accord", question: "question", settle: "tranché ?", settled: "tranché",
+    kicker: "Rencontre", figure: "Figure", attendees: "Participants", comment: "commenter", agree: "d'accord", question: "question", settle: "tranché ?", settled: "tranché",
     questionPh: "Quelle est la question ?", openPh: "Ton avis, ou ce qu'il faudrait pour trancher…", notePh: "Ton commentaire sur ce paragraphe…", actPh: "note",
     everyone: "tout le monde", actionsDone: "Actions faites", openSettled: "Questions tranchées", readingAs: "je lis en tant que", choose: "choisir…", reset: "effacer",
     copy: "copier mes réponses", anything: "Autre chose", anythingPh: "Commentaires généraux sur la rencontre ou ce résumé…", minutes: "minutes",
@@ -76,6 +80,10 @@ function blockHtml(b: Exclude<Block, { type: "sub" }>, kind: string, L: Record<s
   const head = b.leadHtml ? `<strong>${b.leadHtml}</strong> ` : ""
   const common = `id="${b.id}" data-id="${b.id}" data-label="${labelOf(b)}"${spanAttr(b.spans)}`
   const recorded = b.type === "item" && b.recorded
+  // A figure is the diagram itself, numbered and captioned, opening in the shared zoom viewer.
+  if (b.type === "code") return `<div class="mcode" id="${b.id}" data-id="${b.id}" data-label="${labelOf({ lead: "", html: b.html.replace(/<button[\s\S]*?<\/button>/, "") })}" data-kind="code">${b.html}</div>`
+  if (b.type === "figure")
+    return `<div class="mfig" ${common} data-kind="figure">${b.html}<p class="mfig-cap"><b>${L.figure} ${b.n}.</b> ${b.leadHtml}</p></div>`
   if (kind === "prose")
     return `<article class="entry" ${common} data-kind="entry"><div class="entry-head">${b.leadHtml ? `<h3>${b.leadHtml}</h3>` : "<span></span>"}<span class="chips">${chips(b.spans)}</span></div><p>${b.html}</p><button class="cm" type="button" data-cm>💬 ${L.comment}</button><textarea class="note" rows="1" hidden data-id="${b.id}" placeholder="${L.notePh}"></textarea></article>`
   if (kind === "decisions")
@@ -120,14 +128,17 @@ export function buildMeeting(src: string, opts: MeetingOptions): string {
   const rec = recordingSrc(m, opts)
   const body = m.sections.filter((s) => s.kind !== "tldr")
   const toc = [...(m.tldr ? [{ id: "tldr", label: "TL;DR" }] : []), ...body.map((s) => ({ id: s.id, label: s.title })), { id: "anything-else", label: L.anything }]
-  const openCount = body.filter((s) => s.kind === "open").reduce((n, s) => n + s.blocks.filter((b) => b.type !== "sub").length, 0)
+  const openCount = body.filter((s) => s.kind === "open").reduce((n, s) => n + s.blocks.filter((b) => b.type !== "sub" && b.type !== "code").length, 0)
   const sections = body.map((s) => {
     const inner = s.kind === "actions" ? actionsHtml(m, s.id, L) + s.blocks.map((b) => (b.type === "sub" ? "" : blockHtml(b, "prose", L))).join("\n") : s.blocks.map((b) => (b.type === "sub" ? `<h3 class="sub" id="${b.id}">${escapeHtml(b.title)}</h3>` : blockHtml(b, s.kind, L))).join("\n")
     return `<h2 id="${s.id}">${escapeHtml(s.title)}</h2>\n${s.lede ? `<div class="lede">${s.lede}</div>` : ""}\n${inner}`
   })
   const readers = [...new Set([...m.owners.filter((o) => !/\b(and|et)\b/.test(o) && o !== "Team" && o !== "Équipe"), ...(m.frontmatter.readers ?? "").split(",").map((r) => r.trim()).filter(Boolean)])]
   const key = `brainstorm:${basename(opts.out)}`
-  const css = readFileSync(`${HERE}/meeting.css`, "utf8")
+  // comments pinned on any part of the page, on by default (#232; `pins: off` in the frontmatter turns them off)
+  const pins = pinsMarkup(pinsOn(m.frontmatter))
+  const css = readFileSync(`${HERE}/meeting.css`, "utf8") + pins.css
+  const hasFig = m.sections.some((s) => s.blocks.some((b) => b.type === "figure"))
   const js = readFileSync(`${HERE}/meeting.js`, "utf8")
   const title = plain(m.title)
   return `<!doctype html>
@@ -140,11 +151,13 @@ export function buildMeeting(src: string, opts: MeetingOptions): string {
 ${iconLink(resolveIcon(opts.out, { iconFile: opts.iconFile }), opts.public)}
 <style>
 ${theme.css}
+${MOTION_CSS}
 ${css}
+${hasFig ? VIEWER_CSS : ""}
 </style>
 </head>
 <body class="meeting${rec ? " has-rec" : ""}">
-<nav class="bar"><span class="name">${escapeHtml(title)}</span><span class="sp"></span><span id="saved"></span>${readers.length ? `<label>${L.readingAs} <select id="reader"><option value="">${L.choose}</option>${readers.map((r) => `<option>${escapeHtml(r)}</option>`).join("")}</select></label>` : ""}<button class="btn" id="reset" type="button">${L.reset}</button><button class="btn" id="copyAll" type="button" title="Ctrl+Shift+Enter">${L.copy}</button></nav>
+<nav class="bar"><button type="button" class="name" data-top title="back to the top">${escapeHtml(title)}</button><span class="sp"></span><span id="saved"></span>${readers.length ? `<label>${L.readingAs} <select id="reader"><option value="">${L.choose}</option>${readers.map((r) => `<option>${escapeHtml(r)}</option>`).join("")}</select></label>` : ""}${pins.button}<button class="btn" id="reset" type="button">${L.reset}</button><button class="btn" id="copyAll" type="button" title="Ctrl+Shift+Enter">${L.copy}</button></nav>
 <div class="mwrap">
 <aside class="rail"><nav>${toc.map((x) => `<a href="#${x.id}">${escapeHtml(x.label)}</a>`).join("")}</nav><div class="stats">${m.actions.length ? `<div id="nDone">${L.actionsDone} <b>0</b>/${m.actions.length}</div><div class="meter"><i></i></div>` : ""}${openCount ? `<div id="nSettled">${L.openSettled} <b>0</b>/${openCount}</div><div class="meter"><i></i></div>` : ""}<p class="hint">${L.hint}</p></div></aside>
 <main>
@@ -156,12 +169,22 @@ ${sections.join("\n")}
 <p class="src">${L.source}: <code>${escapeHtml(opts.source)}</code> · ${L.theme}: ${escapeHtml(theme.source)}</p>
 </main>
 </div>
+${hasFig ? viewerHtml() : ""}
+${pins.body}
 <div class="toast" id="toast"></div>
-<div class="errs" id="errs" role="alert"></div>
-<script>(function(){function show(m){var e=document.getElementById("errs");e.style.display="block";e.textContent+=(e.textContent?"\\n":"")+"board error: "+m}window.addEventListener("error",function(ev){show(ev.message)});window.addEventListener("unhandledrejection",function(ev){show(String(ev.reason&&ev.reason.message||ev.reason))})})();window.BRAINSTORM_KEY=${scriptJson(key)};window.MEETING_TITLE=${scriptJson(title)};window.MEETING_L=${scriptJson(L)};${opts.drawer === false ? "window.BRAINSTORM_DRAWER=false;" : ""}</script>
+${ERRS_HTML}
+<script>${ERRS_SCRIPT}window.BRAINSTORM_KEY=${scriptJson(key)};window.MEETING_TITLE=${scriptJson(title)};window.MEETING_L=${scriptJson(L)};${opts.drawer === false ? "window.BRAINSTORM_DRAWER=false;" : ""}</script>
+<script>
+${readFileSync(new URL("../shared/page.js", import.meta.url), "utf8").replaceAll("</script", "\\x3C/script")}
+</script>
+<script>
+${pins.js}
+</script>
 <script>
 ${js.replaceAll("</script", "\\x3C/script")}
 </script>
+${hasFig ? `<script>\n${VIEWER_SCRIPT}\n</script>` : ""}
+${m.sections.some((s) => s.blocks.some((b) => b.type === "code")) ? COPY_SCRIPT : ""}
 </body>
 </html>
 `

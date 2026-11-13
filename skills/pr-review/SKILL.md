@@ -2,7 +2,7 @@
 name: pr-review
 description: "Review a pull request for code quality, review-guideline compliance, CI/CD status, and merge readiness; on a branch with no PR yet, run the pre-open review."
 disable-model-invocation: true
-argument-hint: [PR number or empty for current branch (pre-open when no PR)] [--merge-when-ready | -mwr]
+argument-hint: "[PR number or empty for current branch (pre-open when no PR)] [--merge-when-ready | -mwr]"
 ---
 
 Load the **Git** skill at `../git/SKILL.md`, then execute the **PRReview** workflow.

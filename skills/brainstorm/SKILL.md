@@ -2,7 +2,7 @@
 name: brainstorm
 category: presentation
 description: "Runs a brainstorm whose deliverable is a visual sketch board compiled from one markdown source: sticky notes the reader can add to (markdown, grouped by kind, in columns), comments pinned on any element, self-explaining decision cards with a copy-my-answers export of only what the reader changed, a closing comments box, compare cards, tallies, hand-drawn Mermaid diagrams in a zoom viewer, flowcharts editable as Excalidraw sketches, and an Excalidraw sketch wall with a pre-filled library; everything kept in the browser, themed by project and fully offline, plus the plain reference page from the same source. USE WHEN brainstorm, let's brainstorm, brainstorm board, sketch board, visual brainstorm, whiteboard, idea board, design board, make it visual, sketch it, explore options visually, decision board, rebuild the board, turn this design into a board."
-argument-hint: [Run | Build]
+argument-hint: "[Run | Build]"
 ---
 
 > **Make this skill yours.** It was written for another person's setup and exported from their library. Before you rely on it, and whenever it does not fit, adapt it to this machine and its user: replace paths, tools, project names, themes and conventions that do not exist here with the ones that do, drop the steps your user does not need, and ask your user when a choice is theirs to make. Edit this skill in place; it is now your user's copy.

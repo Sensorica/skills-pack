@@ -1,0 +1,33 @@
+/* Comments pinned on any part of a board (shared/pins.js): picking, the numbered pins, the box, the viewer's pins and
+   the tray of comments whose place changed. Colours come from the page's theme tokens (--bg, --panel, --ink, --dim,
+   --line, --accent, --ok); --hand is the board's handwriting face and falls back to the page's own. */
+.pin-hover{outline:2px dashed var(--accent)!important;outline-offset:3px}
+.pin-target{outline:2px solid var(--accent)!important;outline-offset:3px}
+.dv-pins{position:absolute;inset:0;pointer-events:none;z-index:4}
+.dv-pins .pin{pointer-events:auto}
+.dv-btn.on{border-color:var(--accent);color:var(--accent)}
+body.picking .dv-stage{cursor:crosshair}
+.dv-cam svg .pin-hover,.dv-cam svg .pin-target,.fig svg .pin-hover,.fig svg .pin-target{filter:drop-shadow(0 0 2px var(--accent)) drop-shadow(0 0 4px var(--accent));cursor:crosshair}
+/* under the page's sticky bar, so a scrolled pin passes beneath its buttons: 4 under the spec and meeting bars (5); a template with a higher bar sets --pins-z (the brainstorm: 48, under its bar at 50) */
+.pins{position:absolute;top:0;left:0;width:0;height:0;z-index:var(--pins-z,4)}
+.pin{position:absolute;min-width:1.7rem;height:1.7rem;padding:0 .35rem;border-radius:1rem 1rem 1rem .2rem;border:0;background:var(--accent);color:var(--pin-ink,#fff);font-weight:700;text-shadow:var(--pin-shadow,0 1px 1px rgba(0,0,0,.45));font-family:var(--hand,inherit);font-size:.95rem;line-height:1.7rem;cursor:pointer;box-shadow:0 2px 6px rgba(0,0,0,.35)}
+.pin:hover,.pin:focus-visible{filter:brightness(1.15);outline:2px solid var(--ink)}
+.pinpop{position:fixed;z-index:320;display:none;width:min(26rem,calc(100vw - 2rem));background:var(--panel);color:var(--ink);border:2px solid var(--accent);border-radius:12px;padding:.7rem .8rem;box-shadow:0 8px 28px rgba(0,0,0,.45)}
+.pinpop.on{display:block}
+.pinpop .pp-where{margin:-.3rem -.4rem .4rem;padding:.3rem .4rem .3rem 1.4rem;color:var(--dim);font-size:.85rem;line-height:1.3;cursor:move;touch-action:none;user-select:none;border-radius:8px;position:relative}
+.pinpop .pp-where::before{content:"⠿";position:absolute;left:.35rem;top:.25rem;color:var(--line)}
+.pinpop .pp-where:hover{background:var(--bg)}
+.pinpop.dragging{opacity:.92;box-shadow:0 12px 34px rgba(0,0,0,.5)}
+.pinpop textarea{width:100%;min-height:4rem;overflow:hidden;background:var(--bg);color:var(--ink);border:1.5px dashed var(--line);border-radius:8px;font-family:var(--hand,inherit);font-size:.98rem;padding:.4rem .5rem;resize:none}
+.pinpop .pp-btns{display:flex;gap:.4rem;justify-content:flex-end;margin-top:.5rem}
+.pin.taken{background:var(--ok,#2e7d32);color:var(--pin-ok-ink,#fff)}
+.pin.taken::after{content:" ✓"}
+.pintray{margin:.8rem 16px;padding:.8rem 1rem;border:2px dashed var(--accent);border-radius:12px;background:var(--panel,transparent)}
+.pintray h2{display:flex;align-items:center;gap:.8rem;flex-wrap:wrap;margin:0 0 .3rem;font-family:var(--hand,inherit);font-size:1.25rem}
+.pintray .tray-take{margin-left:auto;font-size:.85rem;border-color:var(--accent);color:var(--accent)}
+.pintray .lede{margin:0 0 .6rem;color:var(--dim);font-size:.9rem}
+.tray-item{display:grid;grid-template-columns:1fr auto;gap:.35rem .6rem;align-items:start;margin:.5rem 0;padding:.6rem .7rem;border:1px solid var(--line);border-radius:10px;background:var(--bg)}
+.tray-where{grid-column:1/-1;margin:0;color:var(--dim);font-size:.85rem;line-height:1.35}
+.tray-item textarea{width:100%;min-height:3.2rem;box-sizing:border-box;background:var(--panel,var(--bg));color:var(--ink);border:1.5px dashed var(--line);border-radius:8px;font-family:var(--hand,inherit);font-size:.98rem;line-height:1.4;padding:.45rem .55rem;resize:vertical}
+.tray-item textarea:focus{outline:none;border-color:var(--accent);border-style:solid}
+.tray-item .btn{align-self:start}

@@ -2,7 +2,7 @@
 name: code-explain
 category: analysis
 description: "Provide clear explanations of code, concepts, and system behavior with educational clarity. USE WHEN explain, explain code, how does this work, what does this do, teach, understand, concept explanation, framework explanation."
-argument-hint: [Code | Concept | Framework]
+argument-hint: "[Code | Concept | Framework]"
 ---
 
 > **Make this skill yours.** It was written for another person's setup and exported from their library. Before you rely on it, and whenever it does not fit, adapt it to this machine and its user: replace paths, tools, project names, themes and conventions that do not exist here with the ones that do, drop the steps your user does not need, and ask your user when a choice is theirs to make. Edit this skill in place; it is now your user's copy.
@@ -25,6 +25,7 @@ Route to the appropriate workflow based on the request.
 | Explain specific code, file, function | `Workflows/Code.md` | Code-level explanation with structure breakdown |
 | Explain concept, pattern, principle | `Workflows/Concept.md` | Concept and pattern explanation |
 | Explain framework, library, tool | `Workflows/Framework.md` | Framework-specific explanation with Context7 |
+| Explain a codebase across more than one level of structure, map it, trace a behaviour through it | `Workflows/Board.md` | The CodeExplain niceboard: C4 maps, DeepWiki pages and CodeMap traces at a sha |
 
 ## Examples
 

@@ -4,7 +4,7 @@ import { appendFileSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFi
 import { tmpdir } from "node:os"
 import { join } from "node:path"
 import { buildBoard, parseBoard } from "./Board.ts"
-import { cards, drain, event, exportState, inject, inside, listeners, markTaken, realInside, contextOf, transcriptOf, windowSize, receivedAt, saveState, serve, skills, STALE_MS, stateOf, STATE_MAX, takenOf, WHO_JS } from "./Live.ts"
+import { answerOn, askError, askOn, cards, drain, event, exportState, inject, inside, listeners, markTaken, realInside, contextOf, transcriptOf, windowSize, receivedAt, saveState, serve, skills, STALE_MS, stateOf, STATE_MAX, takenOf, WHO_JS, boardFile, listBoards } from "./Live.ts"
 
 // A compiled board in miniature: the key, the bar, two cards, the runtime's export.
 const BOARD = `<!doctype html><html><head><title>t</title></head><body><nav class="bar"><span id="saved"></span><button class="btn" id="copyAll">copy my answers</button></nav>
@@ -108,6 +108,64 @@ describe("Live", () => {
     }
   })
 
+  test("P1 a board one folder down (forge/pr<N>/) is served, listed, answered and redirected to; its own files stay in its folder; a dotted folder is never searched", async () => {
+    const dir = mkdtempSync(join(tmpdir(), "live-"))
+    mkdirSync(join(dir, "pr320")); writeFileSync(join(dir, "pr320", "pr320.html"), BOARD)
+    mkdirSync(join(dir, "queues")); writeFileSync(join(dir, "queues", "q.html"), BOARD)
+    mkdirSync(join(dir, "pr320", "pr320.hl")); writeFileSync(join(dir, "pr320", "pr320.hl", "a.html"), "x")
+    mkdirSync(join(dir, "old.code")); writeFileSync(join(dir, "old.code", "z.html"), BOARD)
+    expect(boardFile(dir, "pr320.html")).toBe(join(dir, "pr320", "pr320.html"))
+    expect(boardFile(dir, "z.html")).toBeNull()
+    // a dangling link at the top hides nothing; a plain-named link leading out of the folder is never searched
+    symlinkSync(join(dir, "gone"), join(dir, "dangling"))
+    const out = mkdtempSync(join(tmpdir(), "out-")); writeFileSync(join(out, "evil.html"), BOARD); symlinkSync(out, join(dir, "away"))
+    expect(boardFile(dir, "pr320.html")).toBe(join(dir, "pr320", "pr320.html"))
+    expect(boardFile(dir, "evil.html")).toBeNull()
+    // a name at the top and in a folder (a half-done migration) is refused, not guessed
+    writeFileSync(join(dir, "q.html"), BOARD)
+    expect(boardFile(dir, "q.html")).toBeNull()
+    rmSync(join(dir, "q.html"))
+    expect(listBoards(dir)).toEqual(["pr320/pr320.html", "queues/q.html"])
+    const s = serve(dir, 0)
+    const base = `http://127.0.0.1:${s.port}`
+    try {
+      expect(await (await fetch(`${base}/pr320/pr320.html`)).text()).toContain("Send to Claude")
+      const moved = await fetch(`${base}/pr320.html?ephemeral`, { redirect: "manual" })
+      expect(moved.status).toBe(302)
+      expect(moved.headers.get("location")).toBe("/pr320/pr320.html?ephemeral")
+      expect(await (await fetch(`${base}/`)).text()).toContain('href="/pr320/pr320.html"')
+      expect((await fetch(`${base}/live/send?f=pr320.html`, { method: "POST", body: "ok" })).ok).toBe(true)
+      expect(readFileSync(join(dir, "pr320", "pr320.answers.md"), "utf8")).toBe("ok")
+      expect(existsSync(join(dir, "pr320.answers.md"))).toBe(false)
+      expect(drain(dir)[0]).toMatch(/^SEND .* pr320\.html 1 lines$/)
+      const say = Bun.spawnSync(["bun", join(import.meta.dir, "Live.ts"), "say", join(dir, "pr320", "pr320.html"), "Got", "it"])
+      expect(say.exitCode).toBe(0)
+      expect((await (await fetch(`${base}/live/replies?f=pr320.html`)).json()).map((r: { text: string }) => r.text)).toEqual(["Got it"])
+      // a question asked on a board one folder down is answerable there
+      const q = askOn(join(dir, "pr320"), "pr320.html", { header: "H", question: "Q?", options: [{ label: "a" }, { label: "b" }] })
+      const ans = await fetch(`${base}/live/answer?f=pr320.html`, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ id: q.id, picks: ["a"] }) })
+      expect(await ans.json()).toEqual({ ok: true })
+      expect(readFileSync(join(dir, "pr320", "pr320.replies.jsonl"), "utf8")).toContain('"kind":"answer"')
+      expect(existsSync(join(dir, "pr320.replies.jsonl"))).toBe(false)
+      expect(saveState(dir, "pr320.html", JSON.stringify({ a: 1 }))).toBe(true)
+      expect(existsSync(join(dir, "pr320", "pr320.state.json"))).toBe(true)
+      expect(markTaken(dir, "pr320.html", "d1", "done")).toBe("d:Who is it for?")
+      expect(existsSync(join(dir, "pr320", "pr320.taken.json"))).toBe(true)
+      // async: a blocking spawn would hold this process's server while url pings it
+      const fromQueue = await fetch(`${base}/queues/pr320.html`, { redirect: "manual" })
+      expect(fromQueue.headers.get("location")).toBe("/pr320/pr320.html")
+      // say and status by a bare name, from the served folder, land beside the board, where the page reads them
+      const bare = Bun.spawnSync(["bun", join(import.meta.dir, "Live.ts"), "status", "pr320.html", "busy"], { cwd: dir })
+      expect(bare.exitCode).toBe(0)
+      expect(existsSync(join(dir, "pr320", "pr320.status.json"))).toBe(true)
+      expect(existsSync(join(dir, "pr320.status.json"))).toBe(false)
+      const url = Bun.spawn(["bun", join(import.meta.dir, "Live.ts"), "url", dir, "pr320.html"], { stdout: "pipe" })
+      expect((await new Response(url.stdout).text()).trim()).toBe(`${base}/pr320/pr320.html`)
+    } finally {
+      s.stop(true)
+    }
+  })
+
   test("A1 refuses another site's Origin and a non-loopback Host", async () => {
     const dir = fixture()
     const s = serve(dir, 0)
@@ -120,6 +178,62 @@ describe("Live", () => {
       expect((await fetch(`${base}/x.html`, { headers: { host: `rebind.example:${s.port}` } })).status).toBe(403)
       // the board's own page still sends
       expect((await fetch(`${base}/live/send?f=x.html`, { method: "POST", body: "mine", headers: { origin: base } })).ok).toBe(true)
+    } finally {
+      s.stop(true)
+    }
+  })
+
+  test("G1 /live/grep runs git grep on the board's .code worktree: fixed string, case and whole word by option, capped, with the cap stated", async () => {
+    const dir = mkdtempSync(join(tmpdir(), "live-"))
+    mkdirSync(join(dir, "pr9")); writeFileSync(join(dir, "pr9", "pr9.html"), BOARD)
+    const code = join(dir, "pr9", "pr9.code"); mkdirSync(join(code, "src"), { recursive: true })
+    writeFileSync(join(code, "src", "a.ts"), "const Needle = 1\nneedle.call(a.b)\nneedles()\n")
+    writeFileSync(join(code, "notes.md"), "a.b( is not a regex\n")
+    writeFileSync(join(code, "big.txt"), Array.from({ length: 600 }, (_, i) => `row ${i} bulk`).join("\n") + "\n")
+    const git = (...a: string[]) => Bun.spawnSync(["git", "-C", code, "-c", "user.email=t@t", "-c", "user.name=t", ...a])
+    git("init", "-q"); git("add", "."); git("commit", "-q", "-m", "x")
+    const s = serve(dir, 0)
+    const base = `http://127.0.0.1:${s.port}`
+    const grep = async (q: string, extra = "") => (await fetch(`${base}/live/grep?f=pr9.html&q=${encodeURIComponent(q)}${extra}`)).json() as Promise<{ hits: { path: string; line: number; text: string }[]; capped: boolean; cap: number }>
+    try {
+      const loose = await grep("needle")
+      expect(loose.hits.filter((h) => h.path === "src/a.ts").map((h) => h.line)).toEqual([1, 2, 3])
+      expect((await grep("needle", "&case=1")).hits.map((h) => h.line)).toEqual([2, 3])
+      expect((await grep("needle", "&word=1")).hits.map((h) => h.line)).toEqual([1, 2])
+      // a fixed string: the dots and the paren are literal, a leading dash is a pattern, not an option
+      expect((await grep("a.b(")).hits).toEqual([{ path: "notes.md", line: 1, text: "a.b( is not a regex" }])
+      expect((await grep("-e")).hits).toEqual([])
+      const big = await grep("bulk")
+      expect(big.hits.length).toBe(500); expect(big.capped).toBe(true); expect(big.cap).toBe(500)
+      expect((await grep("nomatchanywhere")).capped).toBe(false)
+      expect((await fetch(`${base}/live/grep?f=pr9.html&q=`)).status).toBe(400)
+    } finally {
+      s.stop(true)
+    }
+  })
+
+  test("G2 /live/grep refuses a board outside the served folder, a .code that leads out of it, and another site's Origin", async () => {
+    const dir = mkdtempSync(join(tmpdir(), "live-"))
+    mkdirSync(join(dir, "pr9")); writeFileSync(join(dir, "pr9", "pr9.html"), BOARD)
+    const out = mkdtempSync(join(tmpdir(), "out-")); writeFileSync(join(out, "secret.txt"), "needle\n")
+    Bun.spawnSync(["git", "-C", out, "init", "-q"]); Bun.spawnSync(["git", "-C", out, "add", "."]); Bun.spawnSync(["git", "-C", out, "-c", "user.email=t@t", "-c", "user.name=t", "commit", "-q", "-m", "x"])
+    symlinkSync(out, join(dir, "pr9", "pr9.code"))
+    const s = serve(dir, 0)
+    const base = `http://127.0.0.1:${s.port}`
+    try {
+      expect((await fetch(`${base}/live/grep?f=${encodeURIComponent("../pr9.html")}&q=needle`)).status).toBe(404)
+      expect((await fetch(`${base}/live/grep?f=nope.html&q=needle`)).status).toBe(404)
+      expect((await fetch(`${base}/live/grep?f=pr9.html&q=needle`)).status).toBe(404)
+      rmSync(join(dir, "pr9", "pr9.code"))
+      expect((await fetch(`${base}/live/grep?f=pr9.html&q=needle`)).status).toBe(404)
+      // control: a real worktree inside the folder answers, so the refusals above are the guards and not a missing route
+      const code = join(dir, "pr9", "pr9.code"); mkdirSync(code); writeFileSync(join(code, "in.txt"), "needle\n")
+      Bun.spawnSync(["git", "-C", code, "init", "-q"]); Bun.spawnSync(["git", "-C", code, "add", "."]); Bun.spawnSync(["git", "-C", code, "-c", "user.email=t@t", "-c", "user.name=t", "commit", "-q", "-m", "x"])
+      const ok = await fetch(`${base}/live/grep?f=pr9.html&q=needle`)
+      expect(ok.status).toBe(200)
+      expect((await ok.json()).hits).toEqual([{ path: "in.txt", line: 1, text: "needle" }])
+      expect((await fetch(`${base}/live/grep?f=pr9.html&q=needle`, { headers: { origin: "https://evil.example" } })).status).toBe(403)
+      expect((await fetch(`${base}/live/grep?f=pr9.html&q=needle`, { headers: { host: `rebind.example:${s.port}` } })).status).toBe(403)
     } finally {
       s.stop(true)
     }
@@ -342,8 +456,9 @@ describe("Live", () => {
     const out = inject(BOARD, "/d/x.html", "123")
     const script = out.slice(out.lastIndexOf("<script>(function(){var D=") + 8, out.lastIndexOf("</script>"))
     const since = new Date().toISOString()
-    async function render(list: unknown[], conv: unknown[] = []) {
+    async function render(list: unknown[], conv: unknown[] = [], platform?: string) {
       const w = new Window({ url: "http://127.0.0.1/x.html" }) as any
+      if (platform) Object.defineProperty(w.navigator, "platform", { value: platform, configurable: true })
       w.document.write(out.replace(/<script[\s\S]*?<\/script>/g, ""))
       const fetch = (u: string) => Promise.resolve({ ok: true, json: () => Promise.resolve(u.startsWith("/live/listeners") ? { listeners: list, staleMs: STALE_MS } : u.startsWith("/live/replies") ? conv : { at: "" }), text: () => Promise.resolve("123") })
       const G = ["window", "document", "location", "localStorage", "fetch", "setInterval"]
@@ -354,6 +469,11 @@ describe("Live", () => {
     }
     const off = await render([])
     expect(off.querySelector("#liveSend kbd").textContent).toBe("Ctrl+Shift+Enter")
+    expect(off.getElementById("liveSend").title).toContain("(Ctrl+Shift+Enter)")
+    // on macOS the button and its tooltip name the Cmd form
+    const mac = await render([], [], "MacIntel")
+    expect(mac.querySelector("#liveSend kbd").textContent).toBe("Cmd+Shift+Enter")
+    expect(mac.getElementById("liveSend").title).toContain("(Cmd+Shift+Enter)")
     expect(off.getElementById("copyAll").hidden).toBe(false)
     expect(off.querySelector("#liveSay #liveChat textarea")).not.toBeNull()
     expect(off.getElementById("liveSay").classList.contains("open")).toBe(false)
@@ -426,8 +546,8 @@ Intro.
   writeFileSync(join(tmp, "t.css"), ":root{--bg:#fff}")
   const compile = (src: string) => buildBoard(parseBoard(src), { out: join(tmp, "x.html"), source: "x.md", themeFile: join(tmp, "t.css"), noDiagrams: true, noSketch: true })
   const GL = ["window", "document", "location", "localStorage", "getComputedStyle", "DOMParser", "Event", "navigator", "confirm"]
-  async function page(compiled: string, o: { version?: string; listeners?: unknown[]; conv?: unknown[]; fetch?: (u: string, init?: any) => unknown; raw?: (u: string, init?: any) => Promise<any>; search?: string; stored?: Record<string, unknown> } = {}) {
-    const served = inject(compiled, "/d/x.html", o.version ?? "123")
+  async function page(compiled: string, o: { version?: string; listeners?: unknown[]; conv?: unknown[]; fetch?: (u: string, init?: any) => unknown; raw?: (u: string, init?: any) => Promise<any>; search?: string; stored?: Record<string, unknown>; seed?: { at: string; state: Record<string, unknown> } } = {}) {
+    const served = inject(compiled, "/d/x.html", o.version ?? "123", "/live/", o.seed ?? null)
     const runtime = compiled.match(/<script type="module">\n([\s\S]*?)\n<\/script>/)![1]!
     const script = served.slice(served.lastIndexOf("<script>(function(){var D=") + 8, served.lastIndexOf("</script>"))
     const w = new Window({ url: "http://127.0.0.1/x.html" }) as any
@@ -689,6 +809,12 @@ Intro.
       expect(run("d2").exitCode).toBe(0)
       expect(Object.keys(takenOf(dir, "x.html"))).toEqual(["p:p1abc"])
       expect(markTaken(dir, "x.html", "d1", "z")).toBe("d:Who is it for?")
+      // a PR board's finding is named f<N>, as Live's send names it (U-A: `taken` refused f1 until 26 Oct)
+      expect(markTaken(dir, "x.html", "f1", "folded into the finding")).toBe("f:f1")
+      expect(takenOf(dir, "x.html")["f:f1"]!.text).toBe("folded into the finding")
+      expect(run("f12", "answered").exitCode).toBe(0)
+      expect(Object.keys(takenOf(dir, "x.html"))).toContain("f:f12")
+      expect(run("fx!", "no").exitCode).toBe(2)
       expect((await fetch(`${base}/live/taken?f=x.html`, { headers: { origin: "https://evil.example" } })).status).toBe(403)
       expect((await fetch(`${base}/live/taken?f=../x.html`)).status).toBe(404)
     } finally {
@@ -703,7 +829,7 @@ Intro.
     await none.tick()
     expect(none.d.getElementById("liveBusy").textContent).toBe("")
     expect(none.d.getElementById("liveTab").classList.contains("busy")).toBe(false)
-    const some = await page(compile(BSRC), { listeners: listening, conv })
+    const some = await page(compile(BSRC), { listeners: listening, fetch: (u: string) => (u.startsWith("/live/replies") ? [...conv] : undefined) })
     await some.tick()
     expect(some.d.getElementById("liveBusy").textContent).toMatch(/^Claude is .+…$/)
     const said = await page(compile(BSRC), { listeners: [], conv, fetch: (u) => (u.startsWith("/live/status") ? { at, text: "rebuilding" } : undefined) })
@@ -738,14 +864,30 @@ Intro.
     expect(p.reloads.length).toBeGreaterThan(0)
   })
 
-  test("B1b an empty box that merely has focus does not hold a due reload back", async () => {
+  // Reversed on 2026-10-22 (pm#29): focus holds a due reload, because a comment box lost its text that way. What the old
+  // rule protected, a rebuilt board reaching the reader while a box keeps focus, is now the ready bar: the update is announced
+  // and one click away, and everything they type is kept as a draft, so applying it loses nothing.
+  test("B1b a box with focus holds a due reload back behind a ready bar, and apply reloads", async () => {
     let version = "123"
     const p = await page(compile(BSRC), { listeners: listening, fetch: (u) => (u.startsWith("/live/version") ? version : undefined) })
     const draft = p.d.querySelector("#liveChat textarea")
     draft.focus()
     version = "124"
     await p.tick()
+    expect(p.reloads).toHaveLength(0)
+    const bar = p.d.getElementById("liveReady")
+    expect(bar && !bar.hidden).toBe(true)
+    bar.querySelector("button").click()
     expect(p.reloads.length).toBeGreaterThan(0)
+  })
+
+  test("B1c an idle page still takes a due reload on its own, with no bar", async () => {
+    let version = "123"
+    const p = await page(compile(BSRC), { listeners: listening, fetch: (u) => (u.startsWith("/live/version") ? version : undefined) })
+    version = "124"
+    await p.tick()
+    expect(p.reloads.length).toBeGreaterThan(0)
+    expect(p.d.getElementById("liveReady")).toBeNull()
   })
 
   test("B2 the sent record keeps the items as they were when Send was pressed, not as they were when the reply came back", async () => {
@@ -977,30 +1119,8 @@ Intro.
     }
   })
 
-  test("N3 an empty browser with a server snapshot is offered a restore, never given one silently, and restoring brings the notes back; a newer browser is not offered", async () => {
-    const snap = { at: "2026-10-12T21:00:00.000Z", state: { dec: { 1: { note: "saved on the server" } }, pins: [], savedAt: "2026-10-12T21:00:00.000Z" } }
-    const serverHas = (u: string) => (u.startsWith("/live/state") ? snap : undefined)
-    const empty = await page(compile(BSRC), { listeners: listening, fetch: serverHas })
-    const bar = empty.d.getElementById("liveRestore")
-    expect(bar === null).toBe(false)
-    expect(bar.textContent).toContain("no copy of your answers")
-    expect(bar.textContent).toContain("1 note")
-    expect(empty.w.localStorage.getItem(KEY)).toBeNull()
-    const [yes] = bar.querySelectorAll("button")
-    yes.click()
-    expect(empty.reloads).toHaveLength(1)
-    const restored = await page(compile(BSRC), { listeners: listening, stored: { [KEY]: empty.w.localStorage.getItem(KEY) as string } })
-    expect(restored.w.brainstormAnswers()).toContain("saved on the server")
-    // an older browser copy is offered the newer one; a newer one is left alone
-    const older = await page(compile(BSRC), { listeners: listening, fetch: serverHas, stored: { [KEY]: { dec: { 1: { note: "old" } }, savedAt: "2026-10-12T20:00:00.000Z" } } })
-    expect(older.d.getElementById("liveRestore") === null).toBe(false)
-    expect(older.w.localStorage.getItem(KEY)).toContain('"old"')
-    const newer = await page(compile(BSRC), { listeners: listening, fetch: serverHas, stored: { [KEY]: { dec: { 1: { note: "newer" } }, savedAt: "2026-10-12T22:00:00.000Z" } } })
-    expect(newer.d.getElementById("liveRestore") === null).toBe(true)
-    // and never under ?ephemeral
-    const eph = await page(compile(BSRC), { listeners: listening, fetch: serverHas, search: "?ephemeral" })
-    expect(eph.d.getElementById("liveRestore") === null).toBe(true)
-  })
+  // The server file is the record and the browser a cache, so board data is not lost with the browser. N3 used to pin
+  // the opposite rule, offer and never apply; the load cases now live in the server-file block below.
 
   test("N4 `state` prints the stored notes, picks and pins in the export format, and --at picks an earlier copy", async () => {
     const dir = fixture()
@@ -1029,6 +1149,143 @@ Intro.
     return { p, next: async () => { phase = 2; await p.tick(); await p.tick(); await p.tick() } }
   }
 
+  // Tonight's loss, 2026-10-22: the reader was typing a comment in the box when a rebuild changed the runtime, which cannot be
+  // patched in, and the page reloaded. The box's text lived nowhere but the box. Now the reload waits behind the ready
+  // bar, the text is a draft in the stored state, and the page that loads after the reload opens the box again with it.
+  async function stage(first: string, second: string, stored?: Record<string, unknown>) {
+    const v1 = inject(compile(first), "/d/x.html", "123"), v2 = inject(second, "/d/x.html", "124")
+    let phase = 1
+    const p = await page(compile(first), { listeners: listening, stored, fetch: (u) => (u === "/x.html" ? (phase === 1 ? v1 : v2) : u.startsWith("/live/version") ? (phase === 1 ? "123" : "124") : undefined) })
+    return { p, next: async () => { phase = 2; await p.tick(); await p.tick(); await p.tick() } }
+  }
+  const KS = "brainstorm:x.html:v1"
+
+  test("R1 a comment being typed survives a rebuild that needs a reload: held behind the ready bar, then reopened with its text", async () => {
+    const src = RSRC("Same text.")
+    const runtimeChanged = compile(src).replace("// Page runtime for a brainstorm board", "// Page runtime for a brainstorm board (rebuilt)")
+    const { p, next } = await stage(src, runtimeChanged)
+    p.d.querySelector("#pinMode").click()
+    const target = p.d.querySelector('.dec[data-d="1"]')
+    target.dispatchEvent(new p.w.MouseEvent("click", { bubbles: true, cancelable: true }))
+    const box = p.d.querySelector("#pinpop textarea")
+    box.focus()
+    box.value = "half a comment, not saved yet"
+    box.dispatchEvent(new p.w.Event("input", { bubbles: true }))
+    await next()
+    expect(p.reloads).toHaveLength(0)
+    expect(p.d.getElementById("liveReady").hidden).toBe(false)
+    const kept = JSON.parse(p.w.localStorage.getItem(KS))
+    expect(kept.draft.text).toBe("half a comment, not saved yet")
+    // they press apply: the reload happens, and the next page opens the box on the same card with the text
+    p.d.querySelector("#liveReady button").click()
+    expect(p.reloads.length).toBeGreaterThan(0)
+    const after = await page(compile(src), { listeners: listening, stored: { [KS]: p.w.localStorage.getItem(KS) } })
+    const pop = after.d.querySelector("#pinpop")
+    expect(pop.classList.contains("on")).toBe(true)
+    expect(pop.querySelector("textarea").value).toBe("half a comment, not saved yet")
+    expect(after.d.querySelector('.dec[data-d="1"]').classList.contains("pin-target")).toBe(true)
+    // saving it turns the draft into a pin and clears the draft
+    pop.querySelector('[data-act="save"]').click()
+    const done = JSON.parse(after.w.localStorage.getItem(KS))
+    expect(done.draft).toBeUndefined()
+    expect(done.pins.map((x: any) => x.text)).toEqual(["half a comment, not saved yet"])
+  })
+
+  test("R2 a style-only rebuild is swapped in place: no reload, the new rule is in the page", async () => {
+    const src = RSRC("Same text.")
+    const restyled = compile(src).replace(".pins{position:absolute;", ".pins{outline:0;position:absolute;")
+    expect(restyled).not.toBe(compile(src))
+    const { p, next } = await stage(src, restyled)
+    await next()
+    expect(p.reloads).toHaveLength(0)
+    expect([...p.d.querySelectorAll("head style")].some((x: any) => x.textContent.includes(".pins{outline:0;position:absolute;"))).toBe(true)
+  })
+
+  test("R3 the chat keeps its draft across a reload and opens the drawer on it", async () => {
+    const p = await page(compile(BSRC), { listeners: listening })
+    const ta = p.d.querySelector("#liveChat textarea")
+    ta.value = "a question I had not sent"
+    ta.dispatchEvent(new p.w.Event("input", { bubbles: true }))
+    expect(p.w.localStorage.getItem(KS + ":chatdraft")).toBe("a question I had not sent")
+    const after = await page(compile(BSRC), { listeners: listening, stored: { [KS + ":chatdraft"]: "a question I had not sent" } })
+    await Bun.sleep(5); await after.settle()
+    expect(after.d.querySelector("#liveChat textarea").value).toBe("a question I had not sent")
+    expect(after.d.getElementById("liveSay").classList.contains("open")).toBe(true)
+  })
+
+  // The reader can answer questions on the board itself. A session asks with
+  // `ask --wait`, the drawer draws the card, the reader picks and writes, and the waiting session and the tail both get ANSWER.
+  test("Q1 a question goes ask, card, answer, tail: the asking process blocks until the question is answered", { timeout: 40000 }, async () => {
+    const dir = fixture()
+    const s = serve(dir, 0)
+    const base = `http://127.0.0.1:${s.port}`
+    try {
+      const asker = Bun.spawn(["bun", join(import.meta.dir, "Live.ts"), "ask", join(dir, "x.html"), "--header", "Usine", "--question", "Which pattern **first**?", "--option", "Permissions :: grants and validation", "--option", "Auth :: who is calling", "--wait", "--timeout", "30"], { stdout: "pipe", stderr: "pipe" })
+      let asked: any
+      for (let i = 0; i < 100 && !asked; i++) { await Bun.sleep(100); asked = (await (await fetch(`${base}/live/replies?f=x.html`)).json()).find((m: any) => m.kind === "ask") }
+      expect(asked.header).toBe("Usine")
+      // the drawer, talking to the real server
+      const p = await page(compile(BSRC), { listeners: listening, raw: (u, init) => fetch(base + u, init) })
+      for (let i = 0; i < 30 && !p.d.querySelector("#liveMsgs .ask"); i++) { await p.tick(); await Bun.sleep(20) }
+      const c = p.d.querySelector("#liveMsgs .ask")
+      expect(c.querySelector(".ask-h").textContent).toBe("Usine")
+      expect(c.querySelector(".ask-q").innerHTML).toContain("<b>first</b>")
+      expect([...c.querySelectorAll(".ask-o b")].map((b: any) => b.textContent)).toEqual(["Permissions", "Auth"])
+      expect(c.querySelectorAll('input[type="radio"]').length).toBe(2)
+      expect(p.d.getElementById("liveSay").classList.contains("open")).toBe(true)
+      // the reader picks one and adds a line; Ctrl+Enter in their own words sends, Enter alone does not
+      const auth = c.querySelectorAll("input")[1]
+      auth.checked = true
+      auth.dispatchEvent(new p.w.Event("change", { bubbles: true }))
+      const other = c.querySelector(".ask-other")
+      other.value = "auth first, then permissions"
+      other.dispatchEvent(new p.w.Event("input", { bubbles: true }))
+      other.dispatchEvent(new p.w.KeyboardEvent("keydown", { key: "Enter", bubbles: true }))
+      expect(p.calls.some((u: string) => u.startsWith("/live/answer"))).toBe(false)
+      other.dispatchEvent(new p.w.KeyboardEvent("keydown", { key: "Enter", ctrlKey: true, bubbles: true }))
+      const out = await new Response(asker.stdout).text()
+      expect(await asker.exited).toBe(0)
+      expect(out.split("\n").filter(Boolean)).toEqual([`asked ${asked.id} on x`, expect.stringMatching(new RegExp(`^ANSWER \\d\\d:\\d\\d:\\d\\d x\\.html ${asked.id} 2 lines$`)), "MORE picked: Auth", "MORE other: auth first, then permissions"])
+      // the tail tells the same answer once
+      const told = drain(dir).filter((l) => !l.startsWith("CHAT"))
+      expect(told).toEqual([expect.stringMatching(new RegExp(`^ANSWER .* x\\.html ${asked.id} 2 lines$`)), "MORE picked: Auth", "MORE other: auth first, then permissions"])
+      // the card now shows what they answered, and a second answer is refused
+      for (let i = 0; i < 30 && !p.d.querySelector("#liveMsgs .ask.done"); i++) { await p.tick(); await Bun.sleep(20) }
+      expect(p.d.querySelector("#liveMsgs .ask.done .ask-o.on b").textContent).toBe("Auth")
+      expect((await fetch(`${base}/live/answer?f=x.html`, { method: "POST", body: JSON.stringify({ id: asked.id, picks: ["Permissions"] }) })).status).toBe(409)
+    } finally {
+      s.stop(true)
+    }
+  })
+
+  test("Q1b a message arriving while an option has focus still draws, and the option keeps the focus", async () => {
+    const ask = { at: "2026-10-22T20:00:00Z", time: "20:00:00", who: "Claude", kind: "ask", id: "q1", text: "Which?", header: "H", question: "Which?", multi: false, options: [{ label: "A" }, { label: "B" }] }
+    const conv: any[] = [ask]
+    const p = await page(compile(BSRC), { listeners: listening, fetch: (u: string) => (u.startsWith("/live/replies") ? [...conv] : undefined) })
+    for (let i = 0; i < 30 && !p.d.querySelector("#liveMsgs .ask"); i++) { await p.tick(); await Bun.sleep(20) }
+    const b = p.d.querySelectorAll("#liveMsgs .ask input")[1]
+    b.focus()
+    conv.push({ at: "2026-10-22T20:01:00Z", time: "20:01:00", who: "Claude", text: "one more thing" })
+    for (let i = 0; i < 30 && !p.d.querySelector("#liveMsgs").textContent.includes("one more thing"); i++) { await p.tick(); await Bun.sleep(20) }
+    expect(p.d.querySelector("#liveMsgs").textContent).toContain("one more thing")
+    expect(p.d.activeElement.value).toBe("B")
+  })
+
+  test("Q2 an ask is refused unless it fits the card, and an answer only among its options", () => {
+    const dir = fixture()
+    expect(askError({ header: "H", question: "Q?", options: [{ label: "only one" }] })).toContain("2 to 4")
+    expect(askError({ header: "", question: "Q?", options: [{ label: "a" }, { label: "b" }] })).toContain("header")
+    expect(askError({ header: "H", question: "Q?", options: [{ label: "a" }, { label: "a" }] })).toContain("differ")
+    const a = askOn(dir, "x.html", { header: "H", question: "Q?", options: [{ label: "a" }, { label: "b" }] })
+    expect(answerOn(dir, "x.html", { id: a.id, picks: ["c"] })).toMatchObject({ ok: false, status: 400 })
+    expect(answerOn(dir, "x.html", { id: a.id, picks: ["a", "b"] })).toMatchObject({ ok: false, status: 400 })
+    expect(answerOn(dir, "x.html", { id: a.id, picks: [] })).toMatchObject({ ok: false, status: 400 })
+    expect(answerOn(dir, "x.html", { id: "nope", picks: ["a"] })).toMatchObject({ ok: false, status: 404 })
+    const m = askOn(dir, "x.html", { header: "H", question: "Q?", multi: true, options: [{ label: "a" }, { label: "b" }] })
+    expect(answerOn(dir, "x.html", { id: m.id, picks: ["a", "b"] })).toMatchObject({ ok: true })
+    expect(drain(dir).slice(-1)).toEqual(["MORE picked: a | b"])
+  })
+
   test("P1 a rebuilt board is patched into the open page: the zone updates, the note being typed keeps its text and focus, nothing reloads", async () => {
     const { p, next } = await reactive(RSRC("Alpha text of the notes zone."), RSRC("Beta text, changed by the session."))
     const para = () => p.d.querySelector("#z1").textContent
@@ -1045,7 +1302,10 @@ Intro.
     expect(para()).not.toContain("Alpha")
     expect(p.d.querySelector('.dec[data-d="1"] textarea') === ta).toBe(true)
     expect(ta.value).toBe("half of a long note")
-    expect(p.d.activeElement === ta).toBe(true)
+    // the note is written in its live markdown box (shared/mdlive.js): focus stays there, and the patch keeps the box
+    const surface = ta.__mdlive ? ta.__mdlive.box : ta
+    expect(p.d.activeElement === surface).toBe(true)
+    if (ta.__mdlive) expect(surface.isConnected && surface.nextElementSibling === ta).toBe(true)
     expect(p.reloads).toHaveLength(0)
     // stored state untouched and still live: the note was saved, and a later edit still saves
     expect(JSON.parse(p.w.localStorage.getItem("brainstorm:x.html:v1")).dec[1].note).toBe("half of a long note")
@@ -1087,7 +1347,7 @@ Intro.
   test("P5 every authored sticky takes the new text, even one an older page stored an edit for, and none shows up as an edit", async () => {
     const S = (a: string, b: string) => RSRC("Same.").replace("## Calls {wide}", "```board-stickies\n- title: One\n  body: \"" + a + "\"\n  kind: risk\n- title: Two\n  body: \"" + b + "\"\n  kind: habit\n```\n\n## Calls {wide}")
     const first = compile(S("first body", "second body"))
-    const byTitle = Object.fromEntries([...first.matchAll(/data-k="([^"]+)" data-kind="[a-z]+"><b class="t">(One|Two)<\/b>/g)].map((m) => [m[2]!, m[1]!]))
+    const byTitle = Object.fromEntries([...first.matchAll(/data-k="([^"]+)" data-kind="[a-z]+"[^>]*><b class="t">(One|Two)<\/b>/g)].map((m) => [m[2]!, m[1]!]))
     const keys = [byTitle.One!, byTitle.Two!]
     expect(keys.every(Boolean)).toBe(true)
     const { p, next } = await reactive(S("first body", "second body"), S("first body CHANGED", "second body CHANGED"), { stored: { "brainstorm:x.html:v1": { notes: { [keys[1]!]: "<b class=\"t\">Two</b> my own words" } } } })
@@ -1161,10 +1421,43 @@ Intro.
         expect(lines[1]).toBe("MORE /Fixture do the thing")
         const heads = lines.filter((l) => /^(CHAT|SEND) /.test(l))
         expect(heads).toHaveLength(5)
-        // a mention later in the message counts too, punctuation after it included; a send never does
-        expect(heads.filter((l) => l.includes("skill="))).toHaveLength(3)
+        // a mention later in the message counts too (see the earlier case), punctuation after it included; once the picker works in comment inputs, a
+        // send is marked the same way, because a comment can now carry a picked skill into it
+        expect(heads.filter((l) => l.includes("skill="))).toHaveLength(4)
         expect(heads[4]).toMatch(/ skill=Fixture$/)
+        expect(heads[3]).toMatch(/^SEND .* skill=Fixture$/)
         expect(heads[2]).toMatch(/ skill=Fixture$/)
+      } finally {
+        s.stop(true)
+      }
+    })
+  })
+
+  test("K2b a SEND is marked only from the reader's own words, never from the board's: card questions, pin anchors, zone names", async () => {
+    await withSkills(async () => {
+      const dir = fixture()
+      const s = serve(dir, 0)
+      const base = `http://127.0.0.1:${s.port}`
+      try {
+        const send = (t: string) => fetch(`${base}/live/send?f=x.html`, { method: "POST", body: t })
+        const boardWords = [
+          "## My answers: A board about /Fixture", "",
+          "- **1. Should we run /Fixture here?** keep /Fixture as is",
+          "- Left open: 2",
+          "", "### Comments I pinned on the board",
+          "- 1. [a1] On **The /Fixture zone**, “the /Fixture label”: plain words",
+          "", "### Stickies I added",
+          "- plain sticky (in The /Fixture zone)",
+        ].join("\n")
+        await send(boardWords)
+        await send(["## My answers: board", "", "- **1. Should we run /Fixture here?** keep it", "  - Note (refines or overrides the pick): please /Fixture it"].join("\n"))
+        await send(["### Comments I pinned on the board", "- 1. [a1] On **Zone**, “label”: run /Fixture on this"].join("\n").replace(/^/, "## My answers: board\n\n"))
+        await send("## Comments whose place changed: take into account, then clean up\n\n- 1. [a1] On Zone, “label”: use /Fixture")
+        await send("## My answers: board\n\n### General comments\n\nthen /Fixture it")
+        const heads = drain(dir).filter((l) => /^SEND /.test(l))
+        expect(heads).toHaveLength(5)
+        expect(heads[0]).not.toContain("skill=")
+        expect(heads.slice(1).every((l) => l.endsWith(" skill=Fixture"))).toBe(true)
       } finally {
         s.stop(true)
       }
@@ -1215,6 +1508,139 @@ Intro.
     expect(p.d.getElementById("liveSay").classList.contains("open")).toBe(true)
   })
 
+  describe("the / picker in every comment input", () => {
+    // The / commands are listed in comment inputs too.
+    const list = [{ name: "Niceboard", description: "boards" }, { name: "Nix", description: "nixos" }]
+    const open = () => page(compile(BSRC), { listeners: listening, fetch: (u) => (u.startsWith("/live/skills") ? { skills: list } : undefined) })
+    const typeIn = async (p: any, ta: any, v: string) => { ta.focus(); ta.value = v; ta.setSelectionRange?.(v.length, v.length); ta.dispatchEvent(new p.w.Event("input", { bubbles: true })); await p.settle() }
+    const key = (p: any, ta: any, k: string, mods: Record<string, boolean> = {}) => { const e = new p.w.KeyboardEvent("keydown", { key: k, bubbles: true, cancelable: true, ...mods }); ta.dispatchEvent(e); return e }
+    const shown = (p: any) => { const ul = p.d.getElementById("liveSkills"); return ul && !ul.hidden ? [...ul.querySelectorAll("li b")].map((b: any) => b.textContent) : [] }
+
+    for (const [where, sel] of [["a card note", '.dec[data-d="1"] textarea'], ["the closing comments box", "#comment"]] as const) {
+      test(`typing / in ${where} lists the skills, and Enter picks while the list is open`, async () => {
+        const p = await open()
+        const ta = p.d.querySelector(sel)
+        expect(ta === null).toBe(false)
+        await typeIn(p, ta, "see /ni")
+        expect(shown(p)).toEqual(["/Niceboard", "/Nix"])
+        key(p, ta, "ArrowDown")
+        const enter = key(p, ta, "Enter")
+        expect(enter.defaultPrevented).toBe(true)
+        expect(ta.value).toBe("see /Nix ")
+        expect(shown(p)).toEqual([])
+        // the pick is saved like typing, so it reaches the export
+        await Bun.sleep(20)
+        expect(p.w.brainstormAnswers()).toContain("/Nix")
+      })
+    }
+
+    // the user, 2026-11-10 02:27: (translated) "the skill menu does not open in the right place, under the caret, but at the top right".
+    // A comment box with live markdown hides its textarea behind mdlive's box, so the textarea measures zero and the list
+    // landed in the page's corner. The list is placed from the box the reader sees.
+    test("over a live-markdown box, the list sits under the visible box, not at the hidden textarea's zero rect", async () => {
+      const p = await open()
+      const ta = p.d.querySelector('.dec[data-d="1"] textarea')
+      const box = p.d.createElement("div"); p.d.body.appendChild(box)
+      box.getBoundingClientRect = () => ({ left: 300, top: 260, right: 700, bottom: 300, width: 400, height: 40 })
+      ta.getBoundingClientRect = () => ({ left: 0, top: 0, right: 0, bottom: 0, width: 0, height: 0 })
+      ta.__mdlive = { box }
+      await typeIn(p, ta, "see /ni")
+      const ul = p.d.getElementById("liveSkills")
+      expect(ul.style.left).toBe("300px")
+      expect(ul.style.top).toBe("304px")
+    })
+
+    test("a caret near the right edge keeps the whole list inside the viewport", async () => {
+      const p = await open()
+      const ta = p.d.querySelector('.dec[data-d="1"] textarea')
+      const vw = p.w.innerWidth
+      const box = p.d.createElement("div"); p.d.body.appendChild(box)
+      box.getBoundingClientRect = () => ({ left: vw - 60, top: 260, right: vw - 10, bottom: 300, width: 50, height: 40 })
+      ta.__mdlive = { box }
+      await typeIn(p, ta, "see /ni")
+      const ul = p.d.getElementById("liveSkills")
+      expect(parseFloat(ul.style.left) + parseFloat(ul.style.width)).toBeLessThanOrEqual(vw - 8)
+    })
+
+    test("the sketch wall's own text editor (inside .excalidraw) never opens the picker", async () => {
+      const p = await open()
+      const wall = p.d.createElement("div"); wall.className = "excalidraw"
+      const ta = p.d.createElement("textarea"); wall.appendChild(ta); p.d.body.appendChild(wall)
+      await typeIn(p, ta, "/ni")
+      expect(shown(p)).toEqual([])
+      expect(key(p, ta, "Enter").defaultPrevented).toBe(false)
+    })
+
+    test("with the list closed, Enter in a comment is a new line again; Escape closes only the list", async () => {
+      const p = await open()
+      const ta = p.d.querySelector('.dec[data-d="1"] textarea')
+      await typeIn(p, ta, "/ni")
+      let reached = 0
+      p.d.addEventListener("keydown", () => reached++)
+      const esc = key(p, ta, "Escape")
+      expect(esc.defaultPrevented).toBe(true)
+      expect(reached).toBe(0)
+      expect(shown(p)).toEqual([])
+      await typeIn(p, ta, "a plain note")
+      expect(key(p, ta, "Enter").defaultPrevented).toBe(false)
+    })
+  })
+
+  describe("one comment can be sent on its own", () => {
+    // Each comment can be sent on its own.
+    const stored = { "brainstorm:x.html:v1": { dec: { 1: { note: "first note, sent alone" }, 2: { note: "second note, stays" } }, pins: [{ id: "p1", a: { z: "z1", key: "d:2" }, where: "Calls", label: "Second?", text: "a pinned word" }] } }
+    const live = async (fn: (p: any, dir: string) => Promise<void>) => {
+      const dir = fixture(), s = serve(dir, 0), base = `http://127.0.0.1:${s.port}`
+      try { await fn(await page(compile(BSRC), { listeners: listening, stored, raw: (u, init) => fetch(base + u, init) }), dir) } finally { s.stop(true) }
+    }
+    const sendBody = (lines: string[]) => lines.filter((l) => l.startsWith("MORE ")).map((l) => l.slice(5)).join("\n")
+
+    test("a card note's own send button sends that note alone, in the export's shape, and the global Send no longer repeats it", async () => {
+      await live(async (p, dir) => {
+        const btn = p.d.querySelector('.dec[data-d="1"] .note-send')
+        expect(btn === null).toBe(false)
+        btn.click()
+        await Bun.sleep(80); await p.settle()
+        const lines = drain(dir)
+        expect(lines.filter((l) => /^SEND /.test(l))).toHaveLength(1)
+        const body = sendBody(lines)
+        expect(body).toContain("Note (refines or overrides the pick): first note, sent alone")
+        expect(body).not.toContain("second note, stays")
+        expect(body).not.toContain("a pinned word")
+        // the note shows it was sent, and the whole export now counts it as received
+        expect(p.d.querySelector('.dec[data-d="1"] .takenmark') === null).toBe(false)
+        const all = p.w.brainstormAnswers()
+        expect(all).not.toContain("first note, sent alone")
+        expect(all).toContain("second note, stays")
+        expect(all).toContain("Already received, not repeated: 1")
+        expect(p.d.querySelector('.dec[data-d="1"] .note-send').hidden).toBe(true)
+      })
+    })
+
+    test("a pinned comment's box has no send of its own: the pin leaves with the board's Send", async () => {
+      await live(async (p) => {
+        p.d.querySelector(".pin").click()
+        const pop = p.d.getElementById("pinpop")
+        expect(pop.classList.contains("on")).toBe(true)
+        // toBeNull passes on a happy-dom element under Bun; compare to null, as the file's other checks do
+        expect(pop.querySelector('[data-act="send"]') === null).toBe(true)
+        expect(p.w.brainstormAnswers()).toContain("a pinned word")
+      })
+    })
+
+    test("Ctrl+Enter in a pin's box only saves; nothing is sent until the board's Send", async () => {
+      await live(async (p, dir) => {
+        p.d.querySelector(".pin").click()
+        const ta = p.d.querySelector("#pinpop textarea")
+        ta.value = "edited words"
+        ta.dispatchEvent(new p.w.KeyboardEvent("keydown", { key: "Enter", ctrlKey: true, bubbles: true, cancelable: true }))
+        await Bun.sleep(80); await p.settle()
+        expect(drain(dir).filter((l) => /^SEND /.test(l))).toHaveLength(0)
+        expect(p.w.brainstormAnswers()).toContain("edited words")
+      })
+    })
+  })
+
   // Round 3
   const stateOf3 = (dir: string) => JSON.parse(readFileSync(join(dir, "x.state.json"), "utf8"))
   const editNote = (p: any, text: string) => {
@@ -1254,7 +1680,9 @@ Intro.
     await next()
     expect(p.d.querySelector("#z1").textContent).toContain("Beta text.")
     expect(p.d.querySelector("#pinTray textarea") === ta).toBe(true)
-    expect(p.d.activeElement === ta).toBe(true)
+    const surface = ta.__mdlive ? ta.__mdlive.box : ta
+    expect(p.d.activeElement === surface).toBe(true)
+    if (ta.__mdlive) expect(surface.isConnected && surface.nextElementSibling === ta).toBe(true)
     expect(ta.value).toBe("lost pin, being edited")
   })
 
@@ -1438,8 +1866,114 @@ Intro.
     expect(out).toContain("### My reply (r1)")
     expect(out).toContain("the words I wrote.")
     const snap = { at: "2026-10-12T21:00:00.000Z", state: { reply: { r1: "only a reply" }, savedAt: "2026-10-12T21:00:00.000Z" } }
-    const p = await page(compile(BSRC), { listeners: listening, fetch: (u) => (u.startsWith("/live/state") ? snap : undefined) })
-    expect(p.d.getElementById("liveRestore") === null).toBe(false)
+    const p = await page(compile(BSRC), { listeners: listening, seed: snap, fetch: (u) => (u.startsWith("/live/state") ? snap : undefined) })
+    expect(p.w.localStorage.getItem(KEY)).toContain("only a reply")
+  })
+
+  describe("the server file is the record, the browser a cache", () => {
+    const at = (h: number) => `2026-10-22T${String(h).padStart(2, "0")}:00:00.000Z`
+    const snap = (note: string, h: number) => ({ at: at(h), state: { dec: { 1: { note } }, pins: [], savedAt: at(h) } })
+    const serving = (sv: unknown) => (u: string, init?: any) => (u.startsWith("/live/state") && init?.method !== "POST" ? sv : undefined)
+    const bar = (p: any) => p.d.getElementById("liveRestore")
+
+    test("V1 server newer than an empty browser: applied on load, no click, no bar", async () => {
+      const sv = snap("kept on the server", 21)
+      const p = await page(compile(BSRC), { listeners: listening, seed: sv, fetch: serving(sv) })
+      expect(p.w.brainstormAnswers()).toContain("kept on the server")
+      expect(bar(p) === null).toBe(true)
+      expect(p.reloads).toHaveLength(0)
+    })
+
+    test("V1r a requirements or threads copy counts too: newer on the server, it is applied on load; newer in the browser and different, the bar offers it (pm#46)", async () => {
+      const req = (text: string, h: number) => ({ at: at(h), state: { pri: { P1: "must" }, status: { P2: "accepted" }, threads: { "r:P1": { entries: [{ id: "e1", text, intent: "discuss" }] } }, savedAt: at(h) } })
+      const sv = req("a note on the server", 21)
+      const p = await page(compile(BSRC), { listeners: listening, seed: sv, fetch: serving(sv) })
+      expect(p.w.localStorage.getItem(KEY)).toContain("a note on the server")
+      expect(bar(p) === null).toBe(true)
+      const old = req("an older note", 20)
+      const q = await page(compile(BSRC), { listeners: listening, seed: old, fetch: serving(old), stored: { [KEY]: req("a newer browser note", 22).state } })
+      expect(bar(q) === null).toBe(false)
+    })
+
+    test("V2 server newer than an older browser copy: the server copy replaces it, no bar", async () => {
+      const sv = snap("the newer words", 21)
+      const p = await page(compile(BSRC), { listeners: listening, seed: sv, fetch: serving(sv), stored: { [KEY]: snap("old words", 20).state } })
+      expect(p.w.brainstormAnswers()).toContain("the newer words")
+      expect(p.w.brainstormAnswers()).not.toContain("old words")
+      expect(bar(p) === null).toBe(true)
+    })
+
+    test("V3 browser newer than the server and different: the browser stays, and only then the bar offers the server copy; keeping mine pushes it", async () => {
+      const sv = snap("older server words", 20)
+      const posts: string[] = []
+      const p = await page(compile(BSRC), {
+        listeners: listening, seed: sv, stored: { [KEY]: snap("unsaved browser words", 22).state },
+        fetch: (u, init) => { if (u.startsWith("/live/state") && init?.method === "POST") { posts.push(String(init.body)); return { ok: true } } return serving(sv)(u, init) },
+      })
+      expect(p.w.brainstormAnswers()).toContain("unsaved browser words")
+      expect(bar(p) === null).toBe(false)
+      expect(bar(p).textContent).toContain("newer")
+      const keep = [...bar(p).querySelectorAll("button")].find((b: any) => /keep mine/i.test(b.textContent))
+      keep.click()
+      await p.settle()
+      expect(posts.some((b) => b.includes("unsaved browser words"))).toBe(true)
+      expect(bar(p) === null).toBe(true)
+    })
+
+    test("V4 equal copies: nothing applied, no bar", async () => {
+      const sv = snap("same words", 21)
+      const p = await page(compile(BSRC), { listeners: listening, seed: sv, fetch: serving(sv), stored: { [KEY]: sv.state } })
+      expect(p.w.brainstormAnswers()).toContain("same words")
+      expect(bar(p) === null).toBe(true)
+    })
+
+    test("V5b a browser copy holding only a newer typed draft is kept, never replaced by an older server copy", async () => {
+      const sv = snap("older server words", 20)
+      const mine = { draft: { text: "words still being typed" }, savedAt: at(22) }
+      const p = await page(compile(BSRC), { listeners: listening, seed: sv, fetch: serving(sv), stored: { [KEY]: mine } })
+      expect(JSON.parse(p.w.localStorage.getItem(KEY)).draft.text).toBe("words still being typed")
+      expect(p.w.localStorage.getItem(KEY)).not.toContain("older server words")
+    })
+
+    test("V5 no server copy: the browser copy stands, no bar", async () => {
+      const p = await page(compile(BSRC), { listeners: listening, seed: undefined, fetch: serving({}), stored: { [KEY]: snap("browser only", 21).state } })
+      expect(p.w.brainstormAnswers()).toContain("browser only")
+      expect(bar(p) === null).toBe(true)
+    })
+
+    test("V6 a push the server refuses is shown, not silent", async () => {
+      const p = await page(compile(BSRC), { listeners: listening, fetch: (u, init) => (u.startsWith("/live/state") && init?.method === "POST" ? { __fail: 500 } : u.startsWith("/live/state") ? {} : undefined) })
+      editNote(p, "words the server refuses")
+      await Bun.sleep(60)
+      await p.settle()
+      expect(p.d.getElementById("liveToasts").textContent).toContain("server copy not kept")
+    })
+
+    test("V7 ?ephemeral never applies the server copy and never shows the bar", async () => {
+      const sv = snap("server words", 21)
+      const p = await page(compile(BSRC), { listeners: listening, seed: sv, fetch: serving(sv), search: "?ephemeral" })
+      expect(p.w.localStorage.getItem(KEY)).toBeNull()
+      expect(bar(p) === null).toBe(true)
+    })
+
+    test("V8 a rebuild that renames the board (x.html to x.board.html) keeps its state: the server finds it and serves it in the page", async () => {
+      const dir = fixture()
+      saveState(dir, "x.html", J({ dec: { 1: { note: "drafted before the rename" } }, savedAt: at(21) }))
+      // the rebuild: the board moves to x.board.html, the plain page takes x.html
+      writeFileSync(join(dir, "x.board.html"), BOARD)
+      writeFileSync(join(dir, "x.html"), "<!doctype html><html><head></head><body><p>plain</p></body></html>")
+      expect(stateOf(dir, "x.board.html")?.state.dec["1"].note).toBe("drafted before the rename")
+      const s = serve(dir, 0)
+      try {
+        const html = await (await fetch(`http://127.0.0.1:${s.port}/x.board.html`)).text()
+        expect(html).toContain("drafted before the rename")
+        // and a save under the new name is found again under the old one, so a rename back loses nothing either
+        saveState(dir, "x.board.html", J({ dec: { 1: { note: "written after the rename" } }, savedAt: at(22) }))
+        expect(stateOf(dir, "x.html")?.state.dec["1"].note).toBe("written after the rename")
+      } finally {
+        s.stop(true)
+      }
+    })
   })
 })
 
@@ -1451,5 +1985,44 @@ describe("say names a board page", () => {
     expect(boardArgError(".local/forge/pr382.html", ["--board", "x"])).toMatch(/not a board page/)
     expect(boardArgError(".local/forge/pr382.html", ["hi"])).toBeNull()
     expect(boardArgError("notes.md", ["hi"])).toBeNull()
+  })
+})
+
+describe("the drawer's scrollbars wear the board's tokens", () => {
+  // The chat scrollbar needs a better style. The browser's default bar is a grey
+  // slab on a dark drawer. Each scroller in the drawer gets a thin bar from the board's own tokens, in both
+  // syntaxes, with its gutter reserved so a message that starts the scroll does not shift the column.
+  const page = inject(`<html><head></head><body><p>x</p><script>window.BRAINSTORM_KEY="b"</script></body></html>`, "b.html", "v1")
+  test("the page under test carries the drawer, so a red here is about the scrollbars", () => {
+    expect(page).toContain("#liveMsgs{")
+  })
+  const css = [...page.matchAll(/<style>([\s\S]*?)<\/style>/g)].map((m) => m[1]).join("\n")
+  const SCROLLERS = ["#liveMsgs", "#liveMsgs .ask .ask-other", "#liveChat textarea", "#liveSkills"]
+
+  test("every scroller in the drawer is thin and coloured from --line, --ink and --accent", () => {
+    for (const s of SCROLLERS) {
+      const rule = new RegExp(`(^|[},])${s.replace(/[.#]/g, "\\$&")}[,{][^}]*scrollbar-width:thin;scrollbar-color:[^;}]*var\\(--ink`)
+      expect(`${s} ${rule.test(css)}`).toBe(`${s} true`)
+    }
+    expect(css).toMatch(/:hover\{scrollbar-color:var\(--accent/)
+  })
+
+  test("Chromium's own bar is styled too, with an accent thumb under the pointer", () => {
+    expect(css).toMatch(/#liveMsgs::-webkit-scrollbar[,{][^{]*\{width:\d+px/)
+    expect(css).toMatch(/::-webkit-scrollbar-track\{background:var\(--line/)
+    expect(css).toMatch(/::-webkit-scrollbar-thumb:hover\{background:var\(--accent/)
+  })
+
+  test("the conversation reserves its gutter, so the first overflowing message moves nothing", () => {
+    expect(css).toMatch(/#liveMsgs\{[^}]*scrollbar-gutter:stable/)
+  })
+})
+
+describe("the ready bar never sits on the ephemeral badge", () => {
+  test("on an ephemeral page the ready bar lifts above the badge both centre at the bottom", () => {
+    const out = inject(BOARD, "/d/x.html", "123")
+    // both are fixed, centred, 1rem from the bottom: the bar steps up whenever the badge is on the page
+    expect(out).toContain("body:has(.eph-badge) #liveReady{bottom:3.4rem}")
+    expect(readFileSync(join(import.meta.dir, "Board.css"), "utf8")).toMatch(/\.eph-badge\{position:fixed;left:50%;bottom:16px/)
   })
 })

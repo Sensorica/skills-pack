@@ -115,3 +115,7 @@ html .figwrap{background:#FFFFFF!important;border-color:var(--line)}
 html .figwrap figcaption{color:#555555}
 html .figwrap .btn{color:#111111;border-color:#111111;background:#FFFFFF}
 html .figwrap .btn:hover{background:var(--signal);border-color:var(--signal);color:#FFFFFF}
+/* The full-page viewer opens that same light rendering, whose background is transparent, so its
+   stage is a white sheet too; on the dark sheet the light diagram's ink vanished. */
+html .dv{background:#FFFFFF;color:#111111}
+html .dv-pct,html .dv-help{color:#555555}

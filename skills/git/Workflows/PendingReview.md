@@ -10,7 +10,7 @@ Build a review on the forge as a workspace rather than as an output: line commen
 
 ## Ideal state
 
-One pending review exists on the PR, owned by the user's account. Every claim in it is anchored to a file and a line, cites what it read rather than what it recalls, and either ran the experiment it proposes or says plainly that it did not. The conclusion body exists as a file the user can paste. Nothing has been submitted and nothing has been merged by a session.
+One pending review exists on the PR, owned by the user's account, and it carries its conclusion body. Every claim in it is anchored to a file and a line, cites what it read rather than what it recalls, and either ran the experiment it proposes or says plainly that it did not. Nothing has been submitted and nothing has been merged by a session.
 
 ---
 
@@ -31,6 +31,8 @@ query($o:String!,$r:String!,$n:Int!){ repository(owner:$o,name:$r){ pullRequest(
     comments(first:100){ nodes{ id path line originalLine body updatedAt } } } } } } }' \
   -f o=OWNER -f r=REPO -F n=NUMBER
 ```
+
+**A pending review found without a body is fixed the moment it is found, before anything else on that PR** (Step 4: replace it with one carrying the body and every comment). A body-less review made before the 2026-11-02 rule is still a missing body: on one PR the reviewer opened a morning review that evening, saw no body, and had to say so twice in one night. When a session starts on a repo's review queue, sweep every open PR for its owner's pending reviews and list each `bodylen=0` one on the board first.
 
 `gh pr view --json reviews` is not enough: it reports the review as `PENDING` and carries none of the comment bodies. Reading your own pending comments requires GraphQL.
 
@@ -81,9 +83,9 @@ mutation($id:ID!,$b:String!){ updatePullRequestReviewComment(input:{pullRequestR
 
 ## Step 4 - The conclusion body
 
-**GitHub refuses to set a body on a pending review whose body is empty.** `updatePullRequestReview` returns `VALIDATION: Could not edit a review with a missing body`. Measured on #239 and again on #213. There is no API path around it.
+**Every pending review carries its conclusion body, written before the review is created**. GitHub takes the body only at creation: `updatePullRequestReview` on a pending review whose body is empty returns `VALIDATION: Could not edit a review with a missing body` (measured on #239, #213, and another PR on 2026-11-02, where it left the reviewer pasting the body by hand). So the order is fixed: draft the body first, then create the review with it in the same call, `POST /repos/{owner}/{repo}/pulls/{n}/reviews` with `commit_id`, `body` and `comments` and no `event`, which leaves it PENDING (review 5746735245, 2026-11-02: body and line comment read back). A pending review that already exists without a body is replaced, not patched: save its comments to a file, delete it, and create the new one with the body and those comments. **Every comment the user kept goes into the new review, verbatim, even one the final pass finds settled:** say it is settled in the body or in a status line above the comment, never by dropping it. On one review the reviewer kept f1, f2 and f3; the replacement carried only f3 because f1 and f2 were settled by a dev merge, the reviewer submitted it, and the two had to follow in a second review. Worse, the board's drawer message only said f1 and f2 were « résolus »; it never said they would be left out, so nothing on the board showed the drop. **Any departure from the plan the reviewer sent (a comment dropped, merged, reworded beyond typos, or a verdict changed) is asked before posting, as an `ask` card on the board naming each affected finding and what would happen to it, never announced after or implied by a status word.**
 
-So the conclusion is written to `.local/<domain>/pr{N}-review-body.md` (an existing `.local/` subfolder that fits it; when none does, ask the user which domain, never create an ad-hoc folder) and the user pastes it into the submit box. Plan for that from the first comment rather than discovering it at the end.
+The body is also kept in `.local/<domain>/pr{N}-review-body.md` (an existing `.local/` subfolder that fits it; when none does, ask the user which domain, never create an ad-hoc folder) and in the PR board's summary box, so the reviewer can read it before submitting. The summary box gets the body **without** the disclosure line: the board adds the repository's disclosure itself on export, so a body that carries it shows it twice in the copied answer (measured on one PR, 2026-11-02).
 
 Shape, which is `PRReview.md` Step 7 rearranged for a forge audience:
 

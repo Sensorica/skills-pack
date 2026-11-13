@@ -18,6 +18,10 @@ export type Block =
   | { type: "entry"; id: string; lead: string; leadHtml: string; html: string; spans: Span[] }
   | { type: "sub"; id: string; title: string }
   | { type: "item"; id: string; lead: string; leadHtml: string; html: string; spans: Span[]; recorded?: boolean }
+  /** A ```mermaid fence: a diagram, numbered and captioned by its `%% caption:` line. */
+  | { type: "figure"; id: string; lead: string; leadHtml: string; html: string; spans: Span[]; caption: string; n: number }
+  /** Any other fence: code, shown as written, never numbered. */
+  | { type: "code"; id: string; lead: string; leadHtml: string; html: string; spans: Span[] }
 
 export type SectionKind = "tldr" | "prose" | "decisions" | "open" | "actions" | "outstanding" | "corrections"
 
@@ -95,13 +99,26 @@ export function sectionKind(title: string): SectionKind {
   return "prose"
 }
 
-type Chunk = { kind: "p" | "li" | "h3" | "table"; text: string; rows?: string[][] }
+type Chunk = { kind: "p" | "li" | "h3" | "table" | "code"; text: string; rows?: string[][] }
 
 /** Split a section body into paragraphs, bullets, tables and `###` headings, joining wrapped lines. */
 function chunks(body: string): Chunk[] {
   const out: Chunk[] = []
   let cur: Chunk | null = null
+  // A fenced block is kept whole, blank lines included, and never joins its neighbours.
+  let fence: Chunk | null = null
   for (const raw of body.split("\n")) {
+    if (fence) {
+      fence.text += raw + "\n"
+      if (/^```\s*$/.test(raw)) fence = null
+      continue
+    }
+    if (/^```/.test(raw)) {
+      fence = { kind: "code", text: raw + "\n" }
+      out.push(fence)
+      cur = null
+      continue
+    }
     const line = raw.replace(/\s+$/, "")
     if (!line.trim()) {
       cur = null
@@ -205,6 +222,7 @@ export function parseMeeting(src: string): Meeting {
   const actions: Action[] = []
   const used = new Set(PAGE_IDS)
   let tldr = ""
+  let figures = 0
 
   for (const part of parts) {
     const nl = part.indexOf("\n")
@@ -218,7 +236,8 @@ export function parseMeeting(src: string): Meeting {
     // In an Actions section, a `### Owner` heading names the owner of the bullets under it (the older journal shape).
     let owner = team
     for (const c of chunks(nl < 0 ? "" : part.slice(nl + 1))) {
-      words += countWords(c.text.replace(/\|/g, " "))
+      // A diagram's source is not prose the page shows as text, so it stays out of the no-text-lost count.
+      if (c.kind !== "code") words += countWords(c.text.replace(/\|/g, " "))
       if (kind === "tldr") {
         tldr += (tldr ? "\n\n" : "") + c.text
         continue
@@ -236,6 +255,17 @@ export function parseMeeting(src: string): Meeting {
             actions.push({ id: `${id}--${n}`, section: id, owner: r[0] || team, html: inline(what), text: plain(what), spans, recorded: ticked })
           }
         } else section.lede += render(c.text)
+        continue
+      }
+      if (c.kind === "code" && !/^```\s*mermaid\b/.test(c.text)) {
+        n += 1
+        section.blocks.push({ type: "code", id: `${id}--code${n}`, lead: "", leadHtml: "", html: render(c.text), spans: [] })
+        continue
+      }
+      if (c.kind === "code") {
+        figures += 1
+        const caption = (c.text.match(/^%%\s*caption:\s*(.+)$/m)?.[1] ?? "").trim()
+        section.blocks.push({ type: "figure", id: `${id}--fig${figures}`, lead: caption, leadHtml: inline(caption), html: render(c.text), spans: [], caption, n: figures })
         continue
       }
       if (c.kind === "h3") {

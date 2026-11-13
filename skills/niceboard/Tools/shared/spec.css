@@ -1,0 +1,42 @@
+/* shared/spec.css: the frame of a spec-shaped niceboard (requirements, architecture): the bar, the rail,
+   the reading column and the side panel that opens beside it. Lifted from requirements.css (U-ARCH);
+   every colour is a project theme token (--bg, --panel, --ink, --dim, --line, --accent). */
+*{box-sizing:border-box}
+html{scroll-behavior:smooth;scroll-padding-top:4.5rem}
+body{margin:0;background:var(--bg);color:var(--ink);font:15px/1.55 Inter,"Noto Sans","Segoe UI",system-ui,sans-serif}
+a{color:var(--accent)}
+code{font:.85em var(--mono);background:var(--panel);padding:.05em .3em;border-radius:4px}
+kbd{font:600 .7rem var(--mono);border:1px solid var(--line);border-radius:3px;padding:0 .3rem}
+.dim{color:var(--dim)}
+.bar{position:sticky;top:0;z-index:5;display:flex;gap:.5rem;align-items:center;flex-wrap:wrap;padding:.5rem 1.2rem;background:color-mix(in srgb,var(--bg) 92%,transparent);backdrop-filter:blur(6px);border-bottom:1px solid var(--line);font-size:.84rem;color:var(--dim)}
+.bar .name{font-weight:600;color:var(--ink);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:22rem}
+.bar .sp{flex:1}
+.bar button,.btn,.bar input{font:inherit;color:var(--ink);background:var(--panel);border:1px solid var(--line);border-radius:6px;padding:.22rem .6rem;cursor:pointer}
+.bar input{cursor:text;width:13rem}
+.bar button:hover,.btn:hover{border-color:var(--accent)}
+.views{display:inline-flex}.views button{border-radius:0}.views button:first-child{border-radius:6px 0 0 6px}.views button:last-child{border-radius:0 6px 6px 0;margin-left:-1px}
+.rwrap{display:grid;grid-template-columns:13rem minmax(0,1fr);gap:2rem;max-width:104rem;margin:0 auto;padding:1.6rem 1.2rem 6rem}
+.rwrap.open{grid-template-columns:13rem minmax(0,1fr) 26rem}
+.rail{position:sticky;top:calc(var(--bar-h,4rem) + .8rem);align-self:start;font-size:.82rem;max-height:calc(100vh - var(--bar-h,4rem) - 1.6rem);overflow:auto;scrollbar-gutter:stable;padding-right:.35rem}
+.rail nav a{display:block;color:var(--dim);text-decoration:none;padding:.2rem .6rem;border-left:2px solid var(--line)}
+.rail nav a.on{color:var(--ink);border-left-color:var(--accent);font-weight:600}
+header .kicker{color:var(--accent);font-weight:700;text-transform:uppercase;letter-spacing:.09em;font-size:.72rem}
+header h1{font-size:2rem;line-height:1.15;margin:.3rem 0 .6rem}
+.lede{color:var(--dim)}
+textarea{width:100%;font:inherit;color:var(--ink);background:var(--panel);border:1px solid var(--line);border-radius:6px;padding:.35rem .5rem;resize:vertical;margin-top:.35rem;overflow:hidden}
+.panel{position:sticky;top:calc(var(--bar-h,4rem) + .8rem);align-self:start;max-height:calc(100vh - var(--bar-h,4rem) - 1.6rem);overflow:auto;background:var(--panel);border:1px solid var(--line);border-top:3px solid var(--accent);border-radius:8px;padding:1rem 1.1rem;font-size:.9rem}
+.panel{overflow-x:hidden;min-width:0}.panel dd{min-width:0}.snip pre{max-width:100%}
+.phead{position:sticky;top:-1rem;z-index:2;display:flex;align-items:center;justify-content:space-between;gap:.5rem;margin:-1rem -1.1rem .6rem;padding:.55rem .6rem .55rem 1.1rem;background:var(--panel);border-bottom:1px solid var(--line)}
+.phead .rid{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.panel .x{flex:none;width:2.2rem;height:2.2rem;display:grid;place-items:center;font:600 1.35rem/1 system-ui,sans-serif;color:var(--ink);background:var(--bg);border:1px solid var(--line);border-radius:6px;cursor:pointer}
+.panel .x:hover,.panel .x:focus-visible{border-color:var(--accent);color:var(--accent)}
+.panel h3{margin:.1rem 0 .7rem;font-size:1.05rem;line-height:1.35}
+.panel dt{font:700 .68rem system-ui,sans-serif;text-transform:uppercase;letter-spacing:.07em;color:var(--dim);margin-top:.9rem}
+.panel dd{margin:.25rem 0 0}
+.panel ul{margin:.2rem 0;padding-left:1.1rem}
+.toast{position:fixed;left:50%;bottom:1.5rem;transform:translateX(-50%);background:var(--ink);color:var(--bg);padding:.45rem .9rem;border-radius:6px;opacity:0;pointer-events:none;transition:opacity .2s;font-size:.85rem}
+.toast.show{opacity:1}
+.views button.on{background:var(--accent);border-color:var(--accent);color:var(--bg);font-weight:600}
+@media (max-width:1100px){.rwrap,.rwrap.open{grid-template-columns:minmax(0,1fr)}.rail{display:none}.panel{position:fixed;inset:auto 0 0 0;top:auto;max-height:60vh;border-radius:12px 12px 0 0;z-index:20;box-shadow:0 -8px 24px rgba(0,0,0,.35)}}
+/* the title is a button back to the top (pm#97) */
+.bar button.name{font:inherit;font-weight:600;color:var(--ink);background:none;border:0;padding:0;cursor:pointer;text-align:left}.bar button.name:hover{color:var(--accent)}.bar button.name:focus-visible{outline:2px solid var(--accent);outline-offset:2px;border-radius:3px}

@@ -3,7 +3,7 @@ name: git
 category: meta
 description: "Git operations with intelligent commit messages and workflow optimization for GitHub repos. Platform auto-detected from remote URL. Owns stacked pull requests: GitHub's native stacked PRs via gh stack first, splitting a fat branch into a reviewable chain, restacking it, and landing it. USE WHEN git, commit, push, pull, sync, sync the git, push rejected, diverged branch, behind origin, branch, merge, smart commit, conflict resolution, git status, pr, pull request, create pr, open pr, draft pr, pre-open review, review before opening, issue, file issue, create issue, open issue, bug report, feature request, stacked PR, stacked PRs, stack, PR chain, chain of PRs, gh stack, native stacked PR, submit the stack, sync the stack, merge the stack, split this PR, split the branch, restack, rebase the stack, land the bottom PR, what is this PR based on, parent PR, integration base."
 
-argument-hint: [Commit | Branch | Status | PR | Issue | PRReview | PendingReview | PRBoard | IssueReview | Squash | Stack]
+argument-hint: "[Commit | Branch | Status | PR | Issue | PRReview | PendingReview | PRBoard | BatchBoard | IssueReview | Squash | Stack]"
 ---
 
 > **Make this skill yours.** It was written for another person's setup and exported from their library. Before you rely on it, and whenever it does not fit, adapt it to this machine and its user: replace paths, tools, project names, themes and conventions that do not exist here with the ones that do, drop the steps your user does not need, and ask your user when a choice is theirs to make. Edit this skill in place; it is now your user's copy.
@@ -34,6 +34,7 @@ Route to the appropriate workflow based on the request.
 | review pr, pr review, review pull request, check pr, review {N}, pre-open review, review before opening, ready to open | `Workflows/PRReview.md` | Review a PR for code quality, guidelines compliance, and merge readiness; Pre-open mode reviews a branch and its drafted body before the PR exists |
 | pending review, draft review, review comments, comment on the diff, build the review, work panel, review together, review in depth | `Workflows/PendingReview.md` | Build a review on the forge as an unsubmitted workspace: line comments that accumulate, get edited and refuted before the user submits |
 | pr board, review board, author board, board for this PR | `Workflows/PRBoard.md` | Optional: turn a PR into a board compiled by the Niceboard skill. Author mode for your own PR's reviewers (public register), review mode for you on someone else's PR, paired with an author board |
+| batch board, release batch, batch review, lanes of a milestone, what is ready in this release | `Workflows/BatchBoard.md` | The batch review flow's first stage: every open PR of a milestone measured by `niceboard/Tools/batch/Batch.ts` and shown in lanes, each linked to its PR board |
 | review issue, issue review, check issue, triage issue, review issue {N} | `Workflows/IssueReview.md` | Review an issue for spec quality, duplicate detection, and triage state |
 | stacked PR, stack, PR chain, gh stack, submit the stack, sync the stack, merge the stack, split this PR, restack, land the bottom PR, what is this PR based on | `Workflows/Stack.md` | Chains of dependent PRs. Native `gh stack` on GitHub, manual chain elsewhere: view, create, adopt, split, restack, land |
 

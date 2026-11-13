@@ -2,7 +2,7 @@
 name: niceboard
 category: presentation
 description: "The board compiler behind Brainstorm boards and the PR Niceboard: one markdown source compiled into an interactive, offline, project-themed page. A brainstorm board carries stickies, decision cards with a copy-my-answers export, zoomable diagrams and a sketch wall; the PR template is an editor over one pull request (changed-file tree, split or unified diff, findings under their lines, the description's claims checked against the code, a review panel with verdict and a pending review to publish); the meeting template ships too. Boards can be served live so notes sent from the board reach the session. USE WHEN niceboard, board, compile or rebuild a board, PR board, review board, board for this PR, review this PR on a board, serve the board live, watch the board, Board.ts, board format."
-argument-hint: [Build | Live]
+argument-hint: "[Build | Live]"
 ---
 
 > **Make this skill yours.** It was written for another person's setup and exported from their library. Before you rely on it, and whenever it does not fit, adapt it to this machine and its user: replace paths, tools, project names, themes and conventions that do not exist here with the ones that do, drop the steps your user does not need, and ask your user when a choice is theirs to make. Edit this skill in place; it is now your user's copy.
@@ -36,8 +36,8 @@ The meeting template (`template: meeting`) ships too, because the compiler carri
 Run them from the repository the PR belongs to; `NB` is the folder this skill is installed in.
 
 ```bash
-bun NB/Tools/pr/Gather.ts <number|url>                       # PR data + a worktree of its head into .local/forge/
-bun NB/Tools/Board.ts .local/forge/pr<N>.md --out .local/forge/pr<N>.html   # compile the review source
+bun NB/Tools/pr/Gather.ts <number|url>                       # PR data + a worktree of its head into .local/forge/pr<N>/
+bun NB/Tools/Board.ts .local/forge/pr<N>/pr<N>.md --out .local/forge/pr<N>/pr<N>.html   # compile the review source
 bun NB/Tools/Live.ts serve .local/forge                      # serve it on loopback, in the background
 bun NB/Tools/Live.ts url .local/forge pr<N>.html             # the address to open
 ```

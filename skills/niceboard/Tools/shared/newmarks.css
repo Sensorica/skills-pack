@@ -1,0 +1,19 @@
+/* shared/newmarks.css: the "new" badges of the requirements and architecture boards, the same marks as Board.css § new. A project theme overrides --new-bg and --new-ink; the defaults are var() fallbacks. */
+/* under the spec boards' sticky bar (5) and level with the pins (4): appended last, the badges paint above them */
+.newmarks{position:absolute;top:0;left:0;width:0;height:0;z-index:4}
+.newmark{position:absolute;display:inline-flex;align-items:center;gap:.15rem;padding:0 .1rem 0 .45rem;height:1.35rem;border-radius:.7rem;background:var(--new-bg,#f5c518);color:var(--new-ink,#241a00);border:1px solid var(--new-ink,#241a00);font:700 .72rem/1.35rem system-ui,sans-serif;letter-spacing:.03em;text-transform:uppercase;box-shadow:0 1px 4px rgba(0,0,0,.3);white-space:nowrap}
+.newmark button{border:0;background:transparent;color:inherit;font:700 .95rem/1 system-ui,sans-serif;padding:0 .3rem;cursor:pointer;border-radius:.6rem}
+.newmark button:hover,.newmark button:focus-visible{background:var(--new-ink,#241a00);color:var(--new-bg,#f5c518);outline:none}
+.newzone{position:absolute;width:.7rem;height:.7rem;margin-top:.35rem;border-radius:50%;background:var(--new-bg,#f5c518);border:1.5px solid var(--new-ink,#241a00);font-size:0;pointer-events:none}
+.bar .newall{font-weight:600;background:var(--new-bg,#f5c518);color:var(--new-ink,#241a00);border-color:var(--new-ink,#241a00)}
+.bar .newgroup{display:inline-flex;gap:.3rem}.bar .newgroup[hidden]{display:none}
+.newlist{position:fixed;z-index:330;min-width:16rem;max-width:min(28rem,calc(100vw - 1rem));max-height:60vh;overflow:auto;background:var(--panel);color:var(--ink);border:1.5px solid var(--new-ink,#241a00);border-radius:10px;box-shadow:0 8px 28px rgba(0,0,0,.45);padding:.3rem}
+.newlist[hidden]{display:none}.newlist ul{list-style:none;margin:0;padding:0}
+.newlist li{display:flex;align-items:stretch;gap:.2rem}
+.newlist .newgo{flex:1;display:flex;flex-direction:column;align-items:flex-start;gap:.1rem;text-align:left;border:0;background:transparent;color:inherit;padding:.4rem .5rem;border-radius:6px;cursor:pointer;font:inherit}
+.newlist .newgo b{font-size:.75rem;color:var(--dim);font-weight:600}
+.newlist .newgo span{font-size:.92rem}
+.newlist button:hover,.newlist button:focus-visible{background:var(--new-bg,#f5c518);color:var(--new-ink,#241a00);outline:none}
+.newlist .newx{border:0;background:transparent;color:var(--dim);font:700 1rem/1 system-ui,sans-serif;padding:0 .55rem;border-radius:6px;cursor:pointer}
+@keyframes newflash{0%,100%{box-shadow:0 0 0 0 transparent}25%,75%{box-shadow:0 0 0 4px var(--new-bg,#f5c518)}}
+.newflash{animation:newflash 1.6s ease-in-out 1}

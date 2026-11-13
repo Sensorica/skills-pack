@@ -1,0 +1,81 @@
+.batchboard #saved{color:var(--dim);font-size:.8rem}
+.batchboard main{max-width:104rem;margin:0 auto;padding:1rem 1.2rem 3rem}
+.batchboard .kicker{text-transform:uppercase;letter-spacing:.08em;font-size:.75rem;color:var(--accent);font-weight:700}
+.batchboard h1{margin:.2rem 0}
+.batchboard .target{color:var(--dim);margin:.2rem 0 .8rem}
+.batchboard .tiles{display:grid;grid-template-columns:repeat(auto-fit,minmax(9rem,1fr));gap:.6rem;margin:1rem 0}
+.batchboard .tile{display:flex;flex-direction:column;padding:.6rem .8rem;border:1px solid var(--line);border-radius:8px;background:var(--panel);color:var(--ink);text-decoration:none}
+.batchboard .tile b{font-size:1.6rem;line-height:1.1}
+.batchboard .tile span{color:var(--dim);font-size:.85rem}
+.batchboard .tile.t-ready b{color:var(--ok,#3fb950)}.batchboard .tile.t-review b{color:var(--accent)}.batchboard .tile.t-waiting b{color:var(--warn,#d29922)}
+.batchboard section.lane,.batchboard section.card,.batchboard #log{margin:1.4rem 0}
+.batchboard h2{margin:.2rem 0;font-size:1.15rem}
+.batchboard h2 .count{margin-left:.3rem;padding:0 .45rem;border-radius:999px;background:var(--line);font-size:.85rem}
+.batchboard .lede{color:var(--dim);margin:.1rem 0 .6rem}
+.batchboard .empty{color:var(--dim);font-style:italic}
+.batchboard .prow{padding:.55rem .7rem;margin:.4rem 0;border:1px solid var(--line);border-radius:8px;background:var(--panel)}
+.batchboard .ptop{display:flex;align-items:baseline;gap:.5rem}
+.batchboard .ptop .num{font:700 .95rem var(--mono);color:var(--accent);text-decoration:none}
+.batchboard .ptop .ptitle{flex:1;min-width:0}
+.batchboard .ptop .board{font-size:.82rem;color:var(--accent);white-space:nowrap}
+.batchboard nav.boards{display:flex;flex-wrap:wrap;gap:.35rem;margin:.1rem 0 .6rem}
+.batchboard nav.boards .bchip{font:600 .8rem var(--mono);padding:.12rem .55rem;border:1px solid var(--accent);border-radius:999px;color:var(--accent);text-decoration:none;white-space:nowrap}
+.batchboard nav.boards .bchip:hover,.batchboard nav.boards .bchip:focus-visible{background:var(--accent);color:var(--bg)}
+.batchboard .pmeta{display:flex;flex-wrap:wrap;gap:.35rem;margin:.3rem 0}
+.batchboard .head{font:.78rem var(--mono);color:var(--dim)}
+.batchboard .chip{font-size:.75rem;padding:.05rem .45rem;border:1px solid var(--line);border-radius:999px;color:var(--dim)}
+.batchboard .ci-green{color:var(--ok,#3fb950);border-color:currentColor}.batchboard .ci-red{color:var(--bad,#f85149);border-color:currentColor}.batchboard .ci-pending{color:var(--warn,#d29922);border-color:currentColor}
+.batchboard .rv-approved{color:var(--ok,#3fb950);border-color:currentColor}.batchboard .rv-changes_requested{color:var(--bad,#f85149);border-color:currentColor}
+.batchboard .chip.why{color:var(--warn,#d29922);border-color:currentColor}
+.batchboard .chip.stack{color:var(--accent);border-color:currentColor}
+.batchboard .reason{margin:.2rem 0;font-size:.9rem}
+.batchboard textarea{width:100%;box-sizing:border-box;margin-top:.3rem;padding:.35rem .5rem;border:1px solid var(--line);border-radius:6px;background:var(--bg);color:var(--ink);font:inherit;resize:vertical}
+.batchboard .members{list-style:none;padding:0;margin:.4rem 0}
+.batchboard .opts{display:flex;flex-wrap:wrap;gap:.5rem}
+.batchboard .opts button,.batchboard .btn{padding:.3rem .7rem;border:1px solid var(--line);border-radius:6px;background:var(--panel);color:var(--ink);cursor:pointer;font:inherit}
+.batchboard .opts button.on{border-color:var(--accent);background:var(--accent);color:var(--bg)}
+.batchboard #log ol{list-style:none;padding:0}
+.batchboard #log li{padding:.25rem 0;border-bottom:1px solid var(--line)}
+.batchboard #log time{font:.8rem var(--mono);color:var(--dim);margin-right:.4rem}
+.batchboard .src{color:var(--dim);font-size:.8rem;margin-top:2rem}
+.batchboard .toast{position:fixed;bottom:1rem;left:50%;transform:translateX(-50%);padding:.4rem .8rem;border-radius:6px;background:var(--ink);color:var(--bg);opacity:0;transition:opacity .2s}
+.batchboard .toast.show{opacity:1}
+@media (max-width:640px){.batchboard main{padding:.8rem 1rem}}
+.batchboard details.fold summary{cursor:pointer;color:var(--accent);margin:.3rem 0}
+.batchboard .closes{margin:.2rem 0;font-size:.88rem;color:var(--dim)}
+.batchboard .closes a{color:var(--accent)}
+.batchboard h2 .icount{margin-left:.4rem;font-size:.8rem;font-weight:400;color:var(--dim)}
+.batchboard #issues .tally{color:var(--dim)}
+.batchboard #issues ul{padding-left:1.2rem}
+/* a release review is run from here: the strip of what can be done now, then rows that lead with their PR board */
+.batchboard #now{margin:1.2rem 0;padding:.8rem 1rem;border:2px solid var(--accent);border-radius:10px;background:var(--panel)}
+.batchboard #now h2{font-size:1.25rem}
+.batchboard #now .ngroups{display:grid;grid-template-columns:repeat(auto-fit,minmax(18rem,1fr));gap:.8rem}
+.batchboard #now h3{margin:.2rem 0 .4rem;font-size:1rem}
+.batchboard #now h3 .count{margin-left:.3rem;padding:0 .45rem;border-radius:999px;background:var(--line);font-size:.8rem}
+.batchboard .ncards{display:flex;flex-direction:column;gap:.45rem}
+.batchboard .ncard{display:grid;grid-template-columns:auto 1fr;grid-template-areas:"go body" "go meta";column-gap:.6rem;align-items:center;padding:.45rem .55rem;border:1px solid var(--line);border-radius:8px;background:var(--bg)}
+.batchboard .ncard .go{grid-area:go;display:inline-flex;align-items:center;justify-content:center;min-height:2.6rem;padding:0 .8rem;border-radius:6px;background:var(--accent);color:var(--bg);font-weight:700;text-decoration:none;white-space:nowrap}
+.batchboard .ncard .go.none,.batchboard .ptop .board.none{background:transparent;color:var(--dim);border:1px dashed var(--line);font-weight:400;font-size:.78rem}
+.batchboard .ncard .nbody{grid-area:body;min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.batchboard .ncard .num{font:700 .9rem var(--mono);color:var(--accent);text-decoration:none}
+.batchboard .ncard .nmeta{grid-area:meta;display:flex;gap:.4rem;align-items:center;font-size:.8rem;color:var(--dim)}
+.batchboard .ncard .nwho{color:var(--ink)}
+.batchboard .ptop{flex-wrap:wrap}
+.batchboard .ptop .board{padding:.1rem .55rem;border-radius:6px;background:var(--accent);color:var(--bg);font-weight:700;text-decoration:none}
+.batchboard .ptop .ptitle{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.batchboard .prow{padding:.45rem .65rem;margin:.3rem 0}
+.batchboard .pmeta{margin:.2rem 0}
+/* action chips: ink on the panel with a coloured edge, so they keep the theme's own contrast */
+.batchboard .chip.act{color:var(--ink);border-left-width:4px;font-weight:600;text-transform:uppercase;letter-spacing:.03em}
+.batchboard .chip.a-merge{border-left-color:#1a7f37}.batchboard .chip.a-decide{border-left-color:#6639ba}.batchboard .chip.a-fix{border-left-color:#b42318}.batchboard .chip.a-waits{border-left-color:var(--dim)}
+/* verdict and stale chips are solid fills under white text: AA (5.1 to 7.3) whatever the theme */
+.batchboard .chip.verdict,.batchboard .chip.stale{color:#fff;border-color:transparent;font-weight:600}
+.batchboard .chip.v-approve{background:#1a7f37}.batchboard .chip.v-changes{background:#b42318}.batchboard .chip.v-discuss{background:#6639ba}
+.batchboard .chip.stale{background:#7a4f00}
+.batchboard .chip.stale::before{content:"⚠ "}
+.batchboard .chip.stack a{color:inherit}
+/* the reason is secondary: one line, the whole of it on hover, on focus, or after a click */
+.batchboard .reason{margin:.15rem 0;font-size:.85rem;color:var(--dim);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;cursor:pointer}
+.batchboard .reason.open,.batchboard .reason:focus{white-space:normal;color:var(--ink)}
+.batchboard textarea[data-note]{margin-top:.15rem;padding:.2rem .45rem;font-size:.85rem}

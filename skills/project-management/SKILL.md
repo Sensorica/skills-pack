@@ -2,7 +2,7 @@
 name: project-management
 category: meta
 description: "GitHub project management: manage a project board, report its status, reconcile issues and the board against every branch, PR and doc, export a board to CSV, and apply one board convention to every project. USE WHEN project management, GitHub issues, project board, status report, manage board, backlog, requirements analysis, sync docs to issues, set up project board, new board, board convention, board views, export board, dump board, board to CSV, export issues as CSV, board sync."
-argument-hint: [ManageBoard | StatusReport | BoardSync | BoardConvention | Export]
+argument-hint: "[ManageBoard | StatusReport | BoardSync | BoardConvention | Export]"
 ---
 
 > **Make this skill yours.** It was written for another person's setup and exported from their library. Before you rely on it, and whenever it does not fit, adapt it to this machine and its user: replace paths, tools, project names, themes and conventions that do not exist here with the ones that do, drop the steps your user does not need, and ask your user when a choice is theirs to make. Edit this skill in place; it is now your user's copy.

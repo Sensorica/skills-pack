@@ -1,0 +1,81 @@
+/* The CodeExplain Niceboard: the pages, the components and the CodeMap. The frame is shared/spec.css, the maps
+   architecture/maps.css, the tree and gutter shared/editor.css; every colour is a project theme token. */
+:root{--soft:color-mix(in srgb,var(--panel) 55%,var(--bg))}
+h2{font-size:1.3rem;margin:2.4rem 0 .6rem;padding-bottom:.3rem;border-bottom:1px solid var(--line)}
+.prose{max-width:52rem}
+.src,.shaline{color:var(--dim);font-size:.82rem}
+.later{color:var(--dim);font-style:italic}
+.hint{font-size:.76rem;line-height:1.5;color:var(--dim)}
+.rail nav a b{float:right;font-weight:600;color:var(--dim)}
+.rail nav a.sub{padding-left:1.3rem;font-size:.78rem}
+.pill{display:inline-flex;align-items:center;gap:.2rem;padding:.1rem .55rem;border-radius:999px;border:1px solid var(--line);font-size:.78rem;white-space:nowrap}
+.pill code{background:none;padding:0}
+
+/* concepts: what the technical knowledge graph reads from each page */
+.concepts{display:inline-flex;flex-wrap:wrap;gap:.25rem;margin-left:.4rem;vertical-align:middle}
+.concept{font:600 .66rem system-ui,sans-serif;text-transform:lowercase;letter-spacing:.03em;padding:.05rem .45rem;border:1px solid var(--accent);border-radius:999px;color:var(--accent)}
+.rconcepts{margin:1rem 0 .6rem;font-size:.78rem}.rconcepts .concepts{margin:.3rem 0 0}
+
+/* a wiki page: a subsystem in prose, every claim about the code a citation into the CodeMap */
+.wiki{border:1px solid var(--line);border-radius:10px;padding:.9rem 1.2rem 1rem;margin:1rem 0;background:var(--panel);scroll-margin-top:5rem}
+.wiki h3{margin:.1rem 0 .4rem;font-size:1.15rem}
+.wmeta{color:var(--dim);font-size:.84rem;margin:.2rem 0 .6rem}
+.wiki .ring,.sc .ring,.snote .ring{font-size:.76rem;padding:.05rem .4rem;margin-left:.3rem}
+a.cite{text-decoration:none}
+a.cite code{border:1px solid color-mix(in srgb,var(--accent) 45%,var(--line));color:color-mix(in srgb,var(--accent) 55%,var(--ink))}
+a.cite:hover code{border-color:var(--accent);background:color-mix(in srgb,var(--accent) 14%,var(--panel))}
+.book{font-size:.8rem;margin-left:.5rem}
+
+/* a component: the section the panel shows when its box is clicked */
+.spec{border-top:1px solid var(--line);padding:.6rem 0 .4rem;scroll-margin-top:5rem}
+.spec.lv-container{margin-left:1rem}.spec.lv-component{margin-left:2rem}
+.spec h3,.panel h3{margin:.2rem 0 .4rem}
+.spec dl{display:grid;grid-template-columns:7rem minmax(0,1fr);gap:.2rem .8rem;margin:.3rem 0}
+.spec dt{font:700 .68rem system-ui,sans-serif;text-transform:uppercase;letter-spacing:.07em;color:var(--dim);padding-top:.15rem}
+.spec dd{margin:0}.spec dd p{margin:0}.spec ul{margin:0;padding-left:1.1rem}
+.pwiki{margin-top:1rem;padding-top:.6rem;border-top:1px dashed var(--line)}
+.pwiki .ring{display:none}
+
+/* the CodeMap: the tree, the file at the sha with the steps under their lines, the trace beside it */
+#codemap h2{margin-top:1rem}
+.cm{display:grid;grid-template-columns:14rem minmax(0,1fr) 20rem;gap:0;height:calc(100vh - var(--bar-h,4rem) - 7rem);min-height:26rem;border:1px solid var(--line);border-radius:10px;overflow:hidden;background:var(--panel)}
+.cm .side{overflow:auto;border-right:1px solid var(--line);padding:.4rem 0}
+.cm .sec-h{font:700 .68rem system-ui,sans-serif;text-transform:uppercase;letter-spacing:.07em;color:var(--dim);padding:.3rem .7rem .4rem}
+.cm .sec-h code{text-transform:none;letter-spacing:0}
+.tree .file .sn,.tree .file .tn{margin-left:auto;font:600 .7rem var(--mono);color:var(--accent)}
+.tree .file .tn{margin-left:.3rem;color:var(--dim)}
+.cm .ed{display:flex;flex-direction:column;min-width:0;background:var(--code-bg)}
+.cm .crumbs{font:.78rem var(--mono);color:var(--dim);padding:.35rem .7rem;border-bottom:1px solid var(--line);background:var(--panel)}
+.cm .view{flex:1;overflow:auto}
+.cm .empty{color:var(--dim);padding:1rem}
+table.code{width:100%;border-collapse:collapse;table-layout:fixed;font:12.5px/1.55 var(--mono)}
+table.code col.no{width:3.6rem}
+table.code td{padding:0 .6rem;vertical-align:top;white-space:pre-wrap;overflow-wrap:anywhere;tab-size:4;color:var(--ink)}
+table.code tr.hit td.code{background:color-mix(in srgb,var(--accent) 16%,transparent)}
+table.code tr.hit td.no{box-shadow:inset 3px 0 var(--accent);color:var(--accent);font-weight:700}
+tr.stepcard td,tr.note td{padding:.3rem .6rem .4rem 4.2rem;background:var(--panel);white-space:normal;font:13px/1.45 Inter,system-ui,sans-serif}
+.sc{border:1px solid var(--line);border-left:3px solid var(--accent);border-radius:6px;padding:.35rem .6rem;background:var(--bg);cursor:pointer}
+tr.stepcard.on .sc{border-color:var(--accent);box-shadow:0 0 0 1px var(--accent)}
+.sc code,.st code{font-size:.78rem}
+.sn{display:inline-block;min-width:1.6rem;font:700 .76rem var(--mono);color:var(--accent)}
+.cm .steps{overflow:auto;border-left:1px solid var(--line);padding:.6rem .7rem}
+.tpick{display:flex;flex-wrap:wrap;gap:.3rem;margin-bottom:.5rem}
+.tpick button{font:inherit;font-size:.8rem;color:var(--ink);background:var(--bg);border:1px solid var(--line);border-radius:6px;padding:.15rem .5rem;cursor:pointer}
+.tpick button.on{border-color:var(--accent);background:color-mix(in srgb,var(--accent) 16%,var(--bg))}
+.steps .ttl{margin:.1rem 0 .3rem;font-size:1rem}
+.steps .tq{color:var(--dim);font-size:.86rem;margin:0 0 .5rem}
+ol.trace{list-style:none;margin:0;padding:0}
+ol.trace li.st{padding:.3rem 0 .4rem calc(var(--depth,0) * 1rem);border-bottom:1px dashed var(--line)}
+ol.trace li.st.on .sgo{color:var(--accent);font-weight:700}
+.sgo{display:flex;gap:.3rem;align-items:baseline;width:100%;text-align:left;font:inherit;color:var(--ink);background:none;border:0;padding:0;cursor:pointer}
+.snote{font-size:.85rem;margin:.15rem 0 0 1.9rem}
+/* a check: predict first, then the answer and why */
+.ck{margin:.5rem 0 .3rem 1.9rem;padding:.45rem .55rem;border:1px dashed var(--warn);border-radius:6px;background:var(--bg);font-size:.85rem}
+.ck.right{border-style:solid;border-color:var(--ok)}.ck.wrong{border-style:solid;border-color:var(--bad)}
+.ck .opts{display:grid;gap:.25rem;margin:.35rem 0}
+.ck .opts button{text-align:left;font:inherit;color:var(--ink);background:var(--panel);border:1px solid var(--line);border-radius:5px;padding:.2rem .45rem;cursor:pointer}
+.ck .opts button:disabled{cursor:default;opacity:.85}
+.ck .opts button.ans{border:2px solid var(--ok)}
+.ck .opts button.miss{border:2px solid var(--bad);text-decoration:line-through}
+.ckr{margin:.2rem 0 0}
+@media (max-width:1100px){.cm{grid-template-columns:minmax(0,1fr);height:auto}.cm .side,.cm .steps{max-height:16rem;border:0;border-bottom:1px solid var(--line)}}

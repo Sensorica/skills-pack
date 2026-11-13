@@ -1,5 +1,5 @@
 /**
- * pr/highlight.ts: highlight a whole file at build time with Pygments, returned one HTML string per
+ * shared/highlight.ts: highlight a whole file at build time with Pygments, returned one HTML string per
  * line, so a diff row can show either side of any line already coloured.
  *
  * Pygments runs as the `pygmentize` CLI with the raw formatter (`-f raw`), which prints one token

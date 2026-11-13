@@ -1,0 +1,8 @@
+/* shared/tally.css: the board-tally block's look (big numbers with bars), lifted from Board.css so every template that
+   shows a tally through Board.ts tallyHtml() inlines the same rules. */
+.tally{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(12rem,100%),1fr));gap:.8rem;margin:.9rem 0 0}
+.tally>div{text-align:center;border:1.5px dashed var(--line);border-radius:12px;padding:.5rem}
+.tally .big{font-family:var(--title);font-size:2.6rem;line-height:1}
+.tally .of{color:var(--dim);font-size:.85rem}
+.bar2{height:.6rem;border-radius:4px;background:var(--line);margin-top:.35rem;overflow:hidden}
+.bar2 span{display:block;height:100%;background:var(--accent)}

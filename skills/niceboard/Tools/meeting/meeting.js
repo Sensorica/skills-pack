@@ -1,11 +1,12 @@
 // The Meeting Niceboard's runtime: everything the reader does stays in this browser (per page, under
 // BRAINSTORM_KEY + ":v1", the key Live.ts recognises), and "copy my answers" or Live's Send carries
-// only what changed. `?ephemeral` reads and writes nothing, for checks.
+// only what changed. A comment pinned on any part of the page is the shared pin system (shared/pins.js, keyed by
+// shared/pinkeys.js), on unless the source says `pins: off`. `?ephemeral` reads and writes nothing, for checks.
 (function () {
   "use strict"
   var L = window.MEETING_L, KEY = window.BRAINSTORM_KEY + ":v1", E = /[?&]ephemeral\b/.test(location.search)
   var $ = function (s, r) { return (r || document).querySelector(s) }, $$ = function (s, r) { return Array.prototype.slice.call((r || document).querySelectorAll(s)) }
-  var blank = function () { return { reader: "", react: {}, notes: {}, done: {}, settled: {}, other: "" } }
+  var blank = function () { return { reader: "", react: {}, notes: {}, done: {}, settled: {}, other: "", taken: {}, pins: [], draft: null } }
   var st = blank()
   if (!E) try { var raw = localStorage.getItem(KEY); if (raw) { var o = JSON.parse(raw); for (var k in st) if (o[k] !== undefined) st[k] = o[k] } } catch (e) {}
   var savedEl = $("#saved")
@@ -124,11 +125,32 @@
   }
   spy(); addEventListener("scroll", spy, { passive: true })
 
+  // ── comments pinned on any part of the page (shared/pins.js): a turn, a decision, an open question, an action, a figure, a section or the TL;DR ──
+  //   t:<block id>   a:<action id>   s:<section id>   p:<section id>:<hash of its words>
+  function zoneOf(el) {
+    var n = el; while (n && n.parentNode && n.parentNode.tagName !== "MAIN") n = n.parentNode
+    for (var h = n; h; h = h.previousElementSibling) if (h.tagName === "H2") return h.textContent.replace(/\s+/g, " ").trim()
+    return "Introduction"
+  }
+  var PN = window.NB_PINS_OFF ? null : window.NB.pinKeys({
+    state: function () { return st }, save: save, fit: grow, key: KEY,
+    targets: [
+      { sel: ".entry[data-id], .card[data-id], .mfig[data-id], .mcode[data-id]", key: function (el) { return "t:" + el.dataset.id }, zone: zoneOf, label: function (el) { return el.dataset.label || el.dataset.id } },
+      { sel: ".act[data-id]", key: function (el) { return "a:" + el.dataset.id }, zone: zoneOf, label: function (el) { return (el.dataset.owner ? el.dataset.owner + ": " : "") + el.dataset.label } },
+      { sel: "main h2[id], h3.sub[id], .tldr", key: function (el) { return el.classList.contains("tldr") ? "s:tldr-body" : "s:" + el.id }, zone: function (el) { return el.tagName === "H3" ? zoneOf(el) : "Sections" }, label: function (el) { return el.classList.contains("tldr") ? "TL;DR" : el.textContent.replace(/\s+/g, " ").trim() } },
+    ],
+    prose: "header, .lede",
+    // an owner filtered out is out of sight, not gone
+    away: function (el) { for (var n = el; n && n.nodeType === 1; n = n.parentNode) if (n.hidden || (n.style && n.style.display === "none")) return true; return false },
+  })
+  // Esc ends picking and then the box
+  if (PN) window.addEventListener("keydown", function (e) { if (e.key === "Escape" && PN.escape(e)) { e.preventDefault(); e.stopImmediatePropagation() } }, true)
+
   // ── export: only what this reader did ──
   function label(id) { var el = document.getElementById(id); return el ? el.dataset.label : id }
   function mins(id) { var el = document.getElementById(id); return el && el.dataset.span ? " [" + el.dataset.span.split(",").map(function (p) { var ab = p.split("-"); return ab[0] === ab[1] ? ab[0] : ab[0] + "-" + ab[1] }).join(", ") + "]" : "" }
   function note(id) { var n = (st.notes[id] || "").trim(); return n }
-  window.brainstormAnswers = function () {
+  function answers(all) {
     var out = [], push = function (head, lines) { if (lines.length) out.push("## " + head, "", lines.join("\n"), "") }
     push(L.decisions, $$(".card[data-kind=decision]").filter(function (c) { return st.react[c.dataset.id] || note(c.dataset.id) }).map(function (c) {
       var id = c.dataset.id, v = st.react[id]
@@ -146,18 +168,27 @@
       return "- [" + (st.done[id] ? "x" : " ") + "] " + a.dataset.owner + ": " + a.dataset.label + (note(id) ? " (" + L.noteWord + ": " + note(id) + ")" : "")
     }))
     if (st.other.trim()) out.push("## " + L.anything, "", st.other.trim(), "")
+    // a note that taken pins were not repeated is never an answer on its own
+    var pinned = PN ? PN.exportLines(all) : { lines: [], skipped: 0 }, had = out.length
+    if (pinned.lines.length) out.push(pinned.lines.join("\n").replace(/^\n/, ""), "")
+    if (pinned.skipped && (had || pinned.lines.length)) out.push("- Already received, not repeated: " + pinned.skipped + " (shift-click copy my answers for everything)", "")
     if (!out.length) return ""
     return ["# " + L.answersOn + " " + window.MEETING_TITLE + (st.reader ? ", " + L.from + " " + st.reader : ""), ""].concat(out).join("\n").trim() + "\n"
   }
-  function copy() {
-    var t = window.brainstormAnswers()
+  window.brainstormAnswers = answers
+  // the page has no Send of its own: these three are only what the pins need (Live reads them)
+  window.brainstormItems = function () { return PN ? PN.items() : [] }
+  window.brainstormTake = function (items) { (items || []).forEach(function (it) { if (it.key.indexOf("p:") === 0) st.taken[it.key] = it.text }); save(); if (PN) PN.draw() }
+  window.brainstormEffects = function (map) { if (PN) PN.setEffects(map) }
+  function copy(all) {
+    var t = answers(all)
     if (!t) return toast(L.nothing)
     navigator.clipboard.writeText(t).then(function () { toast(L.copied) }, function () { toast(L.blocked) })
   }
-  $("#copyAll").addEventListener("click", copy)
+  $("#copyAll").addEventListener("click", function (e) { copy(e.shiftKey) })
   addEventListener("keydown", function (e) {
     // Live mode binds the same keys to Send; the page leaves them to it when it is there.
-    if (e.ctrlKey && e.shiftKey && e.key === "Enter" && !document.getElementById("liveSend")) { e.preventDefault(); copy() }
+    if ((e.ctrlKey || e.metaKey) && e.shiftKey && e.key === "Enter" && !document.getElementById("liveSend")) { e.preventDefault(); copy() }
   })
   $("#reset").addEventListener("click", function () {
     st = blank(); save()
@@ -165,4 +196,5 @@
     location.reload()
   })
   if (savedEl && Object.keys(st.notes).length + Object.keys(st.react).length + Object.keys(st.done).length + Object.keys(st.settled).length) savedEl.textContent = L.saved
+  if (PN) PN.start()
 })()

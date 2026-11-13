@@ -3,7 +3,7 @@ name: put-it-down
 category: utility
 description: "Capture content from the conversation to a .local/ markdown file in the current directory, rendered beside it as a private HTML page by default. USE WHEN put it down, put-it-down, write that down, capture this, save this, note this, write this down, capture this as a page, put it down with html."
 
-argument-hint: [Capture] [--mine] [--md-only]
+argument-hint: "[Capture] [--mine] [--md-only]"
 ---
 
 > **Make this skill yours.** It was written for another person's setup and exported from their library. Before you rely on it, and whenever it does not fit, adapt it to this machine and its user: replace paths, tools, project names, themes and conventions that do not exist here with the ones that do, drop the steps your user does not need, and ask your user when a choice is theirs to make. Edit this skill in place; it is now your user's copy.

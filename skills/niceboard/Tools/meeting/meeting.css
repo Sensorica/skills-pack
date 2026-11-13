@@ -103,6 +103,8 @@ textarea.note[hidden]{display:none}
 .toast{position:fixed;bottom:1.5rem;left:50%;transform:translateX(-50%);background:var(--ink);color:var(--bg);padding:.5rem 1rem;border-radius:6px;font-size:.85rem;z-index:20;display:none}
 .toast.show{display:block}
 .errs{display:none;position:fixed;left:0;right:0;bottom:0;z-index:30;background:var(--bad);color:#fff;font:.8rem var(--mono);padding:.5rem 1rem;white-space:pre-wrap}
+.errs-x{float:right;margin:0 0 0 1rem;padding:0 .3rem;background:none;border:0;color:inherit;font:inherit;font-size:1rem;line-height:1;cursor:pointer}
+.errs-x:focus-visible{outline:2px solid #fff;outline-offset:2px}
 
 @media (max-width:960px){
   .mwrap{grid-template-columns:1fr;gap:1rem}
@@ -111,3 +113,25 @@ textarea.note[hidden]{display:none}
   .rail nav a{border:1px solid var(--line);border-radius:999px}
 }
 @media print{.bar,.rail,.cm,.react,.act-note,textarea{display:none!important}.mwrap{display:block}}
+
+/* Figures: a fenced mermaid block, drawn twice (light and dark) and swapped with the scheme, like every rendered page. */
+.mfig{margin:1rem 0 1.4rem}
+.mfig figure.mermaid{margin:0;border:1px solid var(--line);border-radius:6px;padding:.8rem;background:var(--panel);overflow-x:auto;cursor:zoom-in}
+.mfig figure.mermaid svg{max-width:100%;height:auto}
+.mfig .mermaid-dark{display:none}
+@media (prefers-color-scheme:dark){.mfig .mermaid-light{display:none}.mfig .mermaid-dark{display:block}}
+.mfig pre{overflow-x:auto}
+.mcode{margin:1rem 0}
+.mcode .code{position:relative}
+.mcode pre{margin:0;padding:.9rem 5rem .9rem 1rem;overflow-x:auto;background:color-mix(in srgb,var(--bg) 88%,var(--ink));border:1.5px solid var(--line);border-radius:10px}
+.mcode pre code{display:block;background:none;padding:0;font-size:.85rem;line-height:1.55}
+.mcode .copy{position:absolute;top:.5rem;right:.5rem;font:600 .75rem/1 system-ui,sans-serif;padding:.4rem .65rem;border:1.5px solid var(--line);border-radius:6px;background:var(--bg);color:var(--dim);cursor:pointer}
+.mcode .copy:hover,.mcode .copy:focus-visible{color:var(--accent);border-color:var(--accent)}
+.mcode .hl-cmd{color:var(--accent);font-weight:600}
+.mcode .hl-flag{color:var(--warn)}
+.mcode .hl-str{color:var(--ok)}
+.mcode .hl-cmt{color:var(--dim);font-style:italic}
+.mcode .hl-key{color:var(--accent)}
+.mfig-cap{margin:.45rem 0 0;font-size:.85rem;color:var(--dim)}
+/* the title is a button back to the top (pm#97) */
+.bar button.name{font:inherit;font-weight:600;color:var(--ink);background:none;border:0;padding:0;cursor:pointer;text-align:left}.bar button.name:hover{color:var(--accent)}.bar button.name:focus-visible{outline:2px solid var(--accent);outline-offset:2px;border-radius:3px}

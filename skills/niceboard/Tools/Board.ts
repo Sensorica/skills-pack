@@ -14,17 +14,35 @@
  * rendered page follows. Its favicon comes from the same place, through `projectIcon.ts`, on the
  * board, the plain page and every page rendered into `.files/`.
  */
+import { spawnSync } from "node:child_process"
 import { createHash } from "node:crypto"
 import { existsSync, mkdirSync, readFileSync, readdirSync, realpathSync, statSync, writeFileSync } from "node:fs"
 import { homedir } from "node:os"
 import { basename, dirname, isAbsolute, join, relative, resolve } from "node:path"
 import { COPY_SCRIPT, escapeHtml, inline, mermaidSvg, page, render } from "./render/RenderMarkdown.ts"
+import { corkHtml, RELS, ROUTE_JS, type CorkAnchor, type CorkEdge, type CorkNote, type Link, type Rel } from "./cork.ts"
 import { VIEWER_CSS, VIEWER_SCRIPT, viewerHtml } from "./render/DiagramViewer.ts"
+import { ERRS_HTML, ERRS_SCRIPT } from "./render/ErrorBanner.ts"
 import { resolveTheme } from "./render/projectTheme.ts"
 import { iconLink, resolveIcon, withIcon } from "./projectIcon.ts"
+import { getClaudeHome } from "./claudeHome.ts"
+import { MOTION_CSS } from "./shared/motion.ts"
 import { buildMeeting, isMeetingSource } from "./meeting/Meeting.ts"
 import { parseMeeting } from "./meeting/parse.ts"
 import { buildPR, isPRSource, parsePR, PRBoardError } from "./pr/PR.ts"
+import { buildRequirementsWith, isRequirementsSource, parseRequirements, RequirementsError } from "./requirements/Requirements.ts"
+import { ArchitectureError, buildArchitectureWith, isArchitectureSource, parseArchitecture } from "./architecture/Architecture.ts"
+import { CodeExplainError, buildCodeExplain, isCodeExplainSource, parseCodeExplain } from "./codeexplain/CodeExplain.ts"
+import { boardOf, frontmatterOf, LifecycleError, lifecycleHtml, lifecycleOf, syncSiblings } from "./shared/lifecycle.ts"
+import { boardCommit, codeLink, codeLinkHtml, codeRefOf, fileLink } from "./shared/codelink.ts"
+import { PINS_CSS, PINS_JS, pinButtonHtml, pinPopHtml, pinsLayerHtml } from "./shared/pins.ts"
+import { buildIssues, isIssuesSource } from "./issues/Issues.ts"
+import { BatchBoardError, buildBatchBoard, isBatchSource, parseBatchBoard } from "./batch/BatchBoard.ts"
+import { PrototypeError, buildPrototype, isPrototypeSource } from "./prototype/Prototype.ts"
+import { ProofsError, buildProofs, isDeploymentsSource, isProofsSource, parseProofs } from "./proofs/Proofs.ts"
+import { DogfoodError, buildDogfood, isDogfoodSource, parseDogfood } from "./dogfood/Dogfood.ts"
+import { IssuesError, parseIssues } from "./issues/parse.ts"
+import { InterfacesError, buildInterfaces, isInterfacesSource, parseInterfaces } from "./interfaces/Interfaces.ts"
 
 const HERE = import.meta.dir
 
@@ -32,13 +50,13 @@ const HERE = import.meta.dir
 
 export const STICKY_KINDS = ["risk", "habit", "works", "model", "gotcha", "idea", "fact"] as const
 export type StickyKind = (typeof STICKY_KINDS)[number]
-export type Sticky = { title: string; body?: string; so?: string; kind: StickyKind }
+export type Sticky = { title: string; body?: string; so?: string; kind: StickyKind; links?: Link[] }
 /** One option of a card: what the user picks, and what that pick changes, concretely. */
 export type Option = { pick: string; effect: string }
 /** A card answerable without the design doc: what is decided, each option's effect, why the lean. */
 export type Decision = { q: string; context: string; options: Option[]; lean?: number; leanWhy?: string; image?: string; link?: string }
 export type CompareSide = { title: string; who?: string; items: string[] }
-export type Compare = { left: CompareSide; right: CompareSide; between?: string }
+export type Compare = { left: CompareSide; right: CompareSide; between?: string; caption?: string }
 export type Tally = { n: string | number; label: string; pct?: number }
 export type Idea = { headline: string; detail?: string }
 /** The box where the user writes a message themselves (a facts page): who it goes to, in what language, and a hint. Never seeded. */
@@ -63,7 +81,7 @@ export type Segment =
   | { kind: "index"; value: Index }
 
 export type Zone = { title: string; wide: boolean; lede?: string; segments: Segment[] }
-export type Board = { title: string; intro: Segment[]; zones: Zone[]; drawer?: boolean }
+export type Board = { title: string; intro: Segment[]; zones: Zone[]; drawer?: boolean; lang?: string; frontmatter?: Record<string, string> }
 
 export class BoardError extends Error {}
 
@@ -73,6 +91,20 @@ const BLOCKS = ["stickies", "decisions", "compare", "tally", "idea", "sketch", "
 
 function fail(block: string, line: number, why: string): never {
   throw new BoardError(`board-${block} at line ${line}: ${why}`)
+}
+
+// a sticky's strings to other stickies: `links: [{ to: <title>, rel: <relation> }]`; every message names the
+// sticky by its title and the link by its place in the list, counted from 1
+function linksOf(v: unknown, block: string, line: number, who: string): Link[] {
+  if (!Array.isArray(v)) fail(block, line, `${who}: links must be a list of { to, rel }`)
+  return v.map((raw, j) => {
+    const at = `${who}, link ${j + 1} of ${v.length}`
+    if (!raw || typeof raw !== "object" || Array.isArray(raw)) fail(block, line, `${at} must be { to, rel }`)
+    const o = raw as Record<string, unknown>
+    const to = str(o.to, block, line, `${at}: to`), rel = str(o.rel, block, line, `${at}: rel`)
+    if (!(RELS as readonly string[]).includes(rel)) fail(block, line, `${at}: rel "${rel}" is not one of ${RELS.join(", ")}`)
+    return { to, rel: rel as Rel }
+  })
 }
 
 function str(v: unknown, block: string, line: number, field: string): string {
@@ -100,8 +132,8 @@ function side(v: unknown, line: number, name: string): CompareSide {
   }
 }
 
-/** One fenced `board-*` block, YAML-parsed and checked field by field. */
-export function parseBlock(block: string, yaml: string, line: number): Segment {
+/** A fenced block's YAML, refusing an unquoted " #" first. Shared with the templates beside this file. */
+export function parseYaml(block: string, yaml: string, line: number): unknown {
   // YAML reads " #" as the start of a comment, so an unquoted "PR #10" or "on #9" silently loses
   // its tail: three labels on the first facts board came out cut. Refuse it instead.
   // lines inside a `|` or `>` block scalar are literal text, where "#" is no comment
@@ -128,6 +160,12 @@ export function parseBlock(block: string, yaml: string, line: number): Segment {
   } catch (e) {
     fail(block, line, `invalid YAML (${(e as Error).message.split("\n")[0]})`)
   }
+  return data
+}
+
+/** One fenced `board-*` block, YAML-parsed and checked field by field. */
+export function parseBlock(block: string, yaml: string, line: number): Segment {
+  const data = parseYaml(block, yaml, line)
   switch (block) {
     case "stickies":
       return {
@@ -141,6 +179,7 @@ export function parseBlock(block: string, yaml: string, line: number): Segment {
             body: o.body === undefined ? undefined : str(o.body, block, line, `item ${i + 1}.body`),
             so: o.so === undefined ? undefined : str(o.so, block, line, `item ${i + 1}.so`),
             kind,
+            ...(o.links === undefined ? {} : { links: linksOf(o.links, block, line, `sticky "${String(o.title)}"`) }),
           }
         }),
       }
@@ -177,7 +216,9 @@ export function parseBlock(block: string, yaml: string, line: number): Segment {
       }
     case "compare": {
       const o = obj(data, block, line, "the block")
-      return { kind: "compare", value: { left: side(o.left, line, "left"), right: side(o.right, line, "right"), between: o.between === undefined ? undefined : str(o.between, block, line, "between") } }
+      const value: Compare = { left: side(o.left, line, "left"), right: side(o.right, line, "right"), between: o.between === undefined ? undefined : str(o.between, block, line, "between") }
+      if (o.caption !== undefined) value.caption = str(o.caption, block, line, "caption")
+      return { kind: "compare", value }
     }
     case "tally":
       return {
@@ -295,14 +336,113 @@ function segments(lines: string[], firstLine: number): Segment[] {
   return out
 }
 
+/**
+ * The longest a sticky may be, body plus `so`, before the compiler asks for a split.
+ * Measured 2026-11-10 03:37 over every `.md` under `.local/` holding a `board-stickies` block, `.attic/` (quarantined copies) excluded:
+ * 663 stickies in 28 boards, median 219, p90 401, p95 476, p99 845.
+ * 500 sits just above the 95th percentile (28 stickies in 6 boards warn); 600 would be the 97th (20 in 5).
+ * It only warns, so no board that builds today stops building.
+ */
+export const STICKY_LIMIT = 500
+
+export type LongSticky = { line: number; title: string; length: number }
+
+/** The stickies over the limit in a board source, each with the source line of its `- title:` entry. Pure; the compiler prints them. */
+export function longStickies(src: string, limit = STICKY_LIMIT): LongSticky[] {
+  const lines = src.replace(/\r\n/g, "\n").split("\n")
+  const found: LongSticky[] = []
+  for (let i = 0; i < lines.length; i++) {
+    const m = /^(`{3,}|~{3,})\s*board-stickies\s*$/.exec(lines[i]!)
+    if (!m) continue
+    const start = i
+    const body: string[] = []
+    for (i++; i < lines.length && !lines[i]!.startsWith(m[1]!); i++) body.push(lines[i]!)
+    let seg: Segment
+    try { seg = parseBlock("stickies", body.join("\n"), start + 1) } catch { continue }
+    if (seg.kind !== "stickies") continue
+    const dashes = body.map((l, j) => (/^\s*-\s/.test(l) ? j : -1)).filter((j) => j >= 0)
+    const top = Math.min(...dashes.map((j) => body[j]!.length - body[j]!.trimStart().length))
+    const items = dashes.filter((j) => body[j]!.length - body[j]!.trimStart().length === top)
+    seg.items.forEach((x, k) => {
+      const length = (x.body ?? "").length + (x.so ?? "").length
+      if (length > limit) found.push({ line: start + 2 + (items[k] ?? 0), title: x.title, length })
+    })
+  }
+  return found
+}
+
+/** One warning per long sticky: where it is, how long, and what to do. */
+export function longStickyWarnings(src: string, limit = STICKY_LIMIT): string[] {
+  return longStickies(src, limit).map((x) => `Board: line ${x.line}: sticky "${x.title}" is ${x.length} characters (limit ${limit}); split it into several stickies, one idea each, or pass --allow-long-stickies`)
+}
+
+/** WCAG relative luminance of a `#rgb` or `#rrggbb` colour; `null` for anything else (a name, a variable). */
+export function luminance(hex: string): number | null {
+  const m = /^#([0-9a-f]{3}|[0-9a-f]{6})$/i.exec(hex.trim())
+  if (!m) return null
+  const h = m[1]!.length === 3 ? [...m[1]!].map((c) => c + c).join("") : m[1]!
+  const [r, g, b] = [0, 2, 4].map((i) => {
+    const c = parseInt(h.slice(i, i + 2), 16) / 255
+    return c <= 0.03928 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4
+  })
+  return 0.2126 * r! + 0.7152 * g! + 0.0722 * b!
+}
+
+export type DiagramContrast = { line: number; cls: string; fill: string; color: string; ratio: number | null; why: string }
+
+/**
+ * Diagram classes a reader cannot read, from every `classDef` in a Mermaid block of the source.
+ * Two failures, both seen on real boards:
+ * text under 4.5:1 against its own fill (WCAG AA), and a dark fill at all, because the hand-drawn
+ * look hatches the fill in strokes that bury light text, and a theme that forces the light
+ * rendering shows that variant even on a dark page. A light fill (luminance at least 0.5) with
+ * dark text reads in every theme.
+ * Pure; the compiler prints them.
+ */
+export function diagramContrastIssues(src: string): DiagramContrast[] {
+  const lines = src.replace(/\r\n/g, "\n").split("\n")
+  const found: DiagramContrast[] = []
+  let inMermaid = false
+  lines.forEach((l, i) => {
+    if (/^(`{3,}|~{3,})\s*mermaid\s*$/.test(l)) { inMermaid = true; return }
+    if (inMermaid && /^(`{3,}|~{3,})\s*$/.test(l)) { inMermaid = false; return }
+    if (!inMermaid) return
+    const m = /^\s*classDef\s+([\w,-]+)\s+(.*)$/.exec(l)
+    if (!m) return
+    const props = Object.fromEntries(m[2]!.replace(/;\s*$/, "").split(",").map((kv) => kv.split(":").map((x) => x.trim())).filter((kv) => kv.length === 2))
+    const fill = props.fill
+    if (!fill) return
+    const color = props.color ?? "#333333"
+    const lf = luminance(fill), lc = luminance(color)
+    if (lf === null) return
+    const ratio = lc === null ? null : (Math.max(lf, lc) + 0.05) / (Math.min(lf, lc) + 0.05)
+    const why: string[] = []
+    if (lf < 0.5) why.push(`fill ${fill} is dark (luminance ${lf.toFixed(2)}, want at least 0.50): the hand-drawn hatching buries text on it`)
+    if (ratio !== null && ratio < 4.5) why.push(`text ${color} on ${fill} is ${ratio.toFixed(1)}:1 (want at least 4.5:1)`)
+    if (why.length) found.push({ line: i + 1, cls: m[1]!, fill, color, ratio, why: why.join("; ") })
+  })
+  return found
+}
+
+/** One warning per unreadable diagram class: where, which, and the fix. */
+export function diagramContrastWarnings(src: string): string[] {
+  return diagramContrastIssues(src).map((x) => `Board: line ${x.line}: classDef ${x.cls}: ${x.why}; use a light fill with dark text (for instance fill:#e4eefa,stroke:#1F5FAD,color:#111)`)
+}
+
 export function parseBoard(src: string): Board {
   let text = src
   let offset = 0
   let drawer: boolean | undefined
+  let lang: string | undefined
+  let frontmatter: Record<string, string> | undefined
   const fm = /^---\n[\s\S]*?\n---\n/.exec(text)
   if (fm) {
+    // flat `key: value` lines, as every template reads them: the lifecycle keys need nothing deeper (pm#84)
+    frontmatter = Object.fromEntries([...fm[0].matchAll(/^([A-Za-z][\w-]*):[ \t]*(.*?)[ \t]*$/gm)].map((m) => [m[1]!, m[2]!.replace(/^(["'])(.*)\1$/, "$2")]))
     // `drawer: off` in the frontmatter turns the live Claude drawer off for this board
     if (/^drawer:\s*(off|false|no)\s*$/mi.test(fm[0])) drawer = false
+    // `lang: fr` is the page's language: <html lang>, and the words the runtime writes on it
+    lang = /^lang:\s*([a-z]{2,3}(?:-[A-Za-z0-9]+)?)\s*$/m.exec(fm[0])?.[1]
     offset = fm[0].split("\n").length - 1
     text = text.slice(fm[0].length)
   }
@@ -331,9 +471,11 @@ export function parseBoard(src: string): Board {
     else intro.push(l)
   }
   if (!title) throw new BoardError("the source needs a `# Title` line before the first zone")
-  return {
+  const board: Board = {
     title,
     drawer,
+    lang,
+    ...(frontmatter ? { frontmatter } : {}),
     intro: segments(intro, offset + 1),
     zones: zones.map((z) => {
       const segs = segments(z.lines, z.start)
@@ -351,6 +493,18 @@ export function parseBoard(src: string): Board {
       return { title: z.title, wide: z.wide, lede, segments: segs }
     }),
   }
+  checkLinks(board)
+  return board
+}
+
+/** Every string ties two stickies of this board: a `to` that names no sticky, or names the sticky itself, fails the build. */
+function checkLinks(b: Board) {
+  const all = [...b.intro, ...b.zones.flatMap((z) => z.segments)].flatMap((s) => (s.kind === "stickies" ? s.items : []))
+  const titles = new Set(all.map((x) => x.title))
+  for (const x of all) for (const l of x.links ?? []) {
+    if (!titles.has(l.to)) throw new BoardError(`sticky "${x.title}": its link "${l.rel}" goes to "${l.to}", which is no sticky's title on this board`)
+    if (l.to === x.title) throw new BoardError(`sticky "${x.title}": a link cannot go to the sticky itself`)
+  }
 }
 
 // ── The plain reference page: the same source, board blocks spelled as markdown ──────────────
@@ -361,7 +515,7 @@ export function toMarkdown(b: Board): string {
       case "markdown": return s.text
       case "mermaid": return "```mermaid\n" + s.source + "\n```"
       case "idea": return `> **${s.value.headline.replace(/\n/g, " ")}**${s.value.detail ? `\n>\n> ${s.value.detail}` : ""}`
-      case "stickies": return s.items.map((x) => `- **${x.title}** (${x.kind}). ${x.body ?? ""}${x.so ? ` *${x.so}*` : ""}`).join("\n\n")
+      case "stickies": return s.items.map((x) => `- **${x.title}** (${x.kind}). ${x.body ?? ""}${x.so ? ` *${x.so}*` : ""}${(x.links ?? []).map((l) => `\n  - ${l.rel} → *${l.to}*`).join("")}`).join("\n\n")
       case "tally": return "| | |\n|---|---|\n" + s.items.map((t) => `| ${t.n} | ${t.label} |`).join("\n")
       case "compare": return [s.value.left, s.value.right].map((c) => `**${c.title}**${c.who ? ` (${c.who})` : ""}\n\n${c.items.map((i) => `- ${i}`).join("\n\n")}`).join("\n\n")
       case "decisions": return s.items.map((d, i) => `${i + 1}. **${d.link ? `[${d.q}](${d.link})` : d.q}** ${d.context}\n${d.options.map((o, k) => `   - **${o.pick}**${k === d.lean ? " (my lean)" : ""}: ${o.effect}`).join("\n")}${d.leanWhy ? `\n\n   *Why the lean:* ${d.leanWhy}` : ""}`).join("\n\n")
@@ -384,7 +538,8 @@ export function toMarkdown(b: Board): string {
 // path relative to the page, and a markdown file is replaced by its rendered page, which is built
 // into the board's `.files/` folder when the markdown has no `.html` beside it.
 
-export type LinkContext = { outDir: string; sourceDir: string; sidecar: string; themeFile?: string; iconFile?: string; rendered: Map<string, string> }
+/** `sha`: the commit the board's code refs are read at (its `sha:` frontmatter), else the repository's HEAD. */
+export type LinkContext = { outDir: string; sourceDir: string; sidecar: string; themeFile?: string; iconFile?: string; rendered: Map<string, string>; sha?: string }
 
 export function linkContext(sourcePath: string, out: string, themeFile?: string, iconFile?: string): LinkContext {
   const outDir = dirname(resolve(out))
@@ -472,13 +627,27 @@ export function relinkSource(src: string, ctx: LinkContext): string {
 export function linkCodePaths(html: string, ctx: LinkContext): string {
   const home = homedir()
   const root = gitRoot(ctx.sourceDir)
-  const bases = [ctx.sourceDir, root, join(home, ".claude")].filter(Boolean) as string[]
+  const bases = [ctx.sourceDir, root, getClaudeHome()].filter(Boolean) as string[]
   return html.replace(/(<a\b[^>]*>)?<code>([^<]+)<\/code>/g, (whole, open: string | undefined, code: string) => {
     if (open) return whole
     const text = code.replace(/&amp;/g, "&").trim()
+    // `path:line` or `path:a-b` naming a file of the repository opens in the IDE at its lines (shared/codelink.ts);
+    // prose that only looks like one (an address, a ratio) names no file at the commit and stays code. A ref that does
+    // name a file says why it cannot open beside it, as Format.md § Code references asks: lines past its end, or the
+    // IDE not built yet (#247)
+    if (codeRefOf(text) && root) {
+      const o = { sourcePath: join(ctx.sourceDir, "_.md"), out: join(ctx.outDir, "_.html"), sha: ctx.sha }
+      const l = codeLink(text, o)
+      if (l.href || l.state === "unbuilt" || l.state === "past-end") return codeLinkHtml(text, o, {}, l)
+      return whole
+    }
     if (!/^[~\w.@/-]+$/.test(text) || !text.includes("/") || text.startsWith("//")) return whole
     const candidates = text.startsWith("~/") ? [join(home, text.slice(2))] : isAbsolute(text) ? [text] : bases.map((b) => join(b, text))
     for (const c of candidates) {
+      // a file of the repository at the board's commit opens in the IDE, as a `path:line` does, once its instance is built;
+      // it is read at that commit, so a file the working tree has moved or not yet checked out still opens
+      const ide = root ? fileLink(text, c, { sourcePath: join(ctx.sourceDir, "_.md"), out: join(ctx.outDir, "_.html"), sha: ctx.sha }) : null
+      if (ide) return codeLinkHtml(text, { out: join(ctx.outDir, "_.html") }, {}, ide)
       const target = localTarget(c, ctx)
       if (target) return `<a class="flink" target="_blank" rel="noopener" href="${escapeHtml(hrefTo(target, ctx))}">${whole}</a>`
     }
@@ -516,7 +685,11 @@ export function readableLayout(source: string): string {
 }
 
 let svgCount = 0
-function diagram(source: string, noDiagrams: boolean): string {
+let compareCount = 0
+/** One figure: the source drawn light and dark (hand-drawn, ELK), its copy and sketch tools, its caption.
+ * Exported for the templates beside this file; `edit: false` leaves out the sketch editor, which only a
+ * brainstorm board's runtime opens. */
+export function diagram(source: string, noDiagrams: boolean, edit = true): string {
   const n = ++svgCount
   const pair = noDiagrams
     ? null
@@ -524,13 +697,26 @@ function diagram(source: string, noDiagrams: boolean): string {
   const svgs = pair && pair[0] && pair[1]
     ? `<div class="m-light">${pair[0]}</div><div class="m-dark">${pair[1]}</div>`
     : `<pre class="m-src">${escapeHtml(source)}</pre>`
-  const edit = isFlowchart(source)
+  const sketch = edit && isFlowchart(source)
     ? `<button class="btn edit" data-mermaid="${escapeHtml(Buffer.from(source).toString("base64"))}" data-key="flow-${n}">✎ edit as sketch</button>`
     : ""
   const copy = `<button class="btn copysrc" data-src="${escapeHtml(Buffer.from(mermaidBody(source)).toString("base64"))}" title="copy this diagram's Mermaid source">⧉ copy mermaid</button>`
   const cap = caption(source)
-  return `<figure class="figwrap"><div class="figtools">${copy}${edit}</div><div class="fig" data-fig="${n}" data-zoom>${svgs}</div><figcaption><span class="fn">${n}</span>${inline(cap)}</figcaption></figure>`
+  return `<figure class="figwrap"${nk("figure", cap, source)}><div class="figtools">${copy}${sketch}</div><div class="fig" data-fig="${n}" data-zoom>${svgs}</div><figcaption><span class="fn">${n}</span>${inline(cap)}</figcaption></figure>`
 }
+
+/** shared/motion.css: the motion layer every template inlines. */
+export { MOTION_CSS }
+
+/** shared/page.js: the helpers every niceboard runtime shares (window.NB), inlined before them. */
+export const SHARED_JS = readFileSync(join(import.meta.dir, "shared/page.js"), "utf8") + "\n" +
+  // mdlive's styles ride with it, so every textarea marked data-md gets its live box styled on any template
+  `window.NB_MDLIVE_CSS=${JSON.stringify(readFileSync(join(import.meta.dir, "shared/mdlive.css"), "utf8")).replaceAll("<", "\\u003c")};\n` +
+  readFileSync(join(import.meta.dir, "shared/mdlive.js"), "utf8")
+/** shared/mdlive.css: the look of a box that takes its Markdown live (#109), for a template that attaches one. */
+/** shared/tally.css: the tally block's look, for every template that renders tallyHtml(). */
+export const TALLY_CSS = readFileSync(join(import.meta.dir, "shared/tally.css"), "utf8")
+export const MDLIVE_CSS = readFileSync(join(import.meta.dir, "shared/mdlive.css"), "utf8")
 
 const KIND_NAMES: Record<string, string> = { erDiagram: "entity-relationship", flowchart: "flowchart", graph: "flowchart", sequenceDiagram: "sequence", stateDiagram: "state", "stateDiagram-v2": "state", timeline: "timeline", classDiagram: "class", gantt: "gantt" }
 
@@ -593,42 +779,175 @@ export function indexHtml(x: Index): string {
     const pills = Object.entries(tags).map(([k, v]) => `<span class="t-${escapeHtml(k)}" title="${escapeHtml(k)}">${escapeHtml(v)}</span>`).join("")
     return `<li class="bidx-item" data-tags="${escapeHtml(JSON.stringify(tags))}" data-s="${escapeHtml(hay)}">${title}${i.meta ? `<span class="bidx-meta">${escapeHtml(i.meta)}</span>` : ""}${pills ? `<span class="bidx-tags">${pills}</span>` : ""}<span class="bidx-snip"></span>${i.text ? `<span class="bidx-x">${escapeHtml(i.text)}</span>` : ""}</li>`
   }).join("")
-  return `<div class="bidx"${x.cap ? ` data-cap="${x.cap}"` : ""}><div class="bidx-bar"><input type="search" class="bidx-q" placeholder="${escapeHtml(x.placeholder ?? "search this list…")}" aria-label="${escapeHtml(x.placeholder ?? "search this list")}"><span class="bidx-count" aria-live="polite">${x.items.length} listed</span><button type="button" class="btn bidx-clear" hidden>clear</button></div>${chips ? `<div class="bidx-facets">${chips}</div>` : ""}<ol class="bidx-list">${items}</ol><button type="button" class="btn bidx-show" hidden>show more</button><p class="bidx-none" hidden>Nothing matches.</p></div>`
+  return `<div class="bidx"${x.cap ? ` data-cap="${x.cap}"` : ""}><div class="bidx-bar"><input type="search" class="bidx-q" name="board-index-search" placeholder="${escapeHtml(x.placeholder ?? "search this list…")}" aria-label="${escapeHtml(x.placeholder ?? "search this list")}"><span class="bidx-count" aria-live="polite">${x.items.length} listed</span><button type="button" class="btn bidx-clear" hidden>clear</button></div>${chips ? `<div class="bidx-facets">${chips}</div>` : ""}<ol class="bidx-list">${items}</ol><button type="button" class="btn bidx-show" hidden>show more</button><p class="bidx-none" hidden>Nothing matches.</p></div>`
+}
+
+// ── What changed since the last build ────────────────────────────────────────────────────────
+//
+// Every element a reader would notice moving gets a stable key and a content hash. The key is a
+// content identity scoped by its zone (a sticky by its title, a card by its question), never the
+// s1, s2 counters, which shift when a sticky is inserted above and would mark everything after it.
+// A build diffs its hashes against the manifest beside the board and stamps what was added or
+// changed with `data-new="<content hash>"`, so a badge belongs to one version of one element. A stamp
+// stays across builds for as long as that version stands (the reader reads them one at a
+// time, so one not yet reached must still be there after the next update); the reader's browser
+// keeps which versions they dismissed. The stamp is an attribute, never a script value: the live layer
+// reloads whenever a script differs.
+
+/** Key to content hash, per element. */
+export type Hashes = Record<string, string>
+/** What sits beside the board as `<board>.manifest.json`: an id for this state, the versions still stamped, and every element's hash. */
+export type Manifest = { build: string; stamped: string[]; elements: Hashes }
+
+let hashes: Hashes = {}
+let zoneNow = "hero"
+const ordinals = new Map<string, number>()
+const hash = (v: unknown) => createHash("sha256").update(JSON.stringify(v)).digest("hex").slice(0, 16)
+
+/** Register an element under a key unique in this build, and return the attribute that names it. */
+function nk(kind: string, id: string, content: unknown): string {
+  const base = `${zoneNow}/${kind}/${id}`
+  const n = (ordinals.get(base) ?? 0) + 1
+  ordinals.set(base, n)
+  const key = n > 1 ? `${base}~${n}` : base
+  hashes[key] = hash(content)
+  return ` data-nk="${escapeHtml(key)}"`
+}
+/** An ordinal id for kinds with no natural name (the second tally in a zone is `tally/2`). */
+function nth(kind: string): string {
+  const base = `${zoneNow}/${kind}#`
+  const n = (ordinals.get(base) ?? 0) + 1
+  ordinals.set(base, n)
+  return String(n)
+}
+
+/**
+ * The stamps for this build. No previous manifest stamps nothing: a first build has no "before".
+ * After that, an element is stamped when it is new or changed, and stays stamped for as long as its
+ * content is the one that was stamped; an element that is gone takes its stamp with it. Whether they
+ * dismissed a stamped version is the browser's to know, never the compiler's.
+ */
+export function diffBuild(prev: Manifest | null, elements: Hashes): Manifest {
+  if (!prev) return { build: hash({ first: elements }).slice(0, 12), stamped: [], elements }
+  const kept = new Set(prev.stamped)
+  const stamped = Object.keys(elements).filter((k) => prev.elements[k] !== elements[k] || kept.has(k))
+  return { build: hash({ stamped, elements }).slice(0, 12), stamped, elements }
+}
+
+/** Put the stamps and the build id into the html; keys are matched in their escaped attribute form. */
+export function stampHtml(html: string, m: Manifest): string {
+  let out = html
+  for (const k of m.stamped) out = out.replaceAll(`data-nk="${escapeHtml(k)}"`, `data-nk="${escapeHtml(k)}" data-new="${m.elements[k]}"`)
+  return out
+}
+
+/** The manifest beside a board: `x.board.html` keeps `x.board.manifest.json`. */
+export function manifestPath(out: string): string {
+  return out.replace(/\.html?$/, "") + ".manifest.json"
+}
+
+export function readManifest(path: string): Manifest | null {
+  try {
+    const m = JSON.parse(readFileSync(path, "utf8")) as Manifest
+    return m && typeof m.build === "string" && Array.isArray(m.stamped) && m.elements && typeof m.elements === "object" ? m : null
+  } catch {
+    return null
+  }
 }
 
 let stickyCount = 0
 let stickyBlocks = 0
+// the strings between stickies: where each sticky is drawn (its key, zone and block), and every link resolved
+type StickyAt = { k: string; zone: string; block: string; title: string; kind: StickyKind; excerpt: string }
+let stickyAt = new WeakMap<Sticky, StickyAt>()
+let links: { from: StickyAt; to: StickyAt; rel: Rel }[] = []
+let boardFr = false
+/**
+ * Keys and blocks in the order the build draws them (the zones, then the hero, as buildBoardWith does), so a link
+ * knows the key of the sticky it ends on before that sticky is drawn; a title shared by two stickies resolves to
+ * the one in the linking sticky's own block first.
+ */
+function indexLinks(b: Board) {
+  stickyAt = new WeakMap(); links = []
+  let k = 0, blk = 0
+  const placed: { x: Sticky; at: StickyAt }[] = []
+  const visit = (segs: Segment[], zone: string) => segs.forEach((s) => {
+    if (s.kind !== "stickies") return
+    const block = `b${++blk}`
+    for (const x of s.items) { const at = { k: `s${++k}`, zone, block, title: x.title, kind: x.kind, excerpt: [x.body ?? "", x.so ?? ""].join(" ") }; stickyAt.set(x, at); placed.push({ x, at }) }
+  })
+  b.zones.forEach((z) => visit(z.segments, z.title))
+  visit(b.intro, b.title)
+  for (const { x, at } of placed) for (const l of x.links ?? []) {
+    const same = placed.filter((p) => p.x.title === l.to)
+    const to = (same.find((p) => p.at.block === at.block) ?? same[0])?.at
+    if (to) links.push({ from: at, to, rel: l.rel })
+  }
+}
+/** The corkboard of one block and its cards / corkboard switch, both empty when no string touches the block. */
+function corkFor(block: string, items: { x: Sticky; k: string }[]): { bar: string; html: string } {
+  const mine = links.filter((l) => l.from.block === block || l.to.block === block)
+  if (!mine.length) return { bar: "", html: "" }
+  const notes: CorkNote[] = items.map(({ x, k }) => ({ k, title: x.title, kind: STICKY_CLASS[x.kind], excerpt: stickyAt.get(x)?.excerpt ?? "" }))
+  const at = new Map(notes.map((n, i) => [n.k, i]))
+  const anchors: CorkAnchor[] = []
+  const end = (s: StickyAt, dir: "out" | "in") => {
+    if (s.block === block) return at.get(s.k)!
+    const key = dir + ":" + s.k
+    if (!at.has(key)) { anchors.push({ k: s.k, title: s.title, zone: s.zone, dir }); at.set(key, notes.length + anchors.length - 1) }
+    return at.get(key)!
+  }
+  const edges: CorkEdge[] = mine.map((l) => ({ from: end(l.from, "in"), to: end(l.to, "out"), rel: l.rel }))
+  const [cards, cork] = boardFr ? ["cartes", "liège"] : ["cards", "corkboard"]
+  // the switch sits above the block's legend and cards, so it is in view before a long block of cards, not after it
+  return {
+    bar: `<div class="viewbar" data-block="${block}" role="group" aria-label="${boardFr ? "vue" : "view"}"><button type="button" class="vb on" data-view="cards" aria-pressed="true">${cards}</button><button type="button" class="vb" data-view="cork" aria-pressed="false">${cork}</button></div>`,
+    html: corkHtml(block, notes, anchors, edges, boardFr),
+  }
+}
 let decisionCount = 0
 let replyCount = 0
 let replies: string[] = []
+/** whom each reply box answers, in page order: the drawer's tabs when there is more than one */
+let replyTos: string[] = []
+
+export const tallyHtml = (items: Tally[]) => `<div class="tally">${items.map((t) => `<div><div class="big">${escapeHtml(String(t.n))}</div><div class="of">${inline(t.label)}</div>${t.pct === undefined ? "" : `<div class="bar2"><span style="width:${t.pct}%"></span></div>`}</div>`).join("")}</div>`
 
 function segmentHtml(s: Segment, opts: BuildOptions): string {
   switch (s.kind) {
-    case "markdown": return `<div class="md">${render(s.text)}</div>`
+    case "markdown": return `<div class="md"${nk("md", nth("md"), s.text)}>${render(s.text)}</div>`
     case "mermaid": return diagram(s.source, opts.noDiagrams ?? false)
-    case "idea": return `<div class="idea">${escapeHtml(s.value.headline).replace(/\n/g, "<br>")}${s.value.detail ? `<small>${inline(s.value.detail)}</small>` : ""}</div>`
+    case "idea": return `<div class="idea"${nk("idea", nth("idea"), s.value)}>${escapeHtml(s.value.headline).replace(/\n/g, "<br>")}${s.value.detail ? `<small>${inline(s.value.detail)}</small>` : ""}</div>`
     case "stickies": {
+      const blockId = `b${stickyBlocks + 1}`
       // keys follow the source order, so a reader's saved edit stays on its sticky when the display order changes
       const keyed = s.items.map((x) => ({ x, k: `s${++stickyCount}` }))
       const sorted = byKind(keyed, (e) => e.x.kind)
       const kinds = [...new Set(sorted.map((e) => e.x.kind))]
       const legend = kinds.length > 1 ? `<div class="legend">${kinds.map((k) => `<span><i class="${STICKY_CLASS[k]}"></i>${LEGEND[k]}</span>`).join("")}</div>` : ""
-      return `${legend}<div class="stickies" data-block="b${++stickyBlocks}">${sorted.map(({ x, k }) => `<div class="sticky ${STICKY_CLASS[x.kind]}" data-k="${k}" data-kind="${x.kind}"><b class="t">${inline(x.title)}</b>${x.body ? stickyMarkdown(x.body) : ""}${x.so ? `<span class="so">${inline(x.so)}</span>` : ""}</div>`).join("")}<button type="button" class="sticky add" title="add your own sticky here">+ add a sticky</button></div>`
+      const cork = corkFor(blockId, keyed)
+      return `${cork.bar}${legend}<div class="stickies" data-block="b${++stickyBlocks}">${sorted.map(({ x, k }) => `<div class="sticky ${STICKY_CLASS[x.kind]}" data-k="${k}" data-kind="${x.kind}"${nk("sticky", x.title, x)}><b class="t">${inline(x.title)}</b>${x.body ? stickyMarkdown(x.body) : ""}${x.so ? `<span class="so">${inline(x.so)}</span>` : ""}</div>`).join("")}<button type="button" class="sticky add" title="add your own sticky here">+ add a sticky</button></div>${cork.html}`
     }
-    case "index": return indexHtml(s.value)
-    case "tally": return `<div class="tally">${s.items.map((t) => `<div><div class="big">${escapeHtml(String(t.n))}</div><div class="of">${inline(t.label)}</div>${t.pct === undefined ? "" : `<div class="bar2"><span style="width:${t.pct}%"></span></div>`}</div>`).join("")}</div>`
+    case "index": return indexHtml(s.value).replace('<div class="bidx"', `<div class="bidx"${nk("index", nth("index"), s.value)}`)
+    case "tally": return tallyHtml(s.items).replace('<div class="tally"', `<div class="tally"${nk("tally", nth("tally"), s.items)}`)
     case "compare": {
       const c = (x: CompareSide, cls: string) => `<div class="prof ${cls}"><h3>${inline(x.title)}</h3>${x.who ? `<p class="who">${inline(x.who)}</p>` : ""}<ul>${x.items.map((i) => `<li>${inline(i)}</li>`).join("")}</ul></div>`
-      return `<div class="vs">${c(s.value.left, "left")}<div class="vsmid">${escapeHtml(s.value.between ?? "vs")}</div>${c(s.value.right, "right")}</div>`
+      // A compare is a figure: framed, numbered,
+      // captioned, and it opens in the shared viewer. Its numbers are their own sequence, c1, c2, because pins on
+      // diagram parts are keyed by the diagram's number, and a compare taking one would move every later diagram's.
+      const n = ++compareCount
+      const cap = s.value.caption ?? `${s.value.left.title} ${s.value.between ?? "vs"} ${s.value.right.title}`
+      return `<figure class="figwrap cmpfig"${nk("compare", nth("compare"), s.value)}><div class="fig" data-fig="c${n}" data-zoom data-zoom-html aria-label="zoom comparison ${n}"><div class="vs">${c(s.value.left, "left")}<div class="vsmid">${escapeHtml(s.value.between ?? "vs")}</div>${c(s.value.right, "right")}</div></div><figcaption><span class="fn">C${n}</span>${inline(cap)}</figcaption></figure>`
     }
     case "decisions":
       return `<div class="decs">${s.items.map((d) => {
         const id = ++decisionCount
-        return `<div class="dec" data-d="${id}"><span class="stamp">decided</span>${d.image ? `<img class="dec-img" src="${escapeHtml(d.image)}" alt="" loading="lazy">` : ""}<h3>${id}. ${d.link ? `<a href="${escapeHtml(d.link)}" target="_blank" rel="noopener">${inline(d.q)}</a>` : inline(d.q)}</h3><p class="ctx">${inline(d.context)}</p>${d.options.map((o, k) => `<label class="opt${k === d.lean ? " lean" : ""}"><input type="radio" name="d${id}" value="${escapeHtml(o.pick)}"><b class="pk">${k === d.lean ? '<span class="rec">★</span> ' : ""}${inline(o.pick)}</b><span class="fx">${inline(o.effect)}</span></label>`).join("")}${d.leanWhy ? `<p class="why-lean"><span class="rec">★</span> my lean, because ${inline(d.leanWhy)}</p>` : ""}<textarea placeholder="note: refines or overrides your pick…"></textarea></div>`
+        return `<div class="dec" data-d="${id}"${nk("card", d.q, d)}><span class="stamp">decided</span>${d.image ? `<img class="dec-img" src="${escapeHtml(d.image)}" alt="" loading="lazy">` : ""}<h3>${id}. ${d.link ? `<a href="${escapeHtml(d.link)}" target="_blank" rel="noopener">${inline(d.q)}</a>` : inline(d.q)}</h3><p class="ctx">${inline(d.context)}</p>${d.options.map((o, k) => `<label class="opt${k === d.lean ? " lean" : ""}"><input type="radio" name="d${id}" value="${escapeHtml(o.pick)}"><b class="pk">${k === d.lean ? '<span class="rec">★</span> ' : ""}${inline(o.pick)}</b><span class="fx">${inline(o.effect)}</span></label>`).join("")}${d.leanWhy ? `<p class="why-lean"><span class="rec">★</span> my lean, because ${inline(d.leanWhy)}</p>` : ""}<textarea data-md placeholder="note: refines or overrides your pick…"></textarea></div>`
       }).join("")}</div>`
     case "reply": {
       // The box itself goes to the side drawer, so the facts stay in view while they write; its zone keeps a stub.
       const r = s.value, n = ++replyCount
+      replyTos.push(r.to)
       replies.push(`<div class="reply" data-r="${n}"><div class="reply-head"><b>Your reply to ${inline(r.to)}</b>${r.lang ? `<span class="reply-lang">${inline(r.lang)}</span>` : ""}<span class="reply-count" aria-live="polite">0 words</span></div>${r.hint ? `<p class="hint">${inline(r.hint)}</p>` : ""}<textarea class="reply-box" spellcheck="true" placeholder="your words…" aria-label="your reply to ${escapeHtml(r.to.replace(/[*_\`]/g, ""))}"></textarea></div>`)
       return `<div class="reply-stub" data-r="${n}"><b>Your reply to ${inline(r.to)}</b><span class="reply-count">0 words</span><button type="button" class="btn reply-open">write it in the side drawer →</button></div>`
     }
@@ -718,7 +1037,7 @@ export function sketchBundle(): { js: string; css: string; fonts: Record<string,
   return { js, css: readFileSync(join(dist, "index.css"), "utf8"), fonts }
 }
 
-export type BuildOptions = { out: string; source: string; themeFile?: string; iconFile?: string; noDiagrams?: boolean; noSketch?: boolean; links?: LinkContext; public?: boolean; drawer?: boolean }
+export type BuildOptions = { out: string; source: string; sourcePath?: string; themeFile?: string; iconFile?: string; noDiagrams?: boolean; noSketch?: boolean; links?: LinkContext; public?: boolean; drawer?: boolean; since?: Manifest | null }
 
 // A public board names its theme by file name only: the page's footer and head comment would
 // otherwise carry the absolute path of the machine that built it.
@@ -728,10 +1047,23 @@ function themeFor(opts: BuildOptions) {
 }
 
 export function buildBoard(b: Board, opts: BuildOptions): string {
-  svgCount = stickyCount = stickyBlocks = decisionCount = replyCount = 0
+  return buildBoardWith(b, opts).html
+}
+
+/** The board and its manifest; `opts.since` is the previous build's manifest, if there was one. */
+export function buildBoardWith(b: Board, opts: BuildOptions): { html: string; manifest: Manifest } {
+  svgCount = compareCount = stickyCount = stickyBlocks = decisionCount = replyCount = 0
+  boardFr = /^fr\b/.test(b.lang ?? "")
+  indexLinks(b)
   replies = []
+  replyTos = []
+  hashes = {}
+  ordinals.clear()
+  zoneNow = "hero"
   const theme = themeFor(opts)
-  const css = readFileSync(join(HERE, "Board.css"), "utf8")
+  // a brainstorm that opens a development lifecycle carries the same bar as every board after it (pm#84)
+  const lc = b.frontmatter ? lifecycleOf({ ...b.frontmatter, lang: b.lang ?? "" }, { sourcePath: opts.sourcePath, out: opts.out }) : null
+  const css = readFileSync(join(HERE, "Board.css"), "utf8") + TALLY_CSS + PINS_CSS + MDLIVE_CSS + (lc ? readFileSync(join(HERE, "shared/lifecycle.css"), "utf8") : "")
   const runtime = readFileSync(join(HERE, "BoardRuntime.js"), "utf8")
   const sketch = needsSketch(b) && !opts.noSketch ? sketchBundle() : null
   // the index block's styles and script ride only on a board that has one
@@ -748,14 +1080,23 @@ export function buildBoard(b: Board, opts: BuildOptions): string {
     seen.set(base, n)
     return n > 1 ? `${base}-${n}` : base
   }
-  const zones = b.zones.map((z, i) => `<section class="zone${z.wide || solo(z) ? " wide" : roomy(z) ? " roomy" : ""}" id="z${i + 1}" data-zk="${zoneKey(z.title)}"><h2><span class="n">${i + 1}</span>${inline(z.title)}</h2>${z.lede ? `<p class="lede">${inline(z.lede)}</p>` : ""}${z.segments.map((s) => segmentHtml(s, opts)).join("\n")}</section>`).join("\n")
+  const zones = b.zones.map((z, i) => {
+    const zk = zoneKey(z.title)
+    zoneNow = zk
+    const lede = z.lede ? `<p class="lede"${nk("lede", "1", z.lede)}>${inline(z.lede)}</p>` : ""
+    return `<section class="zone${z.wide || solo(z) ? " wide" : roomy(z) ? " roomy" : ""}" id="z${i + 1}" data-zk="${zk}"><h2><span class="n">${i + 1}</span>${inline(z.title)}</h2>${lede}${z.segments.map((s) => segmentHtml(s, opts)).join("\n")}</section>`
+  }).join("\n")
+  // the hero is built after the zones, as before keys existed: sticky, card and figure numbers stay where pins put them
+  zoneNow = "hero"
+  const hero = `<header class="hero"><div><h1>${inline(b.title)}</h1>${b.intro.filter((s) => s.kind !== "idea").map((s) => segmentHtml(s, opts)).join("")}</div>${b.intro.filter((s) => s.kind === "idea").map((s) => segmentHtml(s, opts)).join("")}</header>`
+  const manifest = diffBuild(opts.since ?? null, hashes)
   const nav = b.zones.map((z, i) => `<a href="#z${i + 1}">${escapeHtml(z.title.split(/[,:]/)[0]!.toLowerCase().slice(0, 18))}</a>`).join("") + `<a href="#zc">comments</a>`
-  const comments = `<section class="zone wide comments" id="zc"><h2><span class="n">✎</span>Anything else</h2><p class="lede">General comments on the whole board: what is missing, what is wrong, what to do next. It goes out with your answers.</p><textarea id="comment" placeholder="your comments…"></textarea></section>`
+  const comments = `<section class="zone wide comments" id="zc"><h2><span class="n">✎</span>Anything else</h2><p class="lede">General comments on the whole board: what is missing, what is wrong, what to do next. It goes out with your answers.</p><p class="any-stub" hidden>Your comments are open in their panel. <button class="btn" type="button">bring them back here</button></p><textarea id="comment" data-md placeholder="your comments…"></textarea></section>`
   const key = `brainstorm:${basename(opts.out)}`
   const linked = (html: string) => (opts.links ? linkCodePaths(html, opts.links) : html)
-  const drawer = replies.length ? `<aside class="drawer" id="replyDrawer" aria-label="your reply"><div class="drawer-grip" id="drawerGrip" role="separator" aria-orientation="vertical" aria-label="resize the drawer" tabindex="0" title="drag to resize (arrow keys too); double-click resets"></div><div class="drawer-head"><span>Your words, beside the facts</span><button class="btn" id="drawerClose" title="close the drawer (key: r)">✕</button></div>${linked(replies.join(""))}</aside>` : ""
-  return `<!doctype html>
-<html lang="en">
+  const drawer = replies.length ? `<aside class="drawer" id="replyDrawer" aria-label="your reply"><div class="drawer-grip" id="drawerGrip" role="separator" aria-orientation="vertical" aria-label="resize the drawer" tabindex="0" title="drag to resize (arrow keys too); double-click resets"></div><div class="drawer-head"><span>Your words, beside the facts</span><button class="btn" id="drawerClose" title="close the drawer (key: r)">✕</button></div>${replyTos.length > 1 ? `<div class="reply-tabs" role="tablist" aria-label="your replies">${replyTos.map((t, i) => `<button type="button" role="tab" class="reply-tab${i ? "" : " on"}" data-rt="${i + 1}" aria-controls="reply-${i + 1}" aria-selected="${i ? "false" : "true"}">${escapeHtml(t)}</button>`).join("")}</div>` : ""}${linked(replyTos.length > 1 ? replies.join("").replace(/<div class="reply" data-r="(\d+)">/g, '<div class="reply" data-r="$1" id="reply-$1" role="tabpanel">') : replies.join(""))}</aside>` : ""
+  return { manifest, html: stampHtml(`<!doctype html>
+<html lang="${escapeHtml(b.lang ?? "en")}">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
@@ -766,15 +1107,17 @@ ${iconLink(resolveIcon(opts.out, { iconFile: opts.iconFile }), opts.public)}
 @font-face{font-family:"Caveat";src:url(data:font/woff2;base64,${b64(join(HERE, "Caveat.woff2"))}) format("woff2");font-weight:400 700}
 @font-face{font-family:"Kalam";src:url(data:font/woff2;base64,${b64(join(HERE, "Kalam.woff2"))}) format("woff2")}
 ${theme.css}
+${MOTION_CSS}
 ${css}
 ${VIEWER_CSS}
-${sketch ? sketch.css : ""}${index ? "\n" + index.css : ""}
+${sketch ? sketch.css : ""}${index ? "\n" + index.css : ""}${links.length ? "\n" + readFileSync(join(HERE, "cork.css"), "utf8") : ""}
 </style>
 </head>
-<body>
-<nav class="bar">${nav}<span class="sp"></span><span class="saved" id="saved" title="everything you pick, write, pin or sketch is kept in this browser, per board"></span>${replies.length ? `<button class="btn" id="drawerToggle" title="open or close your reply beside the board (key: r)"><span class="l">your reply</span><kbd>r</kbd></button>` : ""}<button class="btn" id="pinMode" title="pick any part of the board and leave a comment on it (key: c, Esc to cancel)"><span class="l">comment on…</span><kbd>c</kbd></button><button class="btn" id="reset" title="clear picks, notes and sketches">reset</button><button class="btn" id="copyAll">copy my answers</button></nav>
+<body data-lang="${escapeHtml(b.lang ?? "en")}">
+<nav class="bar"><button type="button" class="name" data-top title="back to the top">${escapeHtml(b.title.replace(/[*_`=]/g, ""))}</button>${nav}<span class="sp"></span><span class="saved" id="saved" title="everything you pick, write, pin or sketch is kept in this browser, per board"></span>${replies.length ? `<button class="btn" id="drawerToggle" title="open or close your reply beside the board (key: r)"><span class="l">your reply</span><kbd>r</kbd></button>` : ""}${pinButtonHtml()}<button class="btn" id="anyBtn" title="open Anything else in a panel, always at hand (key: a, Esc closes)"><span class="l">anything else</span><kbd>a</kbd></button><button class="btn" id="reset" title="clear picks, notes and sketches">reset</button><button class="btn" id="copyAll">copy my answers</button></nav>
 <div class="wrap">
-${linked(`<header class="hero"><div><h1>${inline(b.title)}</h1>${b.intro.filter((s) => s.kind !== "idea").map((s) => segmentHtml(s, opts)).join("")}</div>${b.intro.filter((s) => s.kind === "idea").map((s) => segmentHtml(s, opts)).join("")}</header>`)}
+${lc ? `<div class="lcwrap">${lifecycleHtml(lc)}</div>` : ""}
+${linked(hero)}
 <div class="board">
 ${linked(zones)}
 ${comments}
@@ -785,21 +1128,23 @@ ${drawer}
 <div class="toast" id="toast">copied</div>
 ${viewerHtml("btn")}
 <div class="lb sk" id="skb"><div class="sk-mount" id="skMount"></div><div class="ctl"><button class="btn" id="skReset">redraw from diagram</button><button class="btn" id="skx">✕ close</button></div></div>
-<div class="pins" id="pins"></div>
-<div class="pinpop" id="pinpop" role="dialog" aria-label="comment on this part of the board"><p class="pp-where"></p><textarea placeholder="your comment on this part… (Ctrl+Enter saves)"></textarea><div class="pp-btns"><button class="btn" data-act="save">save</button><button class="btn" data-act="del">delete</button><button class="btn" data-act="close">close</button></div></div>
-<div class="errs" id="errs" role="alert"></div>
-<script>(function(){function show(m){var e=document.getElementById("errs");e.style.display="block";e.textContent+=(e.textContent?"\\n":"")+"board error: "+m}window.addEventListener("error",function(ev){show(ev.message+(ev.filename?" ("+ev.filename.split("/").pop()+":"+ev.lineno+")":""))});window.addEventListener("unhandledrejection",function(ev){show(String(ev.reason&&ev.reason.message||ev.reason))})})();window.BRAINSTORM_KEY=${JSON.stringify(key)};${opts.drawer === false || b.drawer === false ? "window.BRAINSTORM_DRAWER=false;" : ""}${sketch ? `window.__BRAINSTORM_FONTS=${JSON.stringify(sketch.fonts)};window.BRAINSTORM_LIBRARY=${JSON.stringify(libraryFor(b)).replaceAll("<", "\\u003c")};` : ""}</script>
+${pinsLayerHtml()}
+<div class="anypop" id="anypop" role="dialog" aria-label="anything else"><p class="ap-head"><b>Anything else</b><span>general comments on the whole board, sent with your answers</span><button class="btn" type="button" data-any="close" title="put it back at the bottom (Esc)">✕</button></p></div>${pinPopHtml()}
+${ERRS_HTML}
+<script>${ERRS_SCRIPT}window.BRAINSTORM_KEY=${JSON.stringify(key)};${opts.drawer === false || b.drawer === false ? "window.BRAINSTORM_DRAWER=false;" : ""}${sketch ? `window.__BRAINSTORM_FONTS=${JSON.stringify(sketch.fonts)};window.BRAINSTORM_LIBRARY=${JSON.stringify(libraryFor(b)).replaceAll("<", "\\u003c")};` : ""}</script>
 ${sketch ? `<script type="module">${sketch.js}</script>` : ""}
 <script type="module">
+${SHARED_JS}
+${PINS_JS}
 ${runtime}
 </script>
-${index ? `<script type="module">\n${index.js}</script>\n` : ""}<script>
+${lc ? `<script type="module">\n${readFileSync(join(HERE, "shared/lifecycle.js"), "utf8").replaceAll("</script", "\\x3C/script")}\nwindow.NB.lifecycle({})\n</script>\n` : ""}${index ? `<script type="module">\n${index.js}</script>\n` : ""}${links.length ? `<script type="module">\n${ROUTE_JS}\n${readFileSync(join(HERE, "cork.js"), "utf8")}</script>\n` : ""}<script>
 ${VIEWER_SCRIPT}
 </script>
 ${zones.includes('<button class="copy"') ? COPY_SCRIPT : ""}
 </body>
 </html>
-`
+`, manifest) }
 }
 
 export function buildPlain(b: Board, opts: BuildOptions): string {
@@ -814,16 +1159,19 @@ if (import.meta.main) {
   const VALUED = ["--out", "--theme", "--icon", "--template"]
   const src = argv.find((a, i) => !a.startsWith("--") && !VALUED.includes(argv[i - 1]!))
   if (!src || argv.includes("--help")) {
-    console.error("usage: bun Board.ts <source.md> [--out <page.html>] [--plain] [--theme <file.css>] [--icon <file>] [--template meeting|pr] [--public] [--no-diagrams] [--no-sketch] [--no-drawer] [--check]")
+    console.error("usage: bun Board.ts <source.md> [--out <page.html>] [--plain] [--theme <file.css>] [--icon <file>] [--template meeting|pr|requirements|architecture|codeexplain|interfaces|issues|implementation|dogfood] [--public] [--no-diagrams] [--no-sketch] [--no-drawer] [--no-sync] [--no-gh] [--allow-long-stickies] [--check]")
     process.exit(src ? 0 : 64)
   }
   const at = (f: string) => (argv.includes(f) ? argv[argv.indexOf(f) + 1] : undefined)
   const plain = argv.includes("--plain")
   // a PR board is named pr<N>.html, the name its stack links, Watch and its stored drafts use
-  const prOut = at("--template") === "pr" || /^---\n[\s\S]*?^template:\s*pr\s*$/m.test((() => { try { return readFileSync(src, "utf8") } catch { return "" } })())
+  // a PR board is named pr<N>.html and an issues board takes the name of its source, both without .board
+  // only the frontmatter names the template: a `template: pr` line in the body is prose, not a choice
+  const fm = /^---\n([\s\S]*?)\n---/.exec((() => { try { return readFileSync(src, "utf8") } catch { return "" } })())?.[1] ?? ""
+  const prOut = ["pr", "issues", "batch", "proofs", "deployments", "implementation", "dogfood", "prototype"].includes(at("--template") ?? "") || /^template:\s*(pr|issues|batch|proofs|deployments|implementation|dogfood|prototype)\s*$/m.test(fm)
   const out = at("--out") ?? src.replace(/\.md$/, plain || prOut ? ".html" : ".board.html")
-  if (at("--template") && !["meeting", "pr"].includes(at("--template")!)) {
-    console.error(`Board: unknown template \`${at("--template")}\`; the templates are \`meeting\` and \`pr\``)
+  if (at("--template") && !["meeting", "pr", "requirements", "architecture", "interfaces", "issues", "batch", "proofs", "deployments", "implementation", "dogfood", "prototype"].includes(at("--template")!)) {
+    console.error(`Board: unknown template \`${at("--template")}\`; the templates are \`meeting\`, \`pr\`, \`requirements\`, \`architecture\`, \`interfaces\`, \`issues\`, \`batch\`, \`proofs\`, \`deployments\`, \`implementation\` and \`prototype\``)
     process.exit(64)
   }
   let text = ""
@@ -832,6 +1180,32 @@ if (import.meta.main) {
   } catch {
     console.error(`Board: cannot read ${src}`)
     process.exit(1)
+  }
+  // A lifecycle board's siblings are made to name it back once its own page is written (#227): the build runs
+  // as a child with --no-sync, then each rewritten sibling is rebuilt the same way, so the sync never recurses.
+  if (/^lifecycle:/m.test(fm) && !["--no-sync", "--check", "--plain"].some((f) => argv.includes(f))) {
+    const own = spawnSync("bun", [import.meta.path, ...argv, "--no-sync"], { stdio: "inherit" })
+    if (own.status !== 0) process.exit(own.status ?? 1)
+    try {
+      let failed = 0
+      const { synced, notes } = syncSiblings(frontmatterOf(text), { sourcePath: resolve(src), out: resolve(out) })
+      for (const n of notes) console.error(`Board: lifecycle: ${n}`)
+      for (const file of [...new Set(synced.map((s) => s.file))]) {
+        for (const s of synced.filter((x) => x.file === file)) console.error(`Board: lifecycle: ${relative(process.cwd(), file)}: ${s.key} ${s.from ? `${s.from} → ` : ""}${s.to}`)
+        const page = boardOf(file)
+        if (!page) { console.error(`Board: lifecycle: ${relative(process.cwd(), file)} has no board built yet`); continue }
+        // built the way this board was (its flags, theme and icon), but for its own source and page
+        const same = [...["--public", "--no-diagrams", "--no-sketch", "--no-drawer"].filter((f) => argv.includes(f)), ...["--theme", "--icon"].flatMap((f) => (at(f) ? [f, resolve(at(f)!)] : []))]
+        const r = spawnSync("bun", [import.meta.path, file, "--out", page, "--no-sync", ...same], { stdio: ["ignore", "ignore", "inherit"] })
+        if (r.status !== 0) failed++
+        console.error(r.status === 0 ? `Board: lifecycle: rebuilt ${relative(process.cwd(), page)}` : `Board: lifecycle: rebuilding ${relative(process.cwd(), page)} failed`)
+      }
+      if (failed) process.exit(1)
+    } catch (e) {
+      console.error(e instanceof LifecycleError ? `Board: ${e.message}` : e)
+      process.exit(1)
+    }
+    process.exit(0)
   }
   // A meeting journal (`template: meeting` in its frontmatter, or --template meeting) compiles to the
   // Meeting Niceboard: the journal itself is the source, so the plain page and the board cannot drift.
@@ -851,6 +1225,191 @@ if (import.meta.main) {
       : buildMeeting(text, { out, source: basename(src), sourcePath: resolve(src), themeFile: at("--theme"), iconFile: at("--icon"), public: pub, drawer: argv.includes("--no-drawer") ? false : undefined }))
     console.log(out)
     process.exit(0)
+  }
+  // A CodeExplain source (`template: codeexplain`) compiles to the CodeExplain Niceboard: one model of a codebase at a
+  // sha read as C4 maps, wiki pages and CodeMap traces on the shared editor (code-explain/Workflows/Board.md).
+  if (at("--template") === "codeexplain" || isCodeExplainSource(text)) {
+    try {
+      if (argv.includes("--check")) {
+        const d = parseCodeExplain(text)
+        console.log(JSON.stringify({ template: "codeexplain", title: d.title, sha: d.sha, components: d.components.length, pages: d.pages.length, traces: d.traces.length }))
+        process.exit(0)
+      }
+      if (plain) { console.error("Board: a CodeExplain board has no plain page yet; CodeDocs turns an explanation into book pages"); process.exit(64) }
+      mkdirSync(dirname(out), { recursive: true })
+      writeFileSync(out, buildCodeExplain(text, { out, source: basename(src), sourcePath: resolve(src), themeFile: at("--theme"), iconFile: at("--icon"), public: argv.includes("--public"), drawer: argv.includes("--no-drawer") ? false : undefined, noDiagrams: argv.includes("--no-diagrams") }))
+      console.log(out)
+      process.exit(0)
+    } catch (e) {
+      console.error(e instanceof CodeExplainError || e instanceof ArchitectureError || e instanceof BoardError ? `Board: ${e.message}` : e)
+      process.exit(1)
+    }
+  }
+  // An architecture source (`template: architecture`) compiles to the Architecture Niceboard: the C4
+  // diagrams generated from its components and relations, a click on a box opens its spec beside the map.
+  if (at("--template") === "architecture" || isArchitectureSource(text)) {
+    try {
+      if (argv.includes("--check")) {
+        const d = parseArchitecture(text)
+        console.log(JSON.stringify({ template: "architecture", title: d.title, components: d.components.length, relations: d.relations.length, later: Object.fromEntries(Object.entries(d.later).map(([k, v]) => [k, v.length])) }))
+        process.exit(0)
+      }
+      if (plain) { console.error("Board: an architecture board has no plain page yet"); process.exit(64) }
+      mkdirSync(dirname(out), { recursive: true })
+      // the manifest goes beside the board, as for the brainstorm, so the next build badges what moved
+      const built = buildArchitectureWith(text, { out, source: basename(src), sourcePath: resolve(src), themeFile: at("--theme"), iconFile: at("--icon"), public: argv.includes("--public"), drawer: argv.includes("--no-drawer") ? false : undefined, noDiagrams: argv.includes("--no-diagrams"), since: readManifest(manifestPath(out)) })
+      writeFileSync(out, built.html)
+      writeFileSync(manifestPath(out), JSON.stringify(built.manifest, null, 1) + "\n")
+      console.log(out)
+      process.exit(0)
+    } catch (e) {
+      console.error(e instanceof ArchitectureError || e instanceof BoardError || e instanceof LifecycleError ? `Board: ${e.message}` : e)
+      process.exit(1)
+    }
+  }
+  // An interfaces source (`template: interfaces`) compiles to the Interfaces Niceboard: contracts as code, each
+  // file realising an architecture interface with its test, a coverage strip, verdicts, <board>.issues.json beside it.
+  if (at("--template") === "interfaces" || isInterfacesSource(text)) {
+    try {
+      if (argv.includes("--check")) {
+        const d = parseInterfaces(text)
+        console.log(JSON.stringify({ template: "interfaces", title: d.title, files: d.files.length, statuses: Object.fromEntries(["draft", "accepted", "rework", "dropped"].map((k) => [k, d.files.filter((f) => f.status === k).length])) }))
+        process.exit(0)
+      }
+      if (plain) { console.error("Board: an interfaces board has no plain page yet"); process.exit(64) }
+      mkdirSync(dirname(out), { recursive: true })
+      writeFileSync(out, buildInterfaces(text, { out, source: basename(src), sourcePath: resolve(src), themeFile: at("--theme"), iconFile: at("--icon"), public: argv.includes("--public"), drawer: argv.includes("--no-drawer") ? false : undefined }))
+      console.log(out)
+      process.exit(0)
+    } catch (e) {
+      console.error(e instanceof InterfacesError || e instanceof ArchitectureError || e instanceof BoardError || e instanceof LifecycleError ? `Board: ${e.message}` : e)
+      process.exit(1)
+    }
+  }
+  // An implementation source (`template: implementation`) compiles to the Implementation board (implementation/).
+  // The skill packs leave that folder out, so it runs as its own CLI when it is there: a child process, since an
+  // import from here would close a cycle (issues/ imports this file) while this file is still evaluating.
+  const implementation = join(HERE, "implementation", "Implementation.ts")
+  if (at("--template") === "implementation" || /^template:\s*"?implementation"?\s*$/m.test(fm)) {
+    if (!existsSync(implementation)) { console.error("Board: this copy of Niceboard has no implementation template"); process.exit(64) }
+    if (plain) { console.error("Board: an implementation board has no plain page"); process.exit(64) }
+    const pass = ["--check", "--public", "--no-drawer", "--no-diagrams", "--no-gh"].filter((f) => argv.includes(f))
+    const opt = (["--theme", "--icon"] as const).flatMap((f) => (at(f) ? [f, at(f)!] : []))
+    const r = spawnSync(process.execPath, [implementation, src, "--out", out, ...opt, ...pass], { stdio: "inherit" })
+    process.exit(r.status ?? 1)
+  }
+  // An issues source (`template: issues`) compiles to the ProjectManagement board: proposed issues groomed
+  // into an apply plan, nothing created on the forge from here.
+  if (at("--template") === "issues" || isIssuesSource(text)) {
+    try {
+      if (argv.includes("--check")) {
+        const d = parseIssues(text)
+        console.log(JSON.stringify({ template: "issues", title: d.title, repo: d.repo, epics: d.epics.length, issues: d.issues.length, questions: d.questions.length }))
+        process.exit(0)
+      }
+      if (plain) { console.error("Board: an issues board has no plain page yet; its plan.json export is that"); process.exit(64) }
+      mkdirSync(dirname(out), { recursive: true })
+      writeFileSync(out, buildIssues(text, { out, source: basename(src), sourcePath: resolve(src), themeFile: at("--theme"), iconFile: at("--icon"), public: argv.includes("--public"), drawer: argv.includes("--no-drawer") ? false : undefined, noDiagrams: argv.includes("--no-diagrams") }))
+      console.log(out)
+      process.exit(0)
+    } catch (e) {
+      console.error(e instanceof IssuesError || e instanceof BoardError || e instanceof LifecycleError ? `Board: ${e.message}` : e)
+      process.exit(1)
+    }
+  }
+  // A batch source (`template: batch`) compiles to the batch board: the lanes of a release batch measured by
+  // batch/Batch.ts, the first stage of the batch review flow (git/Workflows/BatchBoard.md).
+  if (at("--template") === "batch" || isBatchSource(text)) {
+    try {
+      if (argv.includes("--check")) {
+        const d = parseBatchBoard(text)
+        console.log(JSON.stringify({ template: "batch", title: d.title, batch: d.batch, log: d.log ?? null, membership: d.membership?.propose.length ?? 0 }))
+        process.exit(0)
+      }
+      if (plain) { console.error("Board: a batch board has no plain page; the batch JSON is its data"); process.exit(64) }
+      mkdirSync(dirname(out), { recursive: true })
+      writeFileSync(out, buildBatchBoard(text, { out, source: basename(src), sourcePath: resolve(src), themeFile: at("--theme"), iconFile: at("--icon"), public: argv.includes("--public"), drawer: argv.includes("--no-drawer") ? false : undefined }))
+      console.log(out)
+      process.exit(0)
+    } catch (e) {
+      console.error(e instanceof BatchBoardError || e instanceof BoardError || e instanceof LifecycleError ? `Board: ${e.message}` : e)
+      process.exit(1)
+    }
+  }
+  // A proofs source (`template: proofs`) compiles to the Proofs board: a release's gates, rendered from the JSON
+  // the repo's own readiness check writes, and the one answer, ready or not, naming what blocks.
+  // a deployments source (`template: deployments`) is the same board for the release's own steps (proofs/Proofs.ts)
+  if (["proofs", "deployments"].includes(at("--template") ?? "") || isProofsSource(text) || isDeploymentsSource(text)) {
+    try {
+      if (argv.includes("--check")) {
+        const d = parseProofs(text, at("--template") === "deployments" ? "deployments" : undefined)
+        console.log(JSON.stringify({ template: d.kind, title: d.title, [d.kind === "deployments" ? "steps" : "gates"]: d.gates }))
+        process.exit(0)
+      }
+      if (plain) { console.error("Board: a proofs board has no plain page; the gates JSON is its data"); process.exit(64) }
+      mkdirSync(dirname(out), { recursive: true })
+      const kind = at("--template") === "deployments" || isDeploymentsSource(text) ? "deployments" : "proofs"
+      writeFileSync(out, buildProofs(text, { kind, out, source: basename(src), sourcePath: resolve(src), themeFile: at("--theme"), iconFile: at("--icon"), public: argv.includes("--public"), drawer: argv.includes("--no-drawer") ? false : undefined }))
+      console.log(out)
+      process.exit(0)
+    } catch (e) {
+      console.error(e instanceof ProofsError || e instanceof BoardError || e instanceof LifecycleError ? `Board: ${e.message}` : e)
+      process.exit(1)
+    }
+  }
+  // A prototype source (`template: prototype`) compiles to the Prototype board: the running app as the page's main
+  // surface, the design system's declared capabilities and the screens the source names (prototype/Prototype.ts).
+  if (at("--template") === "prototype" || isPrototypeSource(text)) {
+    try {
+      if (plain) { console.error("Board: a prototype board has no plain page; the running app is its data"); process.exit(64) }
+      mkdirSync(dirname(out), { recursive: true })
+      writeFileSync(out, buildPrototype(text, { out, source: basename(src), sourcePath: resolve(src), themeFile: at("--theme"), iconFile: at("--icon"), public: argv.includes("--public"), drawer: argv.includes("--no-drawer") ? false : undefined }))
+      console.log(out)
+      process.exit(0)
+    } catch (e) {
+      console.error(e instanceof PrototypeError || e instanceof BoardError || e instanceof LifecycleError ? `Board: ${e.message}` : e)
+      process.exit(1)
+    }
+  }
+  // A dogfood source (`template: dogfood`) compiles to the Dogfooding board: a run's verdicts, findings and shots read
+  // from a run directory, the release answer computed from them, a triage pick per finding (dogfood/Dogfood.ts).
+  if (at("--template") === "dogfood" || isDogfoodSource(text)) {
+    try {
+      if (argv.includes("--check")) {
+        const d = parseDogfood(text)
+        console.log(JSON.stringify({ template: "dogfood", title: d.title, run: d.run }))
+        process.exit(0)
+      }
+      if (plain) { console.error("Board: a dogfood board has no plain page; e2e.html and design.html are that"); process.exit(64) }
+      mkdirSync(dirname(out), { recursive: true })
+      writeFileSync(out, buildDogfood(text, { out, source: basename(src), sourcePath: resolve(src), themeFile: at("--theme"), iconFile: at("--icon"), public: argv.includes("--public"), drawer: argv.includes("--no-drawer") ? false : undefined }))
+      console.log(out)
+      process.exit(0)
+    } catch (e) {
+      console.error(e instanceof DogfoodError || e instanceof BoardError ? `Board: ${e.message}` : e)
+      process.exit(1)
+    }
+  }
+  // A requirements source (`template: requirements`) compiles to the Requirements Niceboard: one table
+  // of rows settled line by line, a side panel per row, a traceability view, REQUIREMENTS.md out.
+  if (at("--template") === "requirements" || isRequirementsSource(text)) {
+    try {
+      if (argv.includes("--check")) {
+        const d = parseRequirements(text)
+        console.log(JSON.stringify({ template: "requirements", title: d.title, groups: d.groups.length, requirements: d.requirements.length, questions: d.questions.length, uncovered: d.requirements.filter((r) => !r.checks.length).length }))
+        process.exit(0)
+      }
+      if (plain) { console.error("Board: a requirements board has no plain page yet; its REQUIREMENTS.md export is that"); process.exit(64) }
+      mkdirSync(dirname(out), { recursive: true })
+      const built = buildRequirementsWith(text, { out, source: basename(src), sourcePath: resolve(src), themeFile: at("--theme"), iconFile: at("--icon"), public: argv.includes("--public"), drawer: argv.includes("--no-drawer") ? false : undefined, since: readManifest(manifestPath(out)) })
+      writeFileSync(out, built.html)
+      writeFileSync(manifestPath(out), JSON.stringify(built.manifest, null, 1) + "\n")
+      console.log(out)
+      process.exit(0)
+    } catch (e) {
+      console.error(e instanceof RequirementsError || e instanceof BoardError || e instanceof LifecycleError ? `Board: ${e.message}` : e)
+      process.exit(1)
+    }
   }
   // A PR source (`template: pr`) compiles to the PR Niceboard: an editor over the diff the JSON from
   // pr/Gather.ts holds, with the review written in the source. There is no plain page: the forge is it.
@@ -874,17 +1433,30 @@ if (import.meta.main) {
   try {
     // --public: a board meant to leave the machine resolves no local file and renders nothing into .files/
     const links = argv.includes("--check") || argv.includes("--public") ? undefined : linkContext(src, out, at("--theme"), at("--icon"))
-    const board = parseBoard(links ? relinkSource(readFileSync(src, "utf8"), links) : readFileSync(src, "utf8"))
+    const raw = readFileSync(src, "utf8")
+    // the commit its code refs are read at, as the requirements, architecture and issues templates already honour it
+    if (links) links.sha = frontmatterOf(raw.replace(/\r\n/g, "\n")).sha || undefined
+    // a sha that names no commit leaves every ref as plain code: say so rather than drop the links in silence
+    if (links?.sha) { const at = boardCommit({ sourcePath: resolve(src), out, sha: links.sha }); if ("why" in at) console.error(`Board: sha: ${at.why}; its code refs stay plain code`) }
+    const board = parseBoard(links ? relinkSource(raw, links) : raw)
+    if (!argv.includes("--allow-long-stickies")) for (const w of longStickyWarnings(raw)) console.error(w)
+    for (const w of diagramContrastWarnings(raw)) console.error(w)
     if (argv.includes("--check")) {
       console.log(JSON.stringify({ title: board.title, zones: board.zones.length, sketch: needsSketch(board) }))
       process.exit(0)
     }
-    const opts: BuildOptions = { out, source: basename(src), themeFile: at("--theme"), iconFile: at("--icon"), noDiagrams: argv.includes("--no-diagrams"), noSketch: argv.includes("--no-sketch"), drawer: argv.includes("--no-drawer") ? false : undefined, links, public: argv.includes("--public") }
+    const opts: BuildOptions = { out, source: basename(src), sourcePath: resolve(src), themeFile: at("--theme"), iconFile: at("--icon"), noDiagrams: argv.includes("--no-diagrams"), noSketch: argv.includes("--no-sketch"), drawer: argv.includes("--no-drawer") ? false : undefined, links, public: argv.includes("--public") }
     mkdirSync(dirname(out), { recursive: true })
-    writeFileSync(out, plain ? buildPlain(board, opts) : buildBoard(board, opts))
+    if (plain) writeFileSync(out, buildPlain(board, opts))
+    else {
+      // the manifest goes beside the board, so the next build knows what this one showed
+      const built = buildBoardWith(board, { ...opts, since: readManifest(manifestPath(out)) })
+      writeFileSync(out, built.html)
+      writeFileSync(manifestPath(out), JSON.stringify(built.manifest, null, 1) + "\n")
+    }
     console.log(out)
   } catch (e) {
-    console.error(e instanceof BoardError ? `Board: ${e.message}` : e)
+    console.error(e instanceof BoardError || e instanceof LifecycleError ? `Board: ${e.message}` : e)
     process.exit(1)
   }
 }

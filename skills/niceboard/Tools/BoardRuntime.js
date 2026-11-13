@@ -61,42 +61,9 @@
   // U+200B is the caret stop left after an inline mark; it is no text, and \s does not match it
   function flat(s) { return String(s || "").replace(/\u200B/g, "").replace(/\s+/g, " ").trim() }
 
-  // The board is dark when its own background is, whatever the OS says: a project theme can be
-  // dark in both schemes. Diagrams and Excalidraw follow that, not prefers-color-scheme.
-  function isDark() {
-    var c = getComputedStyle(document.body).backgroundColor.match(/\d+(\.\d+)?/g) || [255, 255, 255];
-    return (0.2126 * c[0] + 0.7152 * c[1] + 0.0722 * c[2]) < 128;
-  }
-  var dark = isDark();
-  document.documentElement.classList.toggle("dark", dark);
-
-  // Theme switch: auto (the OS or the host decides), light, dark. Shown only when the theme
-  // answers to data-theme, which is probed by setting each value and reading the background.
-  (function () {
-    var root = document.documentElement, host = root.getAttribute("data-theme"), PREF = "brainstorm:theme";
-    root.setAttribute("data-theme", "light"); var l = isDark();
-    root.setAttribute("data-theme", "dark"); var d = isDark();
-    if (host) root.setAttribute("data-theme", host); else root.removeAttribute("data-theme");
-    if (l === d) return;
-    var modes = ["auto", "light", "dark"], labels = { auto: "theme: auto", light: "theme: light", dark: "theme: dark" }, mode = "auto";
-    try { mode = localStorage.getItem(PREF) || "auto" } catch (e) {}
-    if (modes.indexOf(mode) < 0) mode = "auto";
-    var b = document.createElement("button");
-    b.className = "btn"; b.id = "themeSwitch"; b.type = "button";
-    function apply() {
-      if (mode === "auto") { if (host) root.setAttribute("data-theme", host); else root.removeAttribute("data-theme") }
-      else root.setAttribute("data-theme", mode);
-      dark = isDark(); root.classList.toggle("dark", dark);
-      b.textContent = labels[mode]; b.title = "theme: " + mode + " (click to switch)";
-    }
-    b.addEventListener("click", function () {
-      mode = modes[(modes.indexOf(mode) + 1) % modes.length];
-      try { localStorage.setItem(PREF, mode) } catch (e) {}
-      apply();
-    });
-    var anchor = $("#pinMode"); if (anchor) anchor.parentNode.insertBefore(b, anchor); else document.body.appendChild(b);
-    apply();
-  })();
+  // dark follows the page's own background; the switch (auto, light, dark) lives in shared/page.js
+  var isDark = window.NB.isDark, dark = isDark();
+  window.NB.themeSwitch($("#pinMode"), function (d) { dark = d });
 
   // Stickies from the board source are read-only: the reader comments on them (pins) instead of editing them.
   // An edit of one stored by an older page (st.notes) is ignored, never shown, exported or listed.
@@ -239,9 +206,25 @@
   window.brainstormHtmlToMarkdown = htmlToMarkdown;
   // A reader's own stickies, per block, kept in the order they were added. An emptied one goes,
   // and × removes one outright. The text lives in an inner editable so the button is never content.
+  var KINDS = ["fact", "works", "model", "habit", "idea", "gotcha", "risk"];
   function addedSticky(box, b, item) {
     var n = document.createElement("div"), t = document.createElement("div"), x = document.createElement("button");
-    n.className = "sticky k-idea mine"; n.dataset.added = item.id;
+    var kinds = document.createElement("span");
+    if (KINDS.indexOf(item.kind) < 0) item.kind = "idea";
+    n.className = "sticky k-" + item.kind + " mine"; n.dataset.added = item.id; n.dataset.kind = item.kind;
+    // the colour is one of the kinds the compiler accepts, never a free colour; it is kept with the sticky
+    kinds.className = "kinds"; kinds.setAttribute("role", "group"); kinds.setAttribute("aria-label", "colour of your sticky");
+    KINDS.forEach(function (k) {
+      var c = document.createElement("button");
+      c.type = "button"; c.className = "kd k-" + k; c.dataset.kind = k; c.title = k; c.setAttribute("aria-label", k);
+      c.setAttribute("aria-pressed", String(k === item.kind));
+      c.addEventListener("click", function () {
+        n.classList.remove("k-" + item.kind); item.kind = k; n.classList.add("k-" + k); n.dataset.kind = k;
+        kinds.querySelectorAll(".kd").forEach(function (o) { o.setAttribute("aria-pressed", String(o.dataset.kind === k)) });
+        keep();
+      });
+      kinds.appendChild(c);
+    });
     t.className = "txt"; t.contentEditable = "true"; t.innerHTML = item.html || (item.md != null ? mdLite(item.md) : "");
     t.setAttribute("aria-label", "your sticky (markdown works: **bold**, *italic*, `code`, - list)");
     x.type = "button"; x.className = "rm"; x.textContent = "×"; x.title = "remove this sticky"; x.setAttribute("aria-label", "remove this sticky");
@@ -256,7 +239,7 @@
     t.addEventListener("input", keep);
     t.addEventListener("blur", function () { if (!flat(t.innerText) && n.isConnected) drop() });
     x.addEventListener("click", drop);
-    n.appendChild(t); n.appendChild(x);
+    n.appendChild(t); n.appendChild(kinds); n.appendChild(x);
     box.insertBefore(n, box.querySelector(".sticky.add"));
     return t;
   }
@@ -294,6 +277,11 @@
     });
     if (s.note) ta.value = s.note;
     ta.addEventListener("input", function () { st.dec[id] = st.dec[id] || {}; st.dec[id].note = ta.value; save(); drawTaken() });
+    // the note can go to the session on its own, without waiting for the board's Send
+    var one = document.createElement("button"); one.type = "button"; one.className = "btn note-send"; one.textContent = "send this note";
+    one.title = "send just this note to Claude now"; one.hidden = true;
+    one.addEventListener("click", function () { var n = flat((st.dec[id] || {}).note); if (n) P.sendOne(noteKey(d), n, [decLine(d, n)], one) });
+    ta.after(one);
     grow(ta);
     paint();
   });
@@ -301,33 +289,32 @@
   // Taken: once a send is received, each pin and card note in it is remembered as the words that were taken
   // (st.taken, by pin id or by the card's question). It is marked until edited again and is not sent again.
   // What Claude did with it comes from the live layer through brainstormEffects; until then the mark says so.
-  var fx = {};
-  function pinKey(p) { return "p:" + p.id }
   function orphKey(o) { return "o:" + o.q + "|" + (o.why || "") }
   function orphText(o) { return JSON.stringify([o.pick || "", flat(o.note)]) }
   function noteKey(d) { return "d:" + flat(d.querySelector("h3").textContent).replace(/^\d+\.\s*/, "") }
-  function isTaken(key, text) { return st.taken[key] != null && st.taken[key] === text }
-  function markText(key) { var e = fx[key]; return e && e.text ? "taken: " + e.text : "taken, not yet answered" }
+  function isTaken(key, text) { return P.isTaken(key, text) }
+  function markText(key) { return P.markText(key) }
   function drawTaken() {
     $$(".dec").forEach(function (d) {
-      var s = st.dec[d.dataset.d] || {}, key = noteKey(d), mk = d.querySelector(".takenmark");
+      var s = st.dec[d.dataset.d] || {}, key = noteKey(d), mk = d.querySelector(".takenmark"), one = d.querySelector(".note-send");
+      if (one) one.hidden = !flat(s.note) || isTaken(key, flat(s.note));
       if (!flat(s.note) || !isTaken(key, flat(s.note))) { if (mk) mk.remove(); return }
       if (!mk) { mk = document.createElement("p"); mk.className = "takenmark"; d.appendChild(mk) }
       mk.textContent = markText(key);
-      mk.classList.toggle("fx", !!(fx[key] && fx[key].text));
+      mk.classList.toggle("fx", P.hasEffect(key));
     });
   }
   // the pins and card notes a send would carry now: written, and not taken since their last edit
   window.brainstormItems = function () {
     var out = [];
     $$(".dec").forEach(function (d) { var n = flat((st.dec[d.dataset.d] || {}).note), k = noteKey(d); if (n && !isTaken(k, n)) out.push({ key: k, text: n }) });
-    st.pins.forEach(function (p) { if (p.text && !isTaken(pinKey(p), p.text)) out.push({ key: pinKey(p), text: p.text }) });
+    P.items().forEach(function (i) { out.push(i) });
     st.orphans.forEach(function (o) { if (!isTaken(orphKey(o), orphText(o))) out.push({ key: orphKey(o), text: orphText(o) }) });
     if (st.comment && st.comment.trim()) out.push({ key: "comment", text: st.comment });
     return out;
   };
   // the closing comment is a message, not a note on something: once received it is emptied, unless they typed since
-  window.brainstormTake = function (items) { (items || []).forEach(function (it) { if (it.key === "comment") { if (st.comment === it.text) { st.comment = ""; var c = $("#comment"); if (c) { c.value = ""; grow(c) } } } else st.taken[it.key] = it.text }); save(); drawPins(); drawTaken() };
+  window.brainstormTake = function (items) { (items || []).forEach(function (it) { if (it.key === "comment") { if (st.comment === it.text) { st.comment = ""; var c = $("#comment"); if (c) { c.value = ""; grow(c) } } } else st.taken[it.key] = it.text }); save(); P.draw(); drawTaken() };
   // The live layer patched the page in place: stickies they have not edited take the new text, and everything derived is redrawn.
   window.brainstormPatched = function (stickies) {
     $$(".sticky[data-k]").forEach(function (n) {
@@ -335,9 +322,9 @@
       if (stickies && stickies[k] != null && n.innerHTML !== stickies[k]) n.innerHTML = stickies[k];
     });
     $$("textarea").forEach(function (t) { fit(t) });
-    drawPins(); drawTaken(); readable(); balance();
+    P.draw(); drawTaken(); readable(); balance(); drawNew();
   };
-  window.brainstormEffects = function (map) { fx = map || {}; drawPins(); drawTaken() };
+  window.brainstormEffects = function (map) { P.setEffects(map) };
 
   // The reply box of a facts page: the message is theirs, kept as typed, line breaks and all.
   st.reply = st.reply || {};
@@ -346,18 +333,98 @@
     // the count shows in the drawer and on the stub left in the zone
     function words() { var n = (ta.value.trim().match(/\S+/g) || []).length; $$('[data-r="' + k + '"] .reply-count').forEach(function (c) { c.textContent = n + (n === 1 ? " word" : " words") }) }
     if (st.reply[k]) ta.value = st.reply[k];
+    // the Markdown takes shape as it is typed, in the box itself; the textarea keeps the source as typed (#109)
+    if (window.NB && window.NB.mdLive) window.NB.mdLive.attach(ta, { className: "reply-live" });
     words();
     ta.addEventListener("input", function () { st.reply[k] = ta.value; words(); save() });
   });
+  // A correction of the reply made by the session (Live.ts correct): it goes into the reply box and is saved like the
+  // reader's own typing, with one undo back to the text before. A correction older than later typing is not applied over it.
+  window.brainstormReplySet = function (k, text, original, at) {
+    var box = document.querySelector('.reply[data-r="' + k + '"]'), ta = box && box.querySelector(".reply-box");
+    if (!ta || typeof text !== "string") return false;
+    // a correction this board already took, applied or undone, is never taken again: its time stays in the board's state
+    st.corrected = st.corrected || {};
+    if (at && st.corrected[k] === at) return false;
+    if (at && st.savedAt && st.savedAt > at && st.reply[k] !== original) return false;
+    if (at) st.corrected[k] = at;
+    replyTab(String(k));
+    function put(v) { ta.value = v; ta.dispatchEvent(new Event("input")) }
+    put(text);
+    var old = box.querySelector(".reply-undo"); if (old) old.parentNode.removeChild(old);
+    if (typeof original === "string" && original !== text) {
+      var u = document.createElement("button"); u.type = "button"; u.className = "btn reply-undo";
+      u.textContent = "corrected: undo, back to your text"; u.title = "put back the text you wrote before the correction";
+      u.addEventListener("click", function () { put(original); u.parentNode.removeChild(u) });
+      var head = box.querySelector(".reply-head"); (head || box).appendChild(u);
+    }
+    return true;
+  };
+  // What the live layer posts after a Send: each reply box's addressee and text, as typed
+  window.brainstormReplies = function () {
+    var out = {};
+    $$(".reply").forEach(function (box) { var t = String(st.reply[box.dataset.r] || ""); if (t.trim()) out[box.dataset.r] = { to: flat(box.querySelector(".reply-head b").textContent).replace(/^Your reply to /, ""), text: t } });
+    return out;
+  };
+  // What was sent from each box, shown under its stub on the board: "Title:" opens a block of its own, each block with a
+  // copy button, and a correction made since names its time and its touches
+  function hm2(iso) { var t = new Date(iso); return isNaN(t) ? "" : ("0" + t.getHours()).slice(-2) + ":" + ("0" + t.getMinutes()).slice(-2) }
+  function copyText(b, text) {
+    function done() { b.textContent = "Copied"; setTimeout(function () { b.textContent = "Copy" }, 1500) }
+    function fallback() { var t = document.createElement("textarea"); t.value = text; t.style.position = "fixed"; t.style.opacity = "0"; document.body.appendChild(t); t.select(); try { document.execCommand("copy") } catch (e) {} t.remove(); done() }
+    if (navigator.clipboard && window.isSecureContext) navigator.clipboard.writeText(text).then(done, fallback); else fallback();
+  }
+  window.brainstormSent = function (map) {
+    Object.keys(map || {}).forEach(function (k) {
+      var s = map[k], stub = document.querySelector('.reply-stub[data-r="' + k + '"]');
+      if (!s || typeof s.text !== "string" || !stub) return;
+      var z = document.querySelector('.reply-sent[data-r="' + k + '"]');
+      if (!z) { z = document.createElement("div"); z.className = "reply-sent"; z.dataset.r = k; stub.after(z) }
+      if (z.dataset.at === (s.correctedAt || s.at) && z.dataset.text === s.text) return;
+      z.dataset.at = s.correctedAt || s.at; z.dataset.text = s.text;
+      var m = /^Title:[ \t]*([^\n]*)\n*([\s\S]*)$/.exec(s.text), parts = m ? [["title", m[1].trim()], ["body", m[2]]] : [["whole", s.text]];
+      var head = document.createElement("div"); head.className = "rs-head";
+      var fix = s.correctedAt ? "corrected " + hm2(s.correctedAt) + (s.touches ? ": " + s.touches : "") : "";
+      head.textContent = s.at ? "sent " + hm2(s.at) + (fix ? " · " + fix : "") : fix;
+      z.innerHTML = ""; z.appendChild(head);
+      parts.forEach(function (p) {
+        var blk = document.createElement("div"); blk.className = "rs-block rs-" + p[0];
+        var b = document.createElement("button"); b.type = "button"; b.className = "btn rs-copy"; b.textContent = "Copy";
+        var pre = document.createElement("pre"); pre.className = "rs-text"; pre.textContent = p[1];
+        b.addEventListener("click", function () { copyText(b, p[1]) });
+        blk.appendChild(b); blk.appendChild(pre); z.appendChild(blk);
+      });
+    });
+  };
+  // Several replies on one board: one tab per box, the box in front taking the drawer's whole height, and the tab they
+  // left in front kept with the board's state. A board with one reply has no tabs and shows its box as before.
+  // quiet: only show the box (the board opening), never save, so opening a page never moves its saved time
+  function replyTab(k, focus, quiet) {
+    var tabs = $$("#replyDrawer .reply-tab"); if (!tabs.length) return;
+    if (!tabs.some(function (t) { return t.dataset.rt === k })) k = tabs[0].dataset.rt;
+    tabs.forEach(function (t) { var on = t.dataset.rt === k; t.classList.toggle("on", on); t.setAttribute("aria-selected", on ? "true" : "false"); t.tabIndex = on ? 0 : -1 });
+    $$("#replyDrawer .reply").forEach(function (r) { r.hidden = r.dataset.r !== k });
+    if (!quiet && st.replyTab !== k) { st.replyTab = k; save() }
+    if (focus) { var ta = document.querySelector('#replyDrawer .reply[data-r="' + k + '"] .reply-box'); if (ta) ta.focus() }
+  }
+  $$("#replyDrawer .reply-tab").forEach(function (t, i, all) {
+    t.addEventListener("click", function () { replyTab(t.dataset.rt, true) });
+    t.addEventListener("keydown", function (e) {
+      var d = e.key === "ArrowRight" ? 1 : e.key === "ArrowLeft" ? -1 : 0; if (!d) return;
+      e.preventDefault(); var n = all[(i + d + all.length) % all.length]; replyTab(n.dataset.rt, false); n.focus();
+    });
+  });
+  replyTab(st.replyTab || "1", false, true);
   // The side drawer holds the reply boxes, so the facts stay in view while they write. Open on a
   // first visit; after that it keeps whatever they left it at.
   var drawer = $("#replyDrawer");
-  function setDrawer(on, focus) {
+  // quiet: the board opening, which shows the drawer as kept and saves nothing
+  function setDrawer(on, focus, quiet) {
     if (!drawer) return;
     document.body.classList.toggle("drawer-open", on);
     var t = $("#drawerToggle"); if (t) { t.classList.toggle("on", on); t.setAttribute("aria-expanded", String(on)) }
-    if (st.drawer !== on) { st.drawer = on; save() }
-    if (on && focus) { var ta = drawer.querySelector(".reply-box"); if (ta) ta.focus() }
+    if (!quiet && st.drawer !== on) { st.drawer = on; save() }
+    if (on && focus) { var ta = drawer.querySelector(".reply:not([hidden]) .reply-box") || drawer.querySelector(".reply-box"); if (ta) ta.focus() }
   }
   // The drawer is as wide as they drag it, between a usable writing column and a usable board.
   function clampW(w) { return Math.round(Math.max(320, Math.min(w, window.innerWidth - 360))) }
@@ -389,10 +456,11 @@
     });
     grip.addEventListener("click", function (e) { if (e.detail === 2) setWidth(null, true) });
     window.addEventListener("resize", function () { if (st.drawerW) setWidth(st.drawerW, false) });
-    setDrawer(st.drawer !== false, false);
+    setDrawer(st.drawer !== false, false, true);
     $("#drawerToggle").addEventListener("click", function () { setDrawer(!document.body.classList.contains("drawer-open"), true) });
     $("#drawerClose").addEventListener("click", function () { setDrawer(false) });
-    $$(".reply-open").forEach(function (b) { b.addEventListener("click", function () { setDrawer(true, true) }) });
+    // a zone's stub opens the drawer on its own box
+    $$(".reply-open").forEach(function (b) { b.addEventListener("click", function () { var s = b.closest(".reply-stub"); if (s) replyTab(s.dataset.r, false); setDrawer(true, true) }) });
   }
   // the closing comment
   var comment = $("#comment");
@@ -419,55 +487,6 @@
   function partsWith(svg, words) { return Array.prototype.filter.call(svg.querySelectorAll(PART_SEL), function (n) { return partWords(n) === words }) }
   function sameWords(el) { var svg = el.ownerSVGElement, list = svg ? partsWith(svg, partWords(el)) : []; return Math.max(0, list.indexOf(el)) }
   function shownSvg(fig) { return Array.prototype.filter.call(fig.querySelectorAll(":scope > svg, :scope > * > svg"), function (s) { return s.getBoundingClientRect().width > 0 })[0] || fig.querySelector("svg") }
-  var pinsBox = $("#pins"), pop = $("#pinpop"), picking = false, hovered = null, current = null;
-  // The full-page diagram viewer shows a copy of the figure's SVG. Its parts are picked and pinned through
-  // their twin in the board's own figure (same place among the parts), so a pin left there is the same pin
-  // as one left on the board, and the board's pins show on the copy.
-  var DV = document.getElementById("dv"), dvLayer = null, dvBtn = null;
-  function inViewer(t) { return !!(DV && DV.classList.contains("on") && t && t.closest && t.closest("#dv .dv-cam")) }
-  function viewerPart(t) { return inViewer(t) ? t.closest(PART_SEL) : null }
-  function viewerTwin(cp) {
-    var csvg = cp && cp.ownerSVGElement, src = DV && DV.dvSource;
-    if (!csvg || !src) return null;
-    var i = Array.prototype.indexOf.call(csvg.querySelectorAll(PART_SEL), cp);
-    return i < 0 ? null : src.querySelectorAll(PART_SEL)[i] || null;
-  }
-  function drawViewerPins() {
-    if (dvLayer) dvLayer.innerHTML = "";
-    if (!DV || !DV.classList.contains("on") || !DV.dvSource) return;
-    var csvg = DV.querySelector(".dv-cam svg");
-    if (!csvg) return;
-    if (!dvLayer) { dvLayer = document.createElement("div"); dvLayer.className = "dv-pins"; DV.insertBefore(dvLayer, DV.querySelector(".dv-ctl")) }
-    var src = DV.dvSource.querySelectorAll(PART_SEL), copy = csvg.querySelectorAll(PART_SEL), count = {};
-    st.pins.forEach(function (pin, i) {
-      var el = pinElement(pin), k = el ? Array.prototype.indexOf.call(src, el) : -1, cp = k < 0 ? null : copy[k];
-      if (!cp) return;
-      var r = cp.getBoundingClientRect(), n = count[k] = (count[k] || 0) + 1;
-      var b = document.createElement("button");
-      b.type = "button"; b.className = "pin"; b.textContent = String(i + 1); b.title = pin.text;
-      b.setAttribute("aria-label", "comment " + (i + 1) + ": " + pin.text);
-      if (isTaken(pinKey(pin), pin.text)) { b.classList.add("taken"); b.title = pin.text + "\n" + markText(pinKey(pin)) }
-      b.style.left = (r.right - 12 - (n - 1) * 30) + "px"; b.style.top = (r.top - 10) + "px";
-      b.addEventListener("pointerdown", function (e) { e.stopPropagation() });
-      b.addEventListener("click", function (e) { e.stopPropagation(); openPop(el, pin, b.getBoundingClientRect()) });
-      dvLayer.appendChild(b);
-    });
-  }
-  if (DV) {
-    DV.addEventListener("dv:open", function () {
-      // the viewer's own "comment on…", beside its zoom buttons, when the board takes comments
-      if (!dvBtn && $("#pinMode")) {
-        var ctl = DV.querySelector(".dv-ctl");
-        dvBtn = document.createElement("button"); dvBtn.type = "button"; dvBtn.className = "dv-btn dv-comment";
-        dvBtn.title = "pick a part of the diagram and leave a comment on it (key: c, Esc to cancel)"; dvBtn.innerHTML = '<span class="l">comment on…</span><kbd>c</kbd>';
-        dvBtn.addEventListener("click", function (e) { e.stopPropagation(); setPicking(!picking) });
-        if (ctl) ctl.insertBefore(dvBtn, ctl.firstChild);
-      }
-      drawViewerPins();
-    });
-    DV.addEventListener("dv:move", drawViewerPins);
-    DV.addEventListener("dv:close", function () { setPicking(false); if (dvLayer) dvLayer.innerHTML = "" });
-  }
   function scope(el) { return el.closest(".zone") || el.closest(".hero") || document.body }
   function scopeId(sc) { return sc.id || (sc.classList && sc.classList.contains("hero") ? "hero" : "page") }
   // A zone by its stable key; a pin stored before zones had one is found by its position, as it always was.
@@ -528,193 +547,62 @@
     var words = el.tagName === "TEXTAREA" ? "the comments box" : partOf(el) ? "figure " + partOf(el).dataset.fig + ", " + partWords(el) : flat(el.innerText).slice(0, 80);
     return { zone: zone, label: words };
   }
-  function placePins() {
-    if (!pinsBox) return;
-    var count = {}, lost = [];
-    $$(".pin").forEach(function (p) {
-      var pin = st.pins.filter(function (x) { return x.id === p.dataset.id })[0], el = pin && pinElement(pin);
-      if (!el || !el.getClientRects().length) { p.style.display = "none"; if (pin) lost.push(pin); return }
-      var r = el.getBoundingClientRect(), n = count[pin.a.key || pin.a.z + ":" + pin.a.i] = (count[pin.a.key || pin.a.z + ":" + pin.a.i] || 0) + 1;
-      p.style.display = "";
-      p.style.top = (r.top + window.scrollY - 10) + "px";
-      p.style.left = (r.right + window.scrollX - 12 - (n - 1) * 30) + "px";
-    });
-    drawTray(lost);
-  }
-  // No comment is ever hidden: one whose place cannot be found is listed here, with its words and its zone,
-  // editable and deletable, and it still goes out with the answers.
-  var trayKey = "";
-  function drawTray(lost) {
-    var orph = st.orphans, key = lost.map(function (x) { return x.id }).join(",") + "|" + orph.length, tray = $("#pinTray");
-    if (key === trayKey && (tray || !(lost.length + orph.length))) return;
-    // never tear the tray down under the caret: it is rebuilt at the next redraw once they have left it
-    if (tray && tray.contains(document.activeElement)) return;
-    trayKey = key;
-    if (tray) tray.remove();
-    if (!(lost.length + orph.length)) return;
-    var bar = $(".bar"); if (!bar || !bar.parentNode) return;
-    tray = document.createElement("section"); tray.id = "pinTray"; tray.className = "pintray";
-    var h = document.createElement("h2"); h.textContent = "Comments whose place changed (" + (lost.length + orph.length) + ")"; tray.appendChild(h);
-    // Take into account: hands every item here to the listening session, which folds what is still
-    // relevant into the board; once the send is received, the items sent unchanged leave the tray. The send stays in the answers log.
-    // the live layer loads after this runtime, so the button is always drawn and asks for it on click
-    {
-      var hb = document.createElement("button"); hb.type = "button"; hb.className = "btn tray-take";
-      hb.textContent = "take into account"; hb.title = "send these to Claude to fold what is still relevant into the board; they leave this tray once received";
-      hb.addEventListener("click", function () { handOverTray(lost, orph, hb) });
-      h.appendChild(hb);
-    }
-    var lede = document.createElement("p"); lede.className = "lede"; lede.textContent = "These were left on parts of the board that are no longer there: a zone, a card, a sticky or an answer that was removed or reworded. They are kept, and they go out with your answers."; tray.appendChild(lede);
-    lost.forEach(function (pin) {
-      var row = document.createElement("div"); row.className = "tray-item";
-      var where = document.createElement("p"); where.className = "tray-where";
-      where.textContent = (st.pins.indexOf(pin) + 1) + ". On " + (pin.where || "the board") + (pin.label ? ": “" + pin.label + "”" : "");
-      var ta = document.createElement("textarea"); ta.value = pin.text;
-      ta.addEventListener("input", function () { pin.text = ta.value; save(); drawTaken() });
-      var del = document.createElement("button"); del.type = "button"; del.className = "btn tray-del"; del.textContent = "delete";
-      del.addEventListener("click", function () { st.pins = st.pins.filter(function (x) { return x !== pin }); save(); drawPins() });
-      row.appendChild(where); row.appendChild(ta); row.appendChild(del); tray.appendChild(row);
-    });
-    // a card whose question was reworded or removed, or whose picked option changed: what they picked and wrote is kept
-    orph.forEach(function (o) {
-      var row = document.createElement("div"); row.className = "tray-item";
-      var where = document.createElement("p"); where.className = "tray-where";
-      where.textContent = "Card “" + o.q + "”" + (o.pick ? ", you picked: " + o.pick : "") + (o.why === "option" ? " (that option no longer exists)" : " (the question changed or is gone)") + (isTaken(orphKey(o), orphText(o)) ? " (already received)" : "");
-      var ta = document.createElement("textarea"); ta.value = o.note || ""; ta.placeholder = "your note on this card";
-      ta.addEventListener("input", function () { o.note = ta.value; save() });
-      var del = document.createElement("button"); del.type = "button"; del.className = "btn tray-del"; del.textContent = "delete";
-      del.addEventListener("click", function () { st.orphans = st.orphans.filter(function (x) { return x !== o }); save(); trayKey = ""; placePins() });
-      row.appendChild(where); row.appendChild(ta); row.appendChild(del); tray.appendChild(row);
-    });
-    bar.parentNode.insertBefore(tray, bar.nextSibling);
-  }
-  function handOverTray(lost, orph, btn) {
-    var pins = lost.map(function (p) { return { id: p.id, text: p.text } }), cards = orph.map(function (o) { return { o: o, text: orphText(o) } });
-    var lines = ["## Comments whose place changed: take into account, then clean up", ""];
-    lost.forEach(function (p) { lines.push("- " + (st.pins.indexOf(p) + 1) + ". [" + p.id + "] On " + (p.where || "the board") + (p.label ? ", “" + p.label + "”" : "") + ": " + p.text) });
-    orph.forEach(function (o) { lines.push("- Card “" + o.q + "”" + (o.pick ? ", picked: " + o.pick : "") + (o.note ? ", note: " + o.note : "")) });
-    // a board opened without the live server: the items go to the clipboard, to paste to Claude, and stay in the tray
-    if (typeof window.liveHandOver !== "function") {
-      if (navigator.clipboard) navigator.clipboard.writeText(lines.join("\n")).then(function () { btn.textContent = "copied: paste it to Claude" }, function () { btn.textContent = "copy failed" });
-      return;
-    }
-    btn.disabled = true; btn.textContent = "sending…";
-    window.liveHandOver(lines.join("\n"), function (err, stage) {
-      if (err) { btn.disabled = false; btn.textContent = "not sent, try again"; return }
-      if (stage === "sent") { btn.textContent = "sent, waiting for Claude"; return }
-      // received: what went out unchanged leaves the tray; anything edited since stays for the next round
-      st.pins = st.pins.filter(function (p) { return !pins.some(function (x) { return x.id === p.id && x.text === p.text }) });
-      st.orphans = st.orphans.filter(function (o) { return !cards.some(function (x) { return x.o === o && x.text === orphText(o) }) });
-      // the tray is never rebuilt under focus, and the button that was pressed still holds it
-      btn.blur(); save(); trayKey = ""; drawPins();
-    });
-  }
-  function drawPins() {
-    if (!pinsBox) return;
-    pinsBox.innerHTML = "";
-    st.pins.forEach(function (pin, i) {
-      var b = document.createElement("button");
-      b.type = "button"; b.className = "pin"; b.dataset.id = pin.id; b.textContent = String(i + 1);
-      b.title = pin.text; b.setAttribute("aria-label", "comment " + (i + 1) + ": " + pin.text);
-      if (isTaken(pinKey(pin), pin.text)) { var mt = markText(pinKey(pin)); b.classList.add("taken"); b.title = pin.text + "\n" + mt; b.setAttribute("aria-label", "comment " + (i + 1) + " (" + mt + "): " + pin.text) }
-      b.addEventListener("click", function (e) { e.stopPropagation(); var el = pinElement(pin); openPop(pin.moved ? null : el, pin, b.getBoundingClientRect()) });
-      pinsBox.appendChild(b);
-    });
-    placePins();
-  }
-  function closePop() { pop.classList.remove("on"); $$(".pin-target").forEach(function (n) { n.classList.remove("pin-target") }); current = null }
-  function openPop(el, pin, near) {
-    closePop();
-    current = { el: el, pin: pin };
-    if (el) el.classList.add("pin-target");
-    var w = el ? whereOf(el) : { zone: pin.where || "", label: pin.label || "" };
-    pop.querySelector(".pp-where").textContent = "On " + w.zone + (w.label ? ": “" + w.label + (w.label.length >= 80 ? "…" : "") + "”" : "");
-    var ta = pop.querySelector("textarea");
-    ta.value = pin ? pin.text : "";
-    pop.querySelector('[data-act="del"]').style.display = pin ? "" : "none";
-    pop.classList.add("on");
-    var x = Math.min(Math.max(8, near.left), window.innerWidth - pop.offsetWidth - 8), y = near.bottom + 8;
-    if (y + pop.offsetHeight > window.innerHeight - 8) y = Math.max(8, near.top - pop.offsetHeight - 8);
-    pop.style.left = x + "px"; pop.style.top = y + "px";
-    fit(ta); ta.focus();
-  }
-  if (pop) {
-    var pta = pop.querySelector("textarea");
-    pta.addEventListener("input", function () { fit(pta) });
-    // Ctrl+Enter or Ctrl+click (Cmd on a Mac) anywhere in the box saves it
-    pta.addEventListener("keydown", function (e) {
-      if (e.key === "Enter" && (e.ctrlKey || e.metaKey) && current) { e.preventDefault(); keepDraft() }
-    });
-    pop.addEventListener("click", function (e) {
-      var act = e.target.dataset && e.target.dataset.act;
-      if (!act && (e.ctrlKey || e.metaKey) && current) { e.preventDefault(); keepDraft(); return }
-      if (!act || !current) return;
-      var text = pta.value.trim();
-      if (act === "save" && current.pin) { if (text) current.pin.text = text; else st.pins = st.pins.filter(function (x) { return x !== current.pin }) }
-      else if (act === "save" && text && current.el) {
-        var w = whereOf(current.el);
-        st.pins.push({ id: "p" + Date.now().toString(36), a: anchorOf(current.el), where: w.zone, label: w.label, text: text });
-      }
-      else if (act === "del" && current.pin) st.pins = st.pins.filter(function (x) { return x !== current.pin });
-      if (act === "save" || act === "del") { save(); drawPins(); drawViewerPins() }
-      closePop();
-    });
-  }
-  // a click elsewhere closes the box without losing what was typed: a new comment is saved as a pin
-  function keepDraft() {
-    var ta = pop.querySelector("textarea"), text = ta.value.trim();
-    if (text && current.pin) current.pin.text = text;
-    else if (text && current.el) { var w = whereOf(current.el); st.pins.push({ id: "p" + Date.now().toString(36), a: anchorOf(current.el), where: w.zone, label: w.label, text: text }) }
-    if (text) { save(); drawPins(); drawViewerPins() }
-    closePop();
-  }
-  function setPicking(on) {
-    picking = on; document.body.classList.toggle("picking", on);
-    [$("#pinMode"), dvBtn].forEach(function (b) { if (!b) return; b.classList.toggle("on", on); var l = b.querySelector(".l"), k = b.querySelector("kbd"); if (l) l.textContent = on ? "pick a part…" : "comment on…"; else b.textContent = on ? "pick a part… (Esc)" : "comment on…"; if (k) k.textContent = on ? "Esc" : "c" });
-    if (!on && hovered) { hovered.classList.remove("pin-hover"); hovered = null }
-  }
   function pickable(t) { var el = t && t.closest && t.closest(PIN_SEL); return el && (el.closest(".zone") || el.closest(".hero")) ? el : null }
-  document.addEventListener("mouseover", function (e) {
-    if (!picking) return;
-    var el = inViewer(e.target) ? viewerPart(e.target) : pickable(e.target);
-    if (hovered && hovered !== el) hovered.classList.remove("pin-hover");
-    hovered = el; if (el) el.classList.add("pin-hover");
+  // The pin system is shared/pins.js (window.NB.pins), the same for every template that takes comments. This board
+  // says what is pickable, how each thing is keyed, and what else its tray holds: the cards whose question changed.
+  var P = window.NB.pins.create({
+    state: function () { return st }, save: save, fit: fit, flat: flat, key: KEY,
+    pickable: pickable, anchorOf: anchorOf, element: pinElement, whereOf: whereOf,
+    partSel: PART_SEL, htmlParts: ".prof, .vsmid",
+    // the c key is the module's; it stays out of a text field, and out of the lightbox and the full-screen sketch
+    keyBlocked: function (e) { return !!(e.target && e.target.closest && e.target.closest(".excalidraw")) || !!document.querySelector(".lb.on, .sketch.full") },
+    onTaken: function () { drawTaken() },
+    extra: {
+      count: function () { return st.orphans.length },
+      // a card whose question was reworded or removed, or whose picked option changed: what they picked and wrote is kept
+      rows: function (tray, refresh) {
+        st.orphans.forEach(function (o) {
+          var row = document.createElement("div"); row.className = "tray-item";
+          var where = document.createElement("p"); where.className = "tray-where";
+          where.textContent = "Card “" + o.q + "”" + (o.pick ? ", you picked: " + o.pick : "") + (o.why === "option" ? " (that option no longer exists)" : " (the question changed or is gone)") + (isTaken(orphKey(o), orphText(o)) ? " (already received)" : "");
+          var ta = document.createElement("textarea"); ta.setAttribute("data-md", ""); ta.value = o.note || ""; ta.placeholder = "your note on this card";
+          ta.addEventListener("input", function () { o.note = ta.value; save() });
+          var del = document.createElement("button"); del.type = "button"; del.className = "btn tray-del"; del.textContent = "delete";
+          del.addEventListener("click", function () { st.orphans = st.orphans.filter(function (x) { return x !== o }); save(); refresh() });
+          row.appendChild(where); row.appendChild(ta); row.appendChild(del); tray.appendChild(row);
+        });
+      },
+      handOver: function () {
+        var orph = st.orphans, cards = orph.map(function (o) { return { o: o, text: orphText(o) } }), lines = [];
+        orph.forEach(function (o) { lines.push("- Card “" + o.q + "”" + (o.pick ? ", picked: " + o.pick : "") + (o.note ? ", note: " + o.note : "")) });
+        return { lines: lines, settle: function () { st.orphans = st.orphans.filter(function (o) { return !cards.some(function (x) { return x.o === o && x.text === orphText(o) }) }) } };
+      },
+    },
   });
-  document.addEventListener("click", function (e) {
-    if (!picking) { if (current && pop && !pop.contains(e.target)) keepDraft(); return }
-    if (inViewer(e.target)) {
-      // a drag that panned the diagram is not a pick
-      if (DV.dvMoved) return;
-      var cp = viewerPart(e.target), twin = viewerTwin(cp);
-      if (!twin) return;
-      e.preventDefault(); e.stopPropagation();
-      setPicking(false);
-      openPop(twin, null, cp.getBoundingClientRect());
-      cp.classList.add("pin-target");
-      return;
-    }
-    var el = pickable(e.target);
-    if (!el) return;
-    e.preventDefault(); e.stopPropagation();
-    setPicking(false);
-    openPop(el, null, el.getBoundingClientRect());
-  }, true);
+  // Anything else opens as a panel from the bar, always at hand. The panel takes the board's
+  // own box, the same element moved, so what they wrote, its storage and its export do not change; Esc puts it back.
+  var anyPop = $("#anypop"), anyBtn = $("#anyBtn"), anyStub = $("#zc .any-stub");
+  function anyOn() { return !!anyPop && anyPop.classList.contains("on") }
+  function setAny(on) {
+    var c = $("#comment"); if (!anyPop || !c) return;
+    // the comment's live markdown box (shared/mdlive.js) is where it is typed: it moves with its textarea, just before it
+    var box = c.__mdlive && c.__mdlive.box;
+    if (on) { if (box) anyPop.appendChild(box); anyPop.appendChild(c); anyPop.classList.add("on"); if (anyStub) anyStub.hidden = false; c.focus() }
+    else { if (anyStub) { anyStub.after(c); if (box) anyStub.after(box) } anyPop.classList.remove("on"); if (anyStub) anyStub.hidden = true }
+    if (anyBtn) anyBtn.classList.toggle("on", on);
+  }
+  if (anyBtn && !$("#comment")) anyBtn.remove();
+  if (anyBtn) anyBtn.addEventListener("click", function () { setAny(!anyOn()) });
+  if (anyStub) anyStub.querySelector("button").addEventListener("click", function () { setAny(false) });
+  if (anyPop) anyPop.querySelector('[data-any="close"]').addEventListener("click", function () { setAny(false) });
   document.addEventListener("keydown", function (e) {
     var typing = e.target && (e.target.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/.test(e.target.tagName) || (e.target.closest && e.target.closest(".excalidraw")));
     // the viewer reads dvKept: this Esc ended picking or closed a comment, it does not close the diagram
-    if (e.key === "Escape") { if (picking) { setPicking(false); e.dvKept = true } else if (current) { closePop(); e.dvKept = true } return }
-    if (!typing && !e.ctrlKey && !e.metaKey && !e.altKey && (e.key === "c" || e.key === "C") && !document.querySelector(".lb.on, .sketch.full")) setPicking(!picking);
+    if (e.key === "Escape") { if (anyOn()) { setAny(false); e.dvKept = true } else P.escape(e); return }
+    if (!typing && !e.ctrlKey && !e.metaKey && !e.altKey && (e.key === "a" || e.key === "A") && !document.querySelector(".lb.on, .sketch.full")) { e.preventDefault(); setAny(!anyOn()); return }
     if (!typing && drawer && !e.ctrlKey && !e.metaKey && !e.altKey && (e.key === "r" || e.key === "R") && !document.querySelector(".lb.on, .sketch.full")) { e.preventDefault(); setDrawer(!document.body.classList.contains("drawer-open"), true) }
   });
-  var pinBtn = $("#pinMode");
-  if (pinBtn) pinBtn.addEventListener("click", function (e) { e.stopPropagation(); setPicking(!picking) });
-  drawPins();
-  drawTaken();
-  window.addEventListener("resize", placePins);
-  window.addEventListener("load", placePins);
-  if (document.fonts && document.fonts.ready) document.fonts.ready.then(placePins);
-  if (window.ResizeObserver) new window.ResizeObserver(placePins).observe(document.body);
-
+  P.start();
   // Excalidraw: the sketch wall and "edit as sketch". Present only when Board.ts inlined the bundle.
   // A seeded or converted scene records its baseline (element id to text) the moment it loads, so
   // the export can tell what the reader drew from what the board put there.
@@ -813,6 +701,11 @@
   // Only what the reader changed or wrote goes out: the board's own defaults are already in its source.
   // Only what is new goes out: pins, card notes and moved cards already received by Claude are not repeated, and the
   // answers say how many were held back. brainstormAnswers(true) is everything.
+  // One line of the export, shared by the whole export and a send of one item, so both carry the same shape.
+  function decLine(d, note) {
+    var s = st.dec[d.dataset.d] || {}, q = flat(d.querySelector("h3").textContent);
+    return "- **" + q + "** " + (s.pick || "(no pick)") + (note ? "\n  - Note (refines or overrides the pick): " + note : "");
+  }
   window.brainstormAnswers = function (all) {
     var out = ["## My answers: " + document.title, ""], open = [], skipped = 0;
     // their reply leads, verbatim: it is the message the typo pass corrects and they post
@@ -825,7 +718,7 @@
       var s = st.dec[d.dataset.d] || {}, note = flat(s.note), q = flat(d.querySelector("h3").textContent);
       if (note && !all && isTaken(noteKey(d), note)) { note = ""; skipped++ }
       if (!s.pick && !note) { open.push(q.split(".")[0]); return }
-      out.push("- **" + q + "** " + (s.pick || "(no pick)") + (note ? "\n  - Note (refines or overrides the pick): " + note : ""));
+      out.push(decLine(d, note));
     });
     if (open.length) out.push("- Left open: " + open.join(", "));
     var added = [];
@@ -833,7 +726,7 @@
       var zone = box.closest(".zone"), where = zone ? flat(zone.querySelector("h2").innerText).replace(/^\d+\s*/, "") : "";
       (st.added[box.dataset.block] || []).forEach(function (item) {
         var t = item.md != null ? String(item.md).trim() : flat(new DOMParser().parseFromString(item.html || "", "text/html").body.textContent);
-        if (t) added.push(t.replace(/\n/g, "\n  ") + (where ? " (in " + where + ")" : ""));
+        if (t) added.push((KINDS.indexOf(item.kind) >= 0 && item.kind !== "idea" ? "(" + item.kind + ") " : "") + t.replace(/\n/g, "\n  ") + (where ? " (in " + where + ")" : ""));
       });
     });
     if (added.length) { out.push("", "### Stickies I added"); added.forEach(function (t) { out.push("- " + t) }) }
@@ -845,17 +738,9 @@
       if (d.shapes) out.push("- (" + d.shapes + " new shape" + (d.shapes > 1 ? "s" : "") + " or arrow" + (d.shapes > 1 ? "s" : "") + " without text)");
       if (d.removed) out.push("- (removed " + d.removed + " of the board's elements)");
     });
-    var fresh = all ? st.pins : st.pins.filter(function (p) { return !isTaken(pinKey(p), p.text) });
-    skipped += st.pins.length - fresh.length;
-    if (fresh.length) {
-      out.push("", "### Comments I pinned on the board");
-      st.pins.forEach(function (p, i) {
-        if (!all && isTaken(pinKey(p), p.text)) return;
-        // the words stored with the pin are what they commented on; the page only confirms them
-        var el = pinElement(p), w = el && !p.moved ? whereOf(el) : { zone: p.where, label: p.label };
-        out.push("- " + (i + 1) + ". [" + p.id + "] On **" + w.zone + "**" + (w.label ? ", “" + w.label + "”" : "") + (p.moved ? " (no longer on the board)" : "") + ": " + p.text.replace(/\n/g, "\n  "));
-      });
-    }
+    var pinned = P.exportLines(all);
+    skipped += pinned.skipped;
+    pinned.lines.forEach(function (l) { out.push(l) });
     var orph = all ? st.orphans : st.orphans.filter(function (o) { return !isTaken(orphKey(o), orphText(o)) });
     skipped += st.orphans.length - orph.length;
     if (orph.length) {
@@ -915,8 +800,167 @@
   window.addEventListener("load", balance);
   window.addEventListener("resize", balanceSoon);
   if (document.fonts && document.fonts.ready) document.fonts.ready.then(balance);
+  // "New" since the last build: Board.ts stamps every element it added or changed with data-new="<content hash>",
+  // and keeps the stamp for as long as that version stands. A badge is one version of one element: it stays until
+  // they dismiss it, a dismissal holds for that version only, so a later change badges it again, and an element
+  // that is gone takes its badge with it. The badges sit in their own layer, like the pins,
+  // so their words never enter a sticky being edited, a pin label or their answers.
+  var NEWKEY = KEY + ":new", newMem = null, newBox = null, newBar = null;
+  // read from <body data-lang>, not <html lang>: the Excalidraw bundle overwrites the latter with its own UI language
+  var FR = /^fr\b/i.test((document.body && document.body.getAttribute("data-lang")) || document.documentElement.getAttribute("lang") || "");
+  var NEWW = FR
+    ? { tag: "nouveau", read: "marquer comme lu", all: "tout marquer comme lu", list: "voir les nouveautés", head: "en-tête", n: function (k) { return k + (k > 1 ? " nouveautés" : " nouveauté") } }
+    : { tag: "new", read: "mark as read", all: "mark all as read", list: "show what is new", head: "header", n: function (k) { return k + " new" } };
+  function versionOf(el) { return el.getAttribute("data-nk") + "@" + el.getAttribute("data-new") }
+  function newDismissed() {
+    if (EPHEMERAL) return newMem || {};
+    try { var o = JSON.parse(localStorage.getItem(NEWKEY) || "null"); return o && o.dismissed ? o.dismissed : {} } catch (e) { return {} }
+  }
+  function newKeep(dismissed) {
+    if (EPHEMERAL) { newMem = dismissed; return }
+    try { localStorage.setItem(NEWKEY, JSON.stringify({ dismissed: dismissed })) } catch (e) { newMem = dismissed }
+  }
+  function newStamped() { return $$("[data-new][data-nk]") }
+  function newOpen() {
+    var gone = newDismissed();
+    return newStamped().filter(function (el) { return !gone[versionOf(el)] });
+  }
+  // a dismissal is kept while its version is on the page; one for a version that changed or left is dropped
+  function dismissNew(versions) {
+    var gone = newDismissed(), here = {}, keep = {};
+    newStamped().forEach(function (el) { here[versionOf(el)] = 1 });
+    Object.keys(gone).concat(versions).forEach(function (v) { if (here[v]) keep[v] = 1 });
+    newKeep(keep); drawNew();
+  }
+  function drawNew() {
+    if (!newBox) { newBox = document.createElement("div"); newBox.className = "newmarks"; newBox.setAttribute("aria-live", "polite"); document.body.appendChild(newBox) }
+    newBox.innerHTML = "";
+    var open = newOpen(), zones = [];
+    open.forEach(function (el) {
+      var m = document.createElement("span"); m.className = "newmark"; m.newFor = el;
+      var t = document.createElement("span"); t.textContent = NEWW.tag; m.appendChild(t);
+      var x = document.createElement("button"); x.type = "button"; x.textContent = "×"; x.title = NEWW.read; x.setAttribute("aria-label", NEWW.read + ": " + flat(el.textContent).slice(0, 60));
+      x.addEventListener("click", function (e) { e.stopPropagation(); dismissNew([versionOf(el)]) });
+      m.appendChild(x); newBox.appendChild(m);
+      var z = el.closest(".zone, .hero"), h = z && z.querySelector("h2, h1");
+      if (h && zones.indexOf(h) < 0) zones.push(h);
+    });
+    zones.forEach(function (h) { var d = document.createElement("span"); d.className = "newzone"; d.newFor = h; d.title = NEWW.tag; d.textContent = "●"; newBox.appendChild(d) });
+    var bar = document.querySelector(".bar");
+    if (bar && !newBar) {
+      // the count opens the quick list; marking all read keeps its own button beside it
+      newBar = document.createElement("span"); newBar.className = "newgroup";
+      newCount = document.createElement("button"); newCount.type = "button"; newCount.className = "btn newall"; newCount.id = "newAll";
+      newCount.setAttribute("aria-haspopup", "true"); newCount.setAttribute("aria-expanded", "false"); newCount.setAttribute("aria-controls", "newList");
+      newCount.addEventListener("click", function (e) { e.stopPropagation(); if (newListOpen()) closeNewList(); else openNewList() });
+      var all = document.createElement("button"); all.type = "button"; all.className = "btn newallread"; all.id = "newAllRead"; all.textContent = NEWW.all;
+      all.addEventListener("click", function () { closeNewList(); dismissNew(newOpen().map(versionOf)) });
+      newBar.appendChild(newCount); newBar.appendChild(all);
+      var sp = bar.querySelector(".sp"); bar.insertBefore(newBar, sp ? sp.nextSibling : null);
+    }
+    if (newBar) { newBar.hidden = !open.length; newCount.textContent = open.length ? NEWW.n(open.length) : ""; newCount.title = NEWW.list }
+    if (!open.length) closeNewList(); else if (newListOpen()) fillNewList(false);
+    placeNew();
+  }
+  // The quick list: one row per badge still waiting, its zone and a few words; a click goes to it and makes it
+  // flash, × marks it read. Buttons all the way, so Tab and the arrow keys reach every row; Esc closes it.
+  var newCount = null, newList = null;
+  function newListOpen() { return !!(newList && !newList.hidden) }
+  function zoneWords(el) {
+    var z = el.closest(".zone, .hero");
+    if (!z) return "";
+    if (z.classList.contains("hero")) return NEWW.head;
+    var h = z.querySelector("h2"), n = h && h.querySelector(".n");
+    return flat(h ? h.textContent.slice(n ? n.textContent.length : 0) : "");
+  }
+  function shortWords(el) {
+    var t = el.querySelector(":scope > .t, :scope > h3, figcaption");
+    return flat((t || el).textContent).replace(/^C?\d+\.?\s*/, "").slice(0, 60);
+  }
+  function fillNewList(focusFirst) {
+    var ul = newList.querySelector("ul"); ul.innerHTML = "";
+    newOpen().forEach(function (el) {
+      var li = document.createElement("li");
+      var go = document.createElement("button"); go.type = "button"; go.className = "newgo";
+      var z = document.createElement("b"); z.textContent = zoneWords(el); go.appendChild(z);
+      var w = document.createElement("span"); w.textContent = shortWords(el); go.appendChild(w);
+      go.addEventListener("click", function () { closeNewList(); flashNew(el) });
+      var x = document.createElement("button"); x.type = "button"; x.className = "newx"; x.textContent = "×"; x.title = NEWW.read;
+      x.setAttribute("aria-label", NEWW.read + ": " + shortWords(el));
+      x.addEventListener("click", function (e) { e.stopPropagation(); dismissNew([versionOf(el)]); var b = newList && newList.querySelector(".newgo"); if (b) b.focus(); else if (newCount) newCount.focus() });
+      li.appendChild(go); li.appendChild(x); ul.appendChild(li);
+    });
+    if (focusFirst) { var f = ul.querySelector(".newgo"); if (f) f.focus() }
+  }
+  function openNewList() {
+    if (!newList) {
+      newList = document.createElement("div"); newList.id = "newList"; newList.className = "newlist"; newList.setAttribute("role", "dialog"); newList.setAttribute("aria-label", NEWW.list);
+      newList.appendChild(document.createElement("ul"));
+      newList.addEventListener("keydown", function (e) {
+        if (e.key !== "ArrowDown" && e.key !== "ArrowUp") return;
+        var bs = Array.prototype.slice.call(newList.querySelectorAll("button")), i = bs.indexOf(document.activeElement);
+        if (i < 0) return;
+        e.preventDefault(); bs[(i + (e.key === "ArrowDown" ? 1 : bs.length - 1)) % bs.length].focus();
+      });
+      newList.addEventListener("click", function (e) { e.stopPropagation() });
+      document.body.appendChild(newList);
+    }
+    newList.hidden = false; fillNewList(true);
+    var r = newCount.getBoundingClientRect();
+    newList.style.top = (r.bottom + 6) + "px"; newList.style.left = Math.max(8, Math.min(r.left, window.innerWidth - newList.offsetWidth - 8)) + "px";
+    newCount.setAttribute("aria-expanded", "true");
+  }
+  function closeNewList() {
+    if (!newListOpen()) return;
+    newList.hidden = true; if (newCount) newCount.setAttribute("aria-expanded", "false");
+  }
+  function flashNew(el) {
+    try { el.scrollIntoView({ block: "center", behavior: "smooth" }) } catch (e) { el.scrollIntoView() }
+    el.classList.remove("newflash"); void el.offsetWidth; el.classList.add("newflash");
+    setTimeout(function () { el.classList.remove("newflash") }, 1800);
+  }
+  // Esc closes the list first and goes no further, and a click elsewhere closes it
+  document.addEventListener("keydown", function (e) {
+    if (e.key === "Escape" && newListOpen()) { e.preventDefault(); e.stopImmediatePropagation(); e.dvKept = true; closeNewList(); if (newCount) newCount.focus() }
+  }, true);
+  document.addEventListener("click", function () { closeNewList() });
+  function placeNew() {
+    if (!newBox) return;
+    var sx = window.scrollX || 0, sy = window.scrollY || 0;
+    Array.prototype.forEach.call(newBox.children, function (m) {
+      var r = m.newFor && m.newFor.isConnected ? m.newFor.getBoundingClientRect() : null;
+      if (!r || (!r.width && !r.height)) { m.hidden = true; return }
+      m.hidden = false;
+      if (m.classList.contains("newzone")) { m.style.left = (r.right + sx + 4) + "px"; m.style.top = (r.top + sy) + "px" }
+      else { m.style.left = (r.left + sx - 6) + "px"; m.style.top = (r.top + sy - 10) + "px" }
+    });
+  }
+  window.brainstormNew = { open: function () { return newOpen().map(versionOf) }, dismiss: dismissNew };
+  drawNew();
+  window.addEventListener("resize", placeNew);
+  window.addEventListener("load", placeNew);
+  if (document.fonts && document.fonts.ready) document.fonts.ready.then(placeNew);
+  if (window.ResizeObserver) { var nb = document.querySelector(".board"); if (nb) new window.ResizeObserver(placeNew).observe(nb) }
   $("#copyAll").onclick = function (e) { copyText(window.brainstormAnswers(!!(e && e.shiftKey))) };
   $$(".copysrc[data-src]").forEach(function (b) {
     b.addEventListener("click", function (e) { e.stopPropagation(); copyText(decodeURIComponent(escape(atob(b.dataset.src)))) });
+  });
+})();
+
+// The brainstorm's entry in the shared context menu (shared/contextmenu.js): on a decision card, its options, each
+// picked through the card's own radio, so the pick, its save and a second press clearing it are the card's.
+(function () {
+  var CM = window.NB && window.NB.contextmenu;
+  if (!CM) return;
+  function plain(el) { return el ? el.textContent.replace(/★/g, "").replace(/\s+/g, " ").trim() : "" }
+  CM.register({
+    id: "decision", section: "board",
+    when: function (c) { return !!(c.target.closest && c.target.closest(".dec")) },
+    items: function (c) {
+      return Array.prototype.map.call(c.target.closest(".dec").querySelectorAll(".opt input"), function (i) {
+        var o = plain(i.closest(".opt").querySelector(".pk"));
+        return { label: (i.checked ? "Unpick: " : "Pick: ") + o, checked: i.checked, run: function () { i.click() } };
+      });
+    },
   });
 })();

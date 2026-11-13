@@ -94,6 +94,8 @@ On a review board, the user works the comments on the board. The board saves eve
 
 PendingReview is GitHub only, like this pack.
 
+**Bullets in their review summary are points to fold, on every send.** A send from the board carries their summary under `## Verdict`. When it holds bullet points, each one is a point they want the review to make. Folding that send (`niceboard/Workflows/Live.md` § Folding a send), I reformat the bullets into prose and fold them into the proposed summary, the source's `board-body`. Every point is kept with its meaning and none is dropped, and their words change only as far as turning a list into sentences needs. Then the board is rebuilt, and the `say` names which of their points were folded. The result stays a proposal they take with **Use this**, so their own note is never overwritten. This holds on any send, not only on Prepare.
+
 ---
 
 ## Publishing author boards

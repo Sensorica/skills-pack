@@ -2,7 +2,7 @@
 name: value-flows
 category: domain
 description: ValueFlows 1.0 ontology mapping and reference. Maps domain entities/concepts to VF classes and properties, explains ontology concepts, generates TypeScript/GraphQL/JSON-LD types from VF classes, and validates existing mappings against the VF 1.0 spec. USE WHEN valueflows, vf ontology, map to valueflows, vf class, vf property, economic event, economic resource, vf agent, vf commitment, vf process, vf mapping, ontology mapping, hREA, REA accounting, distributed economy, generate vf types, validate vf mapping.
-argument-hint: [MapEntity | ExplainConcept | GenerateTypes | ValidateMapping]
+argument-hint: "[MapEntity | ExplainConcept | GenerateTypes | ValidateMapping]"
 ---
 
 > **Make this skill yours.** It was written for another person's setup and exported from their library. Before you rely on it, and whenever it does not fit, adapt it to this machine and its user: replace paths, tools, project names, themes and conventions that do not exist here with the ones that do, drop the steps your user does not need, and ask your user when a choice is theirs to make. Edit this skill in place; it is now your user's copy.

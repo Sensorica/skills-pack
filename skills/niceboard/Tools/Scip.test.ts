@@ -2,7 +2,7 @@ import { describe, expect, test } from "bun:test"
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs"
 import { tmpdir } from "node:os"
 import { join } from "node:path"
-import { indexRepo, readScip, shortName, xrefOf } from "./Scip.ts"
+import { hoverOf, indexRepo, nameOf, readScip, shortName, symbolTable, xrefOf } from "./Scip.ts"
 
 // a protobuf writer just big enough to build SCIP fixtures by hand
 const varint = (n: number) => { const o: number[] = []; do { let b = n % 128; n = Math.floor(n / 128); if (n) b |= 128; o.push(b) } while (n); return o }
@@ -63,6 +63,69 @@ describe("xrefOf", () => {
   test("a symbol without display name reads as its last descriptor", () => {
     expect(shortName("rust-analyzer cargo app 0.1.0 zomes/messaging/send_message().")).toBe("send_message")
     expect(shortName("scip-typescript npm ui 1.0 src/`store.ts`/Store#load().")).toBe("load")
+    expect(shortName("scip-typescript npm vf 1.0 `index.ts`/typeLiteral4:cell.")).toBe("cell")
+  })
+})
+
+// SymbolInformation { symbol = 1, documentation = 3 (repeated), kind = 5, display_name = 6, signature_documentation = 7 { text = 5 } }
+const info = (s: string, o: { docs?: string[]; kind?: number; name?: string; sig?: string }) =>
+  bytes(3, [...str(1, s), ...(o.docs ?? []).flatMap((d) => str(3, d)), ...(o.kind ? int(5, o.kind) : []), ...(o.name ? str(6, o.name) : []), ...(o.sig ? bytes(7, str(5, o.sig)) : [])])
+const RELAY = "rust-analyzer cargo app 0.1.0 relay()."
+const KEY = "scip-typescript npm ui 1.0 `playwright.config.ts`/testDir0:"
+const PARAM = "rust-analyzer cargo app 0.1.0 relay().(x)"
+const hovered = index("file:///repo", [
+  bytes(2, [...str(1, "src/relay.rs"), ...occ([0, 3, 8], RELAY, 1), ...occ([0, 9, 10], PARAM, 1), ...occ([4, 0, 5], RELAY),
+    ...info(RELAY, { docs: ["```rust\nfn relay(x: u32) -> u32\n```", "Relays x one step."], kind: 17 })]),
+  bytes(2, [...str(1, "playwright.config.ts"), ...occ([11, 2, 9], KEY, 1), ...info(KEY, { docs: ["```ts\n(property) testDir: string\n```"] })]),
+])
+
+describe("hover text", () => {
+  test("the leading code fence is the signature, the rest the doc comment", () => {
+    expect(hoverOf(["```ts\nfunction f(a: number): void\n```", "Does f.", "@param a the a"], "")).toEqual({ sig: "function f(a: number): void", doc: "Does f.\n\n@param a the a" })
+  })
+  test("a separate signature_documentation wins over the fence, and the fence is still not doc", () => {
+    expect(hoverOf(["```rust\nfn old()\n```", "Doc."], "fn relay(x: u32) -> u32")).toEqual({ sig: "fn relay(x: u32) -> u32", doc: "Doc." })
+  })
+  test("a long doc is cut, so a module doc cannot bloat the page", () => {
+    const h = hoverOf(["x".repeat(5000)], "")
+    expect(h.doc!.length).toBeLessThanOrEqual(1201)
+    expect(h.doc!.endsWith("…")).toBe(true)
+  })
+  test("readScip keeps signature, doc and kind per symbol, and xrefOf hands them to the board", () => {
+    const x = readScip(hovered)
+    expect(x.documents[0]!.info[RELAY]).toEqual({ sig: "fn relay(x: u32) -> u32", doc: "Relays x one step.", kind: 17 })
+    const sigOnly = readScip(index("file:///r", [bytes(2, [...str(1, "a.rs"), ...info(RELAY, { sig: "fn relay()" })])]))
+    expect(sigOnly.documents[0]!.info[RELAY]).toEqual({ sig: "fn relay()" })
+    const r = xrefOf([{ index: x, prefix: "" }], ["src/relay.rs"])
+    expect(r.syms.find((s) => s.name === "relay")).toMatchObject({ sig: "fn relay(x: u32) -> u32", doc: "Relays x one step.", def: ["src/relay.rs", 1] })
+  })
+})
+
+describe("locals belong to their file", () => {
+  // two files each with a `local 11` of their own, with different names and docs: neither may lend its to the other
+  const twoLocals = index("file:///r", [
+    bytes(2, [...str(1, "a.rs"), ...occ([0, 4, 10], "local 11", 1), ...info("local 11", { name: "link_a", docs: ["```rust\nlet link_a: u8\n```"] })]),
+    bytes(2, [...str(1, "b.rs"), ...occ([0, 4, 10], "local 11", 1), ...info("local 11", { name: "link_b", docs: ["```rust\nlet link_b: u16\n```"] })]),
+  ])
+  test("a local read in one file keeps that file's name and hover, whichever file was read last", () => {
+    const x = xrefOf([{ index: readScip(twoLocals), prefix: "" }], ["a.rs", "b.rs"])
+    const at = (path: string) => x.syms[x.occ[path]![0]![3]]!
+    expect([at("a.rs").name, at("a.rs").sig]).toEqual(["link_a", "let link_a: u8"])
+    expect([at("b.rs").name, at("b.rs").sig]).toEqual(["link_b", "let link_b: u16"])
+  })
+})
+
+describe("names and the symbol table", () => {
+  test("an object-literal key is named from its signature, not its counter-suffixed descriptor", () => {
+    expect(nameOf(KEY, undefined, "(property) testDir: string")).toBe("testDir")
+    expect(nameOf("scip-typescript npm ui 1.0 `a.ts`/\"decisions--1\"0:", undefined, '(property) "decisions--1": string')).toBe("decisions--1")
+    expect(nameOf(KEY)).toBe("testDir0")
+    expect(nameOf(RELAY, "shown")).toBe("shown")
+    expect(xrefOf([{ index: readScip(hovered), prefix: "" }], ["playwright.config.ts"]).syms[0]!.name).toBe("testDir")
+  })
+  test("the table lists each global definition once, sorted, without parameters, locals or object-literal keys", () => {
+    expect(symbolTable([{ index: readScip(hovered), prefix: "" }])).toEqual([["relay", 17, "src/relay.rs", 1]])
+    expect(symbolTable([{ index: readScip(fixture), prefix: "ui" }])).toEqual([["helper", 0, "ui/src/lib.ts", 1]])
   })
 })
 

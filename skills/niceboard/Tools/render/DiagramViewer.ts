@@ -4,7 +4,9 @@
  * A page marks each zoomable figure with `data-zoom`; the figure may hold several SVGs (a light
  * and a dark variant swapped by CSS) and the viewer opens whichever one is visible. Click, Enter
  * or Space opens it full screen: the wheel zooms at the pointer, a drag or the arrow keys pan, the buttons zoom,
- * fit and reset, Esc closes. Double-click does nothing, by the user's call of 2026-10-03: it zoomed
+ * fit and reset, Esc closes. A click on a part of the copy (not a drag) is handed to the same part of the original, so
+ * a board's own handlers run on full page as on the page; a side panel it opens shows above the viewer, and Esc
+ * closes that panel first, then the viewer. Double-click does nothing, by the user's call of 2026-10-03: it zoomed
  * by accident while they were panning. A drag never selects text, in the diagram or the page under it.
  *
  * One implementation, inlined: RenderMarkdown pages and boards
@@ -31,7 +33,12 @@ export const VIEWER_CSS = `
 .dv-pct,.dv-help{position:absolute;bottom:1rem;color:var(--dim);font-size:.85rem}
 .dv-pct{right:1.2rem}
 .dv-help{left:1.2rem}
-body.dv-open{overflow:hidden}`
+body.dv-open{overflow:hidden}
+body.dv-open .panel:not([hidden]){position:fixed;z-index:310;top:1rem;right:1rem;bottom:auto;left:auto;width:min(32rem,calc(100vw - 2rem));height:calc(100vh - 2rem);max-height:calc(100vh - 2rem);overflow:auto;box-shadow:0 8px 32px rgba(0,0,0,.35)}
+.dv-cap{position:absolute;top:1rem;left:1.2rem;max-width:calc(100% - 24rem);z-index:5;padding:.45rem .7rem;background:var(--panel);color:var(--ink);border:1px solid var(--line);border-radius:6px;font-size:.9rem;line-height:1.35}
+.dv-cap[hidden]{display:none}
+.dv-cap .fn{font:600 .8rem/1 var(--mono,ui-monospace,monospace);color:var(--accent);margin-right:.5rem}
+@media (max-width:40rem){.dv-cap{top:3.4rem;max-width:calc(100% - 2.4rem)}}`
 
 /** The overlay, once per page. `btn` is extra classes for the buttons, so a board keeps its own look. */
 export function viewerHtml(btn = ""): string {
@@ -40,7 +47,7 @@ export function viewerHtml(btn = ""): string {
   return `<div class="dv" id="dv" role="dialog" aria-modal="true" aria-label="diagram viewer">` +
     `<div class="dv-stage" role="application" tabindex="0" aria-label="diagram canvas: drag or arrow keys to pan, wheel or + and − to zoom"><div class="dv-cam"></div></div>` +
     `<div class="dv-ctl">${b("in", "+", "zoom in (+)")}${b("out", "−", "zoom out (−)")}${b("fit", "fit", "fit to screen (0)")}${b("one", "1:1", "actual size")}${b("close", "✕ close", "close (Esc)")}</div>` +
-    `<div class="dv-help">wheel to zoom · drag or arrows to pan · Esc to close</div><div class="dv-pct"></div></div>`
+    `<div class="dv-cap" hidden></div><div class="dv-help">wheel to zoom · drag or arrows to pan · Esc to close</div><div class="dv-pct"></div></div>`
 }
 
 /** Plain script, no imports, safe to inline in a classic or a module script. */
@@ -48,29 +55,54 @@ export const VIEWER_SCRIPT = `(function () {
   var lb = document.getElementById("dv");
   if (!lb || lb.dataset.bound) return;
   lb.dataset.bound = "1";
-  var stage = lb.querySelector(".dv-stage"), cam = lb.querySelector(".dv-cam"), pct = lb.querySelector(".dv-pct");
+  var stage = lb.querySelector(".dv-stage"), cam = lb.querySelector(".dv-cam"), pct = lb.querySelector(".dv-pct"), cap = lb.querySelector(".dv-cap");
   var z = { s: 1, x: 0, y: 0, w: 1, h: 1 }, pan = null, back = null;
   function btn(id) { return lb.querySelector('[data-dv="' + id + '"]') }
   function apply() { cam.style.transform = "translate(" + z.x + "px," + z.y + "px) scale(" + z.s + ")"; pct.textContent = Math.round(z.s * 100) + "%"; lb.dispatchEvent(new CustomEvent("dv:move")) }
-  function fit() { var W = stage.clientWidth, H = stage.clientHeight, p = 40; z.s = Math.min((W - 2 * p) / z.w, (H - 2 * p) / z.h); z.x = (W - z.w * z.s) / 2; z.y = (H - z.h * z.s) / 2; apply() }
+  // the caption sits over the top of the stage, so fit centres the figure in the room below it
+  function capRoom() { return cap && !cap.hidden && cap.offsetHeight ? (cap.offsetTop || 16) + cap.offsetHeight + 8 : 0 }
+  function fit() { var W = stage.clientWidth, H = stage.clientHeight, p = 40, t = capRoom(); z.s = Math.min((W - 2 * p) / z.w, (H - t - 2 * p) / z.h); z.x = (W - z.w * z.s) / 2; z.y = t + (H - t - z.h * z.s) / 2; apply() }
+  // the open figure's number and caption, copied from the figcaption the board shows beside it
+  function caption(fig) {
+    var f = fig.closest("figure"), fc = null;
+    if (f) for (var i = 0; i < f.children.length; i++) if (f.children[i].tagName === "FIGCAPTION") fc = f.children[i];
+    if (!cap) return; cap.innerHTML = fc ? fc.innerHTML : ""; cap.hidden = !fc;
+  }
   function zoomAt(f, cx, cy) { var ns = Math.min(12, Math.max(.1, z.s * f)); z.x = cx - (cx - z.x) * ns / z.s; z.y = cy - (cy - z.y) * ns / z.s; z.s = ns; apply() }
   function mid() { return [stage.clientWidth / 2, stage.clientHeight / 2] }
   function visibleSvg(fig) { return Array.prototype.slice.call(fig.querySelectorAll("svg")).filter(function (s) { return s.getBoundingClientRect().width > 0 })[0] }
+  // A figure made of HTML rather than an SVG (a board's compare, marked data-zoom-html) opens as a copy of its
+  // content at the width it has on the page, so it lays out the same and the camera zooms it like a drawing.
+  function htmlOf(fig) { return fig.hasAttribute("data-zoom-html") ? fig.firstElementChild : null }
   function open(fig) {
-    var svg = visibleSvg(fig); if (!svg) return;
-    var vb = svg.viewBox && svg.viewBox.baseVal, c = svg.cloneNode(true), r = svg.getBoundingClientRect();
-    z.w = vb && vb.width ? vb.width : r.width; z.h = vb && vb.height ? vb.height : r.height;
-    c.removeAttribute("style"); c.setAttribute("width", z.w); c.setAttribute("height", z.h);
-    cam.innerHTML = ""; cam.appendChild(c); lb.classList.add("on"); document.body.classList.add("dv-open");
+    var svg = visibleSvg(fig), html = svg ? null : htmlOf(fig); if (!svg && !html) return;
+    var c, r;
+    if (svg) {
+      var vb = svg.viewBox && svg.viewBox.baseVal; c = svg.cloneNode(true); r = svg.getBoundingClientRect();
+      z.w = vb && vb.width ? vb.width : r.width; z.h = vb && vb.height ? vb.height : r.height;
+      c.removeAttribute("style"); c.setAttribute("width", z.w); c.setAttribute("height", z.h);
+    } else {
+      // HTML reflows, so the copy gets room the board's column could not give it, then is measured as laid out
+      r = html.getBoundingClientRect(); c = html.cloneNode(true);
+      z.w = Math.max(1, r.width, Math.min(1100, (stage.clientWidth || window.innerWidth) - 80));
+      c.style.width = z.w + "px";
+    }
+    cam.innerHTML = ""; cam.appendChild(c); caption(fig);
+    // the viewer is shown before the copy is measured: hidden, it has no height, and the board's taller column would be used instead
+    lb.classList.add("on"); document.body.classList.add("dv-open");
+    if (!svg) { cam.style.transform = "none"; z.h = Math.max(1, c.getBoundingClientRect().height || r.height) }
     // the page's own scripts (a board's comment pins) find the figure behind the copy here, and hear it open and close
-    back = fig; lb.dvFigure = fig; lb.dvSource = svg; fit(); btn("close").focus();
+    back = fig; lb.dvFigure = fig; lb.dvSource = svg || html; fit(); btn("close").focus();
     lb.dispatchEvent(new CustomEvent("dv:open", { detail: { figure: fig } }));
   }
-  function close() { lb.classList.remove("on"); cam.innerHTML = ""; document.body.classList.remove("dv-open"); lb.dvFigure = lb.dvSource = null; lb.dispatchEvent(new CustomEvent("dv:close")); if (back) back.focus(); back = null }
+  function close() { lb.classList.remove("on"); cam.innerHTML = ""; if (cap) { cap.innerHTML = ""; cap.hidden = true } document.body.classList.remove("dv-open"); lb.dvFigure = lb.dvSource = null; lb.dispatchEvent(new CustomEvent("dv:close")); if (back) back.focus(); back = null }
+  // a figure drawn after load (an image in the board's chat drawer) opens through the viewer itself
+  lb.dvOpen = open;
   Array.prototype.slice.call(document.querySelectorAll("[data-zoom]")).forEach(function (f, i) {
     f.setAttribute("role", "button"); f.setAttribute("tabindex", "0");
     if (!f.getAttribute("aria-label")) f.setAttribute("aria-label", "zoom diagram " + (i + 1));
-    f.addEventListener("click", function () { open(f) });
+    // a link inside a zoomable compare still follows its link
+    f.addEventListener("click", function (e) { if (lb.dvForwarding || (e.target && e.target.closest && e.target.closest("a"))) return; open(f) });
     f.addEventListener("keydown", function (e) { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); open(f) } });
   });
   stage.addEventListener("wheel", function (e) { e.preventDefault(); var r = stage.getBoundingClientRect(); zoomAt(Math.exp(-e.deltaY * .0015), e.clientX - r.left, e.clientY - r.top) }, { passive: false });
@@ -85,6 +117,36 @@ export const VIEWER_SCRIPT = `(function () {
   stage.addEventListener("pointermove", function (e) { if (!pan) return; if (Math.abs(e.clientX - pan.x0) + Math.abs(e.clientY - pan.y0) > 4) lb.dvMoved = true; z.x = e.clientX - pan.x; z.y = e.clientY - pan.y; apply() });
   function end() { pan = null; stage.classList.remove("drag") }
   stage.addEventListener("pointerup", end);
+  // a click on the copy is a click on the original part: found by the id the copy shares with it, or by its place
+  // among the original's elements, then clicked there, so the page's own handlers (a board's panel) run
+  function original(el) {
+    var src = lb.dvSource; if (!src) return null;
+    for (var x = el; x && x !== cam; x = x.parentNode) {
+      var id = x.getAttribute && x.getAttribute("id");
+      if (id) { var o = src.querySelector('[id="' + id.replace(/"/g, '\\"') + '"]') || (src.getAttribute("id") === id ? src : null); if (o) { return pathTo(el, x, o) } }
+    }
+    return null;
+  }
+  // from the copy's element el under the id'd ancestor a, the same element under the original o
+  function pathTo(el, a, o) {
+    var steps = []; for (var x = el; x && x !== a; x = x.parentNode) steps.unshift(Array.prototype.indexOf.call(x.parentNode.children, x));
+    for (var i = 0; i < steps.length && o; i++) o = o.children[steps[i]];
+    return o || null;
+  }
+  // on the stage, not the camera: the stage takes pointer capture on press, so Chrome delivers the click to the stage,
+  // and a listener on the camera, its child, never hears it; elementFromPoint then finds the part
+  stage.addEventListener("click", function (e) {
+    if (lb.dvMoved) return;
+    var t = e.target && cam.contains(e.target) && e.target !== cam ? e.target : (document.elementFromPoint ? document.elementFromPoint(e.clientX, e.clientY) : null);
+    if (!t || !cam.contains(t)) return;
+    var o = original(t); if (!o) return;
+    e.stopPropagation();
+    lb.dvForwarding = true;
+    var W = (o.ownerDocument && o.ownerDocument.defaultView) || window;
+    try { o.dispatchEvent(new W.MouseEvent("click", { bubbles: true, cancelable: true })) } finally { lb.dvForwarding = false }
+  });
+  // Esc closes a side panel open above the viewer first (the panel's own Esc does it), the viewer after
+  document.addEventListener("keydown", function (e) { if (e.key === "Escape" && lb.classList.contains("on") && document.querySelector(".panel:not([hidden])")) e.dvKept = true }, true);
   stage.addEventListener("pointercancel", end);
   stage.addEventListener("selectstart", function (e) { e.preventDefault() });
   btn("in").onclick = function () { var m = mid(); zoomAt(1.4, m[0], m[1]) };

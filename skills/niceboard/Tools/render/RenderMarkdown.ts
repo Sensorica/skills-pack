@@ -21,17 +21,18 @@
  */
 
 export const COPY_SCRIPT = `<script>
-document.querySelectorAll("button.copy").forEach(function (b) {
-  b.addEventListener("click", function () {
-    var text = b.nextElementSibling.innerText
-    function done() { b.textContent = "Copied"; setTimeout(function () { b.textContent = "Copy" }, 1500) }
-    function fallback() {
-      var t = document.createElement("textarea"); t.value = text; t.style.position = "fixed"; t.style.opacity = "0"
-      document.body.appendChild(t); t.select(); document.execCommand("copy"); t.remove(); done()
-    }
-    if (navigator.clipboard && window.isSecureContext) navigator.clipboard.writeText(text).then(done, fallback)
-    else fallback()
-  })
+// one listener on the document, so a copy button a Live patch draws after load copies like the others
+document.addEventListener("click", function (e) {
+  var b = e.target && e.target.closest && e.target.closest("button.copy")
+  if (!b || !b.nextElementSibling) return
+  var text = b.nextElementSibling.innerText
+  function done() { b.textContent = "Copied"; setTimeout(function () { b.textContent = "Copy" }, 1500) }
+  function fallback() {
+    var t = document.createElement("textarea"); t.value = text; t.style.position = "fixed"; t.style.opacity = "0"
+    document.body.appendChild(t); t.select(); document.execCommand("copy"); t.remove(); done()
+  }
+  if (navigator.clipboard && window.isSecureContext) navigator.clipboard.writeText(text).then(done, fallback)
+  else fallback()
 })
 </script>`
 
@@ -276,6 +277,28 @@ export function mermaidSvg(source: string, theme: "default" | "dark" = "default"
   }
 }
 
+/**
+ * A rendered diagram with ids of its own, from its source and its theme, so the same build gives the same ids.
+ * The root changes, and its stylesheet's `#my-svg` selectors follow it. So does every id the drawing points at from
+ * inside itself (markers, gradients, through `url(#…)` or `href="#…"`): a reference resolves to the first element of
+ * the document with that id, so with a shared marker id the dark copy drew its arrowheads with the light copy's
+ * marker, styled light and hidden in dark. The ids nothing inside points at (nodes, the `my-svg-entity-…` anchors a
+ * link may point at) stay as they were, shared by the two copies, and a link resolves to the copy shown.
+ */
+export function ownId(svg: string | null, source: string, theme: string): string | null {
+  if (!svg) return svg
+  let h = 5381
+  for (let i = 0; i < source.length; i++) h = ((h << 5) + h + source.charCodeAt(i)) | 0
+  const id = `msvg-${(h >>> 0).toString(36)}-${theme}`
+  const refs = new Set([...svg.matchAll(/url\(\s*['"]?#(my-svg[^)'"\s]+)['"]?\s*\)|href="#(my-svg[^"]+)"/g)].map((m) => (m[1] ?? m[2])!))
+  let out = svg.replace(/(<svg\b[^>]*\bid=")my-svg(")/, `$1${id}$2`).replace(/#my-svg(?![\w-])/g, `#${id}`)
+  for (const r of refs) {
+    const exact = r.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")
+    out = out.replace(new RegExp(`(\\bid="|#)${exact}(?![\\w-])`, "g"), `$1${id}${r.slice("my-svg".length)}`)
+  }
+  return out
+}
+
 /** `mermaid: false` keeps mermaid blocks as source: for content from outside (a PR body, a repo's docs), whose diagrams would otherwise run mmdc and be inlined unsanitised. */
 export function render(md: string, opts: { mermaid?: boolean } = {}): string {
   // YAML frontmatter is metadata, not content: it is not rendered.
@@ -336,8 +359,11 @@ export function render(md: string, opts: { mermaid?: boolean } = {}): string {
         // single diagram would stay light in a dark document: the page would follow the reader
         // and the picture would not. Rendering twice costs build time and keeps the theme swap free
         // of script; the copy buttons on fenced blocks are the only script a page may carry.
-        const light = opts.mermaid === false ? null : mermaidSvg(raw, "default")
-        const dark = light ? mermaidSvg(raw, "dark") : null
+        // each copy gets its own ids (ownId): mermaid names every svg "my-svg" and scopes its stylesheet to #my-svg, so with
+        // two copies on a page the later stylesheet (the dark one) styled the light copy too, and the dark
+        // copy's arrowheads pointed at the light copy's markers
+        const light = ownId(opts.mermaid === false ? null : mermaidSvg(raw, "default"), raw, "l")
+        const dark = light ? ownId(mermaidSvg(raw, "dark"), raw, "d") : null
         out.push(light
           ? `<figure class="mermaid" data-mermaid-state="rendered" data-zoom>` +
             `<div class="mermaid-light">${light}</div>` +

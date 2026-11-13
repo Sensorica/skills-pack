@@ -2,17 +2,16 @@
 * { box-sizing: border-box }
 html, body { margin: 0; height: 100% }
 body.prb {
-  --code-bg: color-mix(in srgb, var(--bg) 70%, #000 30%);
   --row-add: color-mix(in srgb, var(--ok) 15%, transparent);
   --row-add-strong: color-mix(in srgb, var(--ok) 30%, transparent);
   --row-del: color-mix(in srgb, var(--bad) 15%, transparent);
   --row-del-strong: color-mix(in srgb, var(--bad) 30%, transparent);
-  --hl: color-mix(in srgb, var(--accent) 22%, transparent);
   --sans: system-ui, -apple-system, "Segoe UI", Inter, sans-serif;
   --mono: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  /* the spacing every content pane pads from, on all four sides (pm#102, pm#103) */
+  --pane-y: .75rem; --pane-x: 1rem;
   background: var(--bg); color: var(--ink); font: 14px/1.45 var(--sans); overflow: hidden;
 }
-@media (prefers-color-scheme: light) { body.prb { --code-bg: color-mix(in srgb, var(--bg) 35%, #fff 65%) } }
 /* links mixed toward the ink: the bare accent reads at about 2.3:1 on the dark panels, under AA */
 a { color: color-mix(in srgb, var(--accent) 45%, var(--ink)); text-underline-offset: 2px }
 code { font-family: var(--mono); font-size: .9em }
@@ -25,6 +24,9 @@ button { font: inherit; color: inherit }
 
 /* The app fills the window and ignores body padding, so Live's bottom room never pushes the status bar off. */
 .app { position: fixed; inset: 0; display: grid; grid-template-rows: auto 1fr auto; min-height: 0 }
+/* the lifecycle bar (shared/lifecycle.css, never restyled here) takes its own row under the bar when the source names a stage */
+.app:has(> .lcwrap) { grid-template-rows: auto auto 1fr auto }
+.lcwrap { padding: .45rem .8rem 0; background: var(--panel); border-bottom: 1px solid var(--line) }
 
 /* ── top bar ── */
 .bar { display: flex; align-items: center; gap: .6rem; padding: .45rem .8rem; background: var(--panel); border-bottom: 1px solid var(--line); min-width: 0 }
@@ -38,6 +40,7 @@ button { font: inherit; color: inherit }
 .btn { padding: .28rem .7rem; border: 1px solid var(--line); border-radius: 6px; background: var(--bg); cursor: pointer; font-size: .85rem }
 .btn:hover { border-color: var(--accent) }
 .pill { display: inline-flex; align-items: center; gap: .3rem; padding: .1rem .55rem; border-radius: 999px; border: 1px solid var(--line); font-size: .78rem; text-decoration: none; color: var(--ink); white-space: nowrap }
+.pill[hidden] { display: none }
 .pill.ok { border-color: var(--ok); color: var(--ok) }
 .pill.warn { border-color: var(--warn); color: var(--warn) }
 .pill.bad { border-color: var(--bad); color: var(--bad) }
@@ -52,10 +55,14 @@ button { font: inherit; color: inherit }
 #viewAs button { font-size: .8rem; padding: .15rem .65rem }
 body.view-author #viewAs [data-view-as="author"], body.view-review #viewAs [data-view-as="review"] { background: var(--hl); color: var(--ink); font-weight: 600 }
 .side, .panel { overflow: auto; background: color-mix(in srgb, var(--panel) 60%, var(--bg)); min-height: 0 }
-.side { border-right: 1px solid var(--line); overflow-x: hidden }
+.side { border-right: 1px solid var(--line); overflow-x: hidden; padding: 0 var(--pane-x) var(--pane-y) }
+.side > .sec-h { margin: 0 calc(-1 * var(--pane-x)) }
 .panel { border-left: 1px solid var(--line) }
 .sec-h { position: sticky; top: 0; z-index: 2; display: flex; align-items: baseline; gap: .5rem; padding: .55rem .8rem .4rem; background: inherit; font-size: .72rem; font-weight: 700; letter-spacing: .07em; text-transform: uppercase; color: var(--dim) }
 .sec-h .n { margin-left: auto; font-weight: 500; letter-spacing: 0; text-transform: none }
+.sec-h .collapse-all { display: inline-flex; align-items: center; justify-content: center; width: 1.5rem; height: 1.5rem; padding: 0; border: 1px solid transparent; border-radius: 4px; background: none; color: var(--dim); cursor: pointer; align-self: center }
+.sec-h .collapse-all:hover { color: var(--ink); border-color: var(--line) }
+.sec-h .collapse-all:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px }
 
 /* the right panel folds away, and the editor takes its width */
 body.panel-off .ide { grid-template-columns: 52px minmax(200px, 270px) minmax(0, 1fr) 0px }
@@ -64,25 +71,27 @@ body.panel-off .panel { opacity: 0; visibility: hidden; overflow: hidden; transi
 @media (prefers-reduced-motion: reduce) { .ide, .ide > .panel, body.panel-off .panel { transition: none } }
 
 /* file tree */
-.tree { list-style: none; margin: 0; padding: 0 0 .6rem; font-size: .86rem }
-.tree li { list-style: none }
-.tree .dir, .tree .file { display: flex; align-items: center; gap: .35rem; width: 100%; padding: .16rem .6rem .16rem calc(.6rem + var(--depth, 0) * .85rem); border: 0; background: none; text-align: left; cursor: pointer; white-space: nowrap }
-.tree .dir { color: var(--dim) }
-.tree .dir::before { content: "▾"; font-size: .7rem; width: .7rem }
-.tree .dir.shut::before { content: "▸" }
-.tree .file:hover, .tree .dir:hover { background: var(--hl) }
-.tree .file.on { background: var(--hl); box-shadow: inset 2px 0 var(--accent) }
-.tree .file .fn { overflow: hidden; text-overflow: ellipsis; min-width: 0 }
 .tree .file.viewed .fn { color: var(--dim); text-decoration: line-through; text-decoration-color: color-mix(in srgb, var(--dim) 60%, transparent) }
-.tree .st { flex: none; width: 1rem; font: 700 .72rem var(--mono); text-align: center }
-.st.M { color: var(--warn) } .st.A { color: var(--ok) } .st.D { color: var(--bad) } .st.R { color: var(--accent) }
-.tree .meta { margin-left: auto; display: flex; gap: .3rem; flex: none; font: .72rem var(--mono) }
+/* one hue per kind of change, pulled toward the ink so the letter holds AA on either theme */
+.st.A, .kc.A { --k: var(--ok) } .st.M, .kc.M { --k: var(--warn) } .st.D, .kc.D { --k: var(--bad) } .st.R, .kc.R { --k: var(--accent) } .st.V, .kc.V { --k: color-mix(in srgb, var(--accent) 50%, var(--bad)) }
+.st.A, .st.M, .st.D, .st.R, .st.V { color: color-mix(in srgb, var(--k) 72%, var(--ink)) }
+.tree .file.renamed, .tree .file.moved { align-items: flex-start }
+/* --dim alone drops under AA on the highlighted row and in some project themes; pulled toward the ink it holds 4.5:1 everywhere */
+.tree .file .from { display: block; overflow: hidden; text-overflow: ellipsis; font: 400 .72rem var(--mono); color: color-mix(in srgb, var(--dim) 60%, var(--ink)) }
+/* the name and its numbers dim, the marker keeps full contrast */
+.tree .file.deleted .fn, .tree .file.deleted .meta { opacity: .72 }
+.tree .file.deleted .fn { text-decoration: line-through; text-decoration-color: color-mix(in srgb, var(--k, var(--bad)) 70%, transparent) }
+.sec-h.files { flex-wrap: wrap }
+.kinds { display: flex; flex-wrap: wrap; gap: .25rem; width: 100%; letter-spacing: 0; text-transform: none }
+.kc { padding: .05rem .45rem; border: 1px solid color-mix(in srgb, var(--k) 55%, var(--line)); border-radius: 999px; background: none; cursor: pointer; font: 600 .72rem var(--sans); color: color-mix(in srgb, var(--k) 72%, var(--ink)) }
+.kc:hover { background: var(--hl) }
+.kc.on { background: color-mix(in srgb, var(--k) 22%, transparent); border-color: var(--k); color: var(--ink) }
 .add { color: var(--ok) } .del { color: var(--bad) }
 .badge { padding: 0 .35rem; border-radius: 999px; font: 700 .68rem/1.4 var(--sans); background: var(--line); color: var(--ink) }
 .badge.critical { background: #7a0f1f; color: #fff; box-shadow: 0 0 0 1px var(--bad) } .badge.high { background: var(--bad); color: #fff } .badge.medium { background: var(--warn); color: #000 } .badge.low { background: var(--accent); color: #fff } .badge.nit { background: var(--idle); color: #fff }
 .badge.me { background: none; border: 1px solid var(--accent); color: var(--accent) }
 .tree .changed .fn { color: var(--ink); font-weight: 600 }
-.filter { display: block; width: calc(100% - 1.6rem); margin: 0 .8rem .4rem; padding: .3rem .5rem; border: 1px solid var(--line); border-radius: 6px; background: var(--bg); color: var(--ink); font: .85rem var(--sans) }
+.filter { display: block; width: 100%; margin: 0 0 .4rem; padding: .3rem .5rem; border: 1px solid var(--line); border-radius: 6px; background: var(--bg); color: var(--ink); font: .85rem var(--sans) }
 .commit { padding: .45rem .8rem; border-bottom: 1px solid var(--line); font-size: .85rem }
 .commit code { color: var(--accent) }
 .commit .who { color: var(--dim); font-size: .78rem }
@@ -96,39 +105,26 @@ body.panel-off .panel { opacity: 0; visibility: hidden; overflow: hidden; transi
 .tab .x:hover { background: var(--hl); opacity: 1 }
 .crumbs { display: flex; align-items: center; gap: .6rem; padding: .3rem .8rem; font: .8rem var(--mono); color: var(--dim); border-bottom: 1px solid var(--line); min-height: 1.9rem; flex-wrap: wrap }
 .crumbs .sp { flex: 1 }
+.crumbs .hpath { flex: 0 1 auto; min-width: 0; max-width: 100%; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; direction: rtl; text-align: left }
+.crumbs .hdir { color: var(--dim) }
+.crumbs .hbase { color: var(--ink); font-weight: 700 }
 .crumbs .chip { white-space: nowrap; font-family: var(--sans) }
 .crumbs label { font-family: var(--sans); display: inline-flex; gap: .3rem; align-items: center; cursor: pointer }
 .seg { display: inline-flex; border: 1px solid var(--line); border-radius: 6px; overflow: hidden; font-family: var(--sans) }
 .seg button { padding: .1rem .55rem; border: 0; background: none; cursor: pointer; font-size: .78rem; color: var(--dim) }
 .seg button.on { background: var(--hl); color: var(--ink) }
-.view { overflow: auto; min-height: 0; position: relative }
+.view { overflow: auto; min-height: 0; position: relative; padding: var(--pane-y) var(--pane-x) }
 
 /* diff table */
 table.diff { width: 100%; border-collapse: collapse; table-layout: fixed; font: 12.5px/1.55 var(--mono) }
 table.diff col.no { width: 3.6rem }
 table.diff td { padding: 0 .6rem; vertical-align: top; white-space: pre-wrap; overflow-wrap: anywhere; tab-size: 4 }
-table.diff td.no { padding: 0 .5rem 0 0; text-align: right; color: var(--idle); user-select: none; cursor: pointer; position: relative; border-right: 1px solid var(--line) }
-table.diff td.no:hover { color: var(--accent) }
-table.diff td.no:hover::before { content: "+"; position: absolute; left: .2rem; top: 0; width: 1rem; height: 1.2rem; border-radius: 3px; background: var(--accent); color: #fff; text-align: center; font-weight: 700; line-height: 1.2rem }
-table.diff td.no:empty { cursor: default } table.diff td.no:empty::before { display: none }
 table.diff tr.a td.R, table.diff tr.m td.R { background: var(--row-add) }
 table.diff tr.a td.no.R, table.diff tr.m td.no.R { background: var(--row-add-strong); color: var(--ink) }
 table.diff tr.d td.L, table.diff tr.m td.L { background: var(--row-del) }
 table.diff tr.d td.no.L, table.diff tr.m td.no.L { background: var(--row-del-strong); color: var(--ink) }
 table.diff tr.a td.L:not(.no), table.diff tr.d td.R:not(.no) { background: repeating-linear-gradient(135deg, transparent 0 6px, color-mix(in srgb, var(--line) 35%, transparent) 6px 7px) }
 table.diff td.L.code { border-right: 1px solid var(--line) }
-/* a selection in progress: a solid accent wash over its own side, drawn over any diff colour, with an accent
-   bar on its line numbers and a frame at its two ends, so the block reads at a glance on green and red rows */
-table.diff td.selc { background: color-mix(in srgb, var(--accent) 38%, var(--code-bg)) !important; color: var(--ink) }
-table.diff td.no.selc { box-shadow: inset 4px 0 var(--accent); font-weight: 700 }
-table.diff td.selTop { border-top: 2px solid var(--accent) }
-table.diff td.selEnd { border-bottom: 2px solid var(--accent) }
-table.diff { user-select: text }
-table.diff.dragging { user-select: none; cursor: ns-resize }
-/* a saved block comment keeps a band on its line numbers */
-table.diff tr.inrange td.no { box-shadow: inset 4px 0 color-mix(in srgb, var(--ok) 70%, var(--ink)) }
-table.diff td.code { cursor: text }
-body.alt-down table.diff td.code { cursor: pointer }
 table.diff tr.flash td { animation: flash 1.6s ease-out }
 @keyframes flash { 0% { background: color-mix(in srgb, var(--accent) 45%, transparent) } }
 table.diff.unified td.code::before { display: inline-block; width: 1ch; margin-left: -1ch; color: var(--dim) }
@@ -142,24 +138,21 @@ tr.note td { padding: .35rem .8rem .5rem; background: var(--bg); font-family: va
 .nfold:hover, .nfold:focus-visible { color: var(--ink); border-color: var(--accent) }
 tr.note:not(.folded) .nfold { float: right; margin: .1rem 0 .2rem .5rem }
 tr.note.folded td { padding: .15rem .8rem }
-/* token colours, prefixed t so they never meet a row class; mixed toward the ink so they hold AA on the code
-   background in both themes. Only comments are grey and italic: nothing else may look like one. */
 table.diff td.code, pre.file { color: var(--ink) }
-.tk { color: color-mix(in srgb, var(--accent) 55%, var(--ink)); font-weight: 600 }
-.ts { color: color-mix(in srgb, var(--ok) 60%, var(--ink)) }
-.tn { color: color-mix(in srgb, var(--warn) 70%, var(--ink)) }
-.tc { color: var(--dim); font-style: italic }
-.tf { color: color-mix(in srgb, #4fb3d9 65%, var(--ink)) }
-.tb { color: color-mix(in srgb, var(--warn) 45%, var(--ink)) }
-.to { color: color-mix(in srgb, var(--ink) 78%, var(--accent)) }
 
 /* a finding or a comment, inline under its line */
 .ann { max-width: 62rem; border: 1px solid var(--line); border-left: 4px solid var(--accent); border-radius: 6px; background: var(--panel); padding: .45rem .7rem; margin: .1rem 0 }
 .ann + .ann { margin-top: .4rem }
+/* a line comment sits in its threads.js mount (#264): the same gap from the card above and below it */
+.ann + .cmount > .cthr > .ann, .cmount + .ann, .cmount + .cmount > .cthr > .ann { margin-top: .4rem }
 .ann.critical { border-left-color: #7a0f1f; border-left-width: 5px } .ann.high { border-left-color: var(--bad) } .ann.medium { border-left-color: var(--warn) } .ann.low { border-left-color: var(--accent) } .ann.nit { border-left-color: var(--idle) }
 .ann.dismissed { opacity: .55 }
 .ann-h { display: flex; align-items: center; gap: .5rem; flex-wrap: wrap }
 .ann-h b { font-weight: 650 }
+/* a header that wraps moves a chip to the next line whole, never squeezes it until its word breaks (draf/t) */
+.ann-h .chip, .ann-h .state-chip { white-space: nowrap; flex-shrink: 0 }
+.ann-h .cx { flex-shrink: 0; width: 1.5rem; height: 1.5rem; border: 1px solid transparent; border-radius: 5px; background: none; color: var(--dim); font-size: 1rem; line-height: 1; cursor: pointer }
+.ann-h .cx:hover, .ann-h .cx:focus-visible { border-color: var(--line); color: var(--ink) }
 .ann-h .who { font-size: .72rem; text-transform: uppercase; letter-spacing: .06em; color: var(--dim) }
 .ann .body > :first-child { margin-top: .3rem } .ann .body > :last-child { margin-bottom: 0 }
 .ann .body p { margin: .35rem 0 }
@@ -276,6 +269,8 @@ pre.file { margin: 0; font: 12.5px/1.55 var(--mono); counter-reset: ln }
 .toast { position: fixed; left: 50%; bottom: 2.6rem; transform: translateX(-50%) translateY(1rem); opacity: 0; padding: .45rem .9rem; border-radius: 8px; background: var(--ink); color: var(--bg); font-size: .85rem; transition: .2s; pointer-events: none; z-index: 70 }
 .toast.show { opacity: 1; transform: translateX(-50%) }
 .errs { display: none; position: fixed; top: 3rem; left: 1rem; right: 1rem; z-index: 80; padding: .6rem .8rem; background: var(--bad); color: #fff; font: .8rem var(--mono); white-space: pre-wrap; border-radius: 6px }
+.errs-x{float:right;margin:0 0 0 1rem;padding:0 .3rem;background:none;border:0;color:inherit;font:inherit;font-size:1rem;line-height:1;cursor:pointer}
+.errs-x:focus-visible{outline:2px solid #fff;outline-offset:2px}
 
 /* narrow screens: one column, the side and the panel above and below the editor */
 @media (max-width: 900px) {
@@ -317,10 +312,17 @@ pre.file { margin: 0; font: 12.5px/1.55 var(--mono); counter-reset: ln }
 textarea.edit-text { width: 100%; min-height: 6rem; font: inherit; font-size: .9rem }
 .body.edited .mine-text { white-space: pre-wrap; font: inherit; margin: .3rem 0 0 }
 
-/* severity picker: a badge that opens a list, nit to critical */
-select.sev { appearance: none; -webkit-appearance: none; border: 0; cursor: pointer; padding: 0 .45rem; margin-right: .35rem }
-select.sev.none { background: transparent; color: var(--ink); box-shadow: inset 0 0 0 1px var(--line) }
-select.sev option { background: var(--bg, #fff); color: var(--ink) }
+/* severity picker: a badge button that opens a small list beside it, inside its box, nit to critical */
+.sevp { position: relative; display: inline-flex; margin-right: .35rem }
+button.sev { border: 0; cursor: pointer }
+button.sev.none { background: transparent; color: var(--ink); box-shadow: inset 0 0 0 1px var(--line) }
+button.sev:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px }
+.sev-pop { position: absolute; top: calc(100% + .25rem); left: 0; z-index: 30; display: flex; flex-direction: column; gap: .2rem; min-width: 8.5rem; padding: .3rem; background: var(--panel, var(--bg, #fff)); color: var(--ink); border: 1px solid var(--line); border-radius: 6px; box-shadow: 0 6px 18px rgba(0, 0, 0, .3) }
+.sev-opt { display: flex; align-items: center; gap: .45rem; width: 100%; padding: .2rem .45rem; border: 1px solid transparent; border-radius: 4px; background: transparent; color: var(--ink); font: inherit; font-size: .85rem; text-align: left; cursor: pointer }
+.sev-opt::before { content: ""; flex: none; width: .65rem; height: .65rem; border-radius: 2px; box-shadow: inset 0 0 0 1px var(--line) }
+.sev-opt.critical::before { background: #7a0f1f; box-shadow: 0 0 0 1px var(--bad) } .sev-opt.high::before { background: var(--bad) } .sev-opt.medium::before { background: var(--warn) } .sev-opt.low::before { background: var(--accent) } .sev-opt.nit::before { background: var(--idle) }
+.sev-opt:hover, .sev-opt:focus-visible { border-color: var(--accent); outline: none }
+.sev-opt.on { border-color: var(--line); font-weight: 600 }
 
 /* go to definition: the panel a Ctrl+click on a name opens, from the SCIP index */
 td.code.xhover { cursor: pointer }
@@ -330,3 +332,60 @@ td.code.xhover { cursor: pointer }
 .xref .xs { margin-top: .4rem; font-size: .7rem; text-transform: uppercase; letter-spacing: .06em; color: var(--dim) }
 .xref ul.xl { margin: .15rem 0 0; padding-left: 1rem } .xref .xl { margin-top: .15rem }
 .xhint { margin: .8rem 2rem 0; font-size: .82rem }
+.xref .xsig { margin: .35rem 0 0; padding: .3rem .45rem; border-radius: 4px; background: var(--bg); font: .78rem/1.4 var(--mono, monospace); white-space: pre-wrap; overflow-wrap: anywhere }
+.xref .xdoc { margin-top: .35rem; white-space: pre-wrap; overflow-wrap: anywhere }
+.xref a[data-xgo]:focus { outline: 2px solid var(--accent); outline-offset: 1px; border-radius: 3px }
+.xhov { pointer-events: none; max-height: 40vh }
+.xsearch { left: 50%; top: 12vh; transform: translateX(-50%); width: min(40rem, 92vw); max-height: 70vh }
+.xsearch input { width: 100%; box-sizing: border-box; padding: .4rem .5rem; border: 1px solid var(--line); border-radius: 4px; background: var(--bg); color: var(--ink); font: inherit }
+.xsearch ul.xres { list-style: none; padding: 0 } .xsearch ul.xres li { margin: .1rem 0 } .xsearch ul.xres a { display: block; padding: .15rem .3rem; text-decoration: none }
+.bar .btn.off { opacity: .6; cursor: default }
+/* a bar carrying the batch pill and Next in batch: the title keeps room to be read, the bar wraps rather than cut it */
+.bar:has(.batchp) { flex-wrap: wrap; row-gap: .35rem }
+.bar:has(.batchp) .ttl { flex: 1 1 28ch; min-width: 24ch; display: flex; align-items: baseline; gap: .5rem; overflow: hidden }
+.bar:has(.batchp) .name { min-width: 18ch }
+
+/* the plan step (Implementation board): one card per accepted file, its status read off the branch */
+.plan-cards{list-style:none;padding:0;margin:1rem 0;display:grid;gap:.6rem}
+.pc{border:1px solid var(--line);border-left:4px solid var(--idle);border-radius:6px;padding:.55rem .75rem;background:var(--panel)}
+.pc.ps-in-branch{border-left-color:var(--accent)}
+.pc.ps-tested{border-left-color:var(--warn)}
+.pc.ps-passing{border-left-color:var(--ok)}
+.pc.ps-failing{border-left-color:var(--bad)}
+.pc-h{display:flex;align-items:center;gap:.6rem;flex-wrap:wrap}
+.pc-path,.pc-test{font-family:var(--mono);font-size:.9em;background:none;border:0;padding:0;color:var(--ink);cursor:pointer;text-align:left}
+button.pc-path:hover,button.pc-test:hover{text-decoration:underline}
+.pc-path.dim,.pc-test.dim{cursor:default;color:var(--dim)}
+.pc-t,.pc-r,.pc-ledger{margin-top:.3rem;font-size:.85em}
+.pc .iface{font-family:var(--mono);font-size:.8em;color:var(--accent)}
+.pst{display:inline-block;font-size:.75em;font-weight:600;padding:.1rem .45rem;border-radius:999px;border:1px solid currentColor;color:var(--idle);white-space:nowrap}
+.pst.ps-in-branch{color:var(--accent)}
+.pst.ps-tested{color:var(--warn)}
+.pst.ps-passing{color:var(--ok)}
+.pst.ps-failing{color:var(--bad)}
+
+/* the IDE without a pull request (pr/Ide.ts, #231): the editor and the tree, no review around them */
+.ide-only .acts [data-tab-go="overview"], .ide-only .acts [data-view="files"], .ide-only .acts [data-view="commits"], .ide-only #panel, .ide-only #panelToggle, .ide-only #copyAll, .ide-only #reset { display: none }
+.ide-only .ide { grid-template-columns: 52px minmax(200px, 300px) minmax(0, 1fr) 0px }
+.ide-home { padding: 1.5rem 2rem; max-width: 46rem }
+.ide-home h2 { margin: 0 0 .6rem }
+.bar .back { font-weight: 600 }
+tr.flash.span td.code { background: color-mix(in srgb, var(--accent, #6aa0ff) 18%, transparent) }
+
+/* the Batch view (batch:): every PR of the batch by lane, in the side panel the Files tree uses */
+.batchlist { font-size: .8rem; padding-bottom: .4rem }
+.batchlist h4 { margin: .6rem .1rem .25rem; font-size: .7rem; text-transform: uppercase; letter-spacing: .04em; color: var(--dim); display: flex; justify-content: space-between }
+.batchlist ul { list-style: none; margin: 0; padding: 0 }
+.br-item { display: grid; grid-template-columns: auto 1fr; grid-template-areas: "n t" "v ci"; gap: .05rem .45rem; padding: .3rem .45rem; border-radius: 6px; color: var(--ink); text-decoration: none; border-left: 3px solid transparent }
+.br-item b { grid-area: n; font-variant-numeric: tabular-nums }
+.br-item .br-t { grid-area: t; overflow: hidden; text-overflow: ellipsis; white-space: nowrap }
+.br-item .br-v { grid-area: v; color: var(--dim) }
+.br-item .br-ci { grid-area: ci; color: var(--dim); justify-self: end }
+.br-item .ok { color: var(--ok) } .br-item .bad { color: var(--bad) } .br-item .warn { color: var(--warn) }
+a.br-item:hover { background: color-mix(in srgb, var(--accent) 10%, transparent) }
+.br-item:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px }
+.br-item.off { opacity: .55; cursor: default }
+.br-item.cur { background: color-mix(in srgb, var(--accent) 16%, transparent); border-left-color: var(--accent); font-weight: 600 }
+.pill.stackl { border-color: var(--accent); color: color-mix(in srgb, var(--accent) 45%, var(--ink)) }
+.pill.stackl.off { opacity: .6; border-style: dashed }
+#backToBatch { white-space: nowrap }

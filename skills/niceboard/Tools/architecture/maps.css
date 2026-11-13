@@ -1,0 +1,84 @@
+/* The navigable C4 maps (maps.ts, maps.js), shared by the Architecture and CodeExplain boards; every colour is a project theme token. */
+/* a diagram: its title and ⤢ zoom, then the figure Board.ts draws (light and dark SVGs, copy, caption) */
+.map{margin:1.2rem 0 2rem;scroll-margin-top:5rem}
+.maphead{display:flex;align-items:center;justify-content:space-between;gap:.6rem}
+.maphead h3{margin:0;font-size:1rem}
+.figwrap{position:relative;margin:.5rem 0 0;padding:.8rem .8rem .5rem;border:1px solid var(--line);border-radius:8px;background:var(--panel)}
+.figwrap figcaption{color:var(--dim);font-size:.85rem;margin-top:.4rem}
+.figwrap .fn{display:inline-block;min-width:1.4rem;height:1.4rem;line-height:1.3rem;text-align:center;border:1px solid var(--dim);border-radius:50%;font-size:.75rem;margin-right:.45rem}
+.figwrap .figtools{display:flex;justify-content:flex-end;gap:.4rem;margin:0 0 .4rem}
+.fig{overflow-x:auto;text-align:center;border-radius:6px;cursor:default}
+.fig svg{max-width:100%;max-height:40rem;width:auto;height:auto}
+.fig .m-dark{display:none}
+html.dark .fig .m-dark{display:block}html.dark .fig .m-light{display:none}
+/* every box is a button to its spec; the open one is ringed in every diagram it appears in */
+.fig svg g[id*="-flowchart-"]{cursor:pointer}
+.fig svg g[id*="-flowchart-"]:hover{filter:drop-shadow(0 0 3px var(--accent))}
+.fig svg g.sel{filter:drop-shadow(0 0 2px var(--warn)) drop-shadow(0 0 8px var(--warn))}
+/* the thick outline of a ringed box is in each SVG's own style (Architecture.ts C4_RULES), where it can outrank the kind fills */
+@media (prefers-reduced-motion:no-preference){.fig svg g.sel{animation:selpulse 1.2s ease-out 2}}
+@keyframes selpulse{50%{filter:drop-shadow(0 0 4px var(--warn)) drop-shadow(0 0 22px var(--warn))}}
+
+/* pm#71, pm#72: a map keeps the diagram at its natural size (text at the size it was drawn) and pans and
+   zooms in place instead of shrinking it into the column; the panel never squeezes the drawing smaller */
+.map .maphead{flex-wrap:wrap}
+.map .crumbs{display:flex;flex-wrap:wrap;align-items:center;gap:.3rem;font-size:.86rem}
+.map .crumbs .sep{color:var(--dim);margin:0 .15rem}
+.map .crumbs .here{font-weight:700}
+.map .crumbs .crumb{font:inherit;color:var(--accent);background:none;border:0;padding:0;cursor:pointer;text-decoration:underline}
+.mapctl{display:flex;gap:.3rem}.mapctl .btn{min-width:2rem;padding:.15rem .5rem}
+.map .figwrap{padding:.4rem}
+.map .fig{overflow:hidden;max-height:72vh;text-align:left;touch-action:none;cursor:grab;outline:none;border-radius:6px;-webkit-user-select:none;user-select:none}
+body.map-dragging{-webkit-user-select:none;user-select:none}
+.map .fig:focus-visible{box-shadow:0 0 0 2px var(--accent)}
+.map .fig:active{cursor:grabbing}
+.map .fig>div{transform:translate(var(--x,0px),var(--y,0px)) scale(var(--z,1));transform-origin:0 0;width:max-content}
+.map .fig svg{max-width:none;max-height:none}
+.map .figwrap figcaption{display:none}
+/* C4 notation from the theme: people and containers in the accent, externals grey and dashed, stores as cylinders */
+.fig svg g.k_person :is(path,rect,circle,polygon,ellipse){fill:color-mix(in srgb,var(--accent) 48%,var(--panel))!important;stroke:var(--accent)!important;stroke-width:2px}
+.fig svg :is(g.k_service,g.k_module,g.k_ui,g.k_store) :is(path,rect,polygon,ellipse){fill:color-mix(in srgb,var(--accent) 26%,var(--panel))!important;stroke:var(--accent)!important}
+.fig svg g.k_external :is(path,rect,polygon){fill:color-mix(in srgb,var(--dim) 32%,var(--panel))!important;stroke:var(--dim)!important;stroke-dasharray:6 4}
+/* Mermaid sizes each label box once, at build time, from its own font metrics: a label drawn a hair wider here spills, never clips */
+.fig svg foreignObject{overflow:visible}
+.fig svg .nodeLabel,.fig svg .nodeLabel b{color:var(--ink)!important}
+.fig svg .c4t{font-size:.82em;opacity:.85}
+.fig svg .c4d{display:inline-block;max-width:16em;font-size:.78em;line-height:1.25;color:var(--dim);white-space:normal}
+.fig svg .cluster :is(rect,path){fill:transparent!important;stroke:var(--dim)!important;stroke-dasharray:7 5}
+/* a cluster's hatch (its first path, rough.js) would bury the boxes and the title under noise */
+.fig svg .cluster path:where(:first-child:not(:last-child)){stroke:transparent!important}
+.fig svg .cluster-label,.fig svg .cluster .nodeLabel{color:var(--dim)!important;font-weight:700}
+.fig svg .edgeLabel,.fig svg .edgeLabel p,.fig svg .edgeLabel span{background:var(--panel)!important;color:var(--ink)!important;font-size:13px}
+.fig svg g[tabindex]:focus{outline:none}.fig svg g[tabindex]:focus-visible{filter:drop-shadow(0 0 3px var(--accent))}
+/* ▸ a box that holds a deeper level */
+.fig svg .drillb{cursor:pointer}
+.fig svg .drillb circle{fill:var(--accent)!important;stroke:var(--bg)!important;stroke-width:2!important}
+.fig svg .drillb text{fill:var(--bg)!important;font:700 13px system-ui,sans-serif}
+/* the legend: one swatch per shape the level draws */
+.legend{display:flex;flex-wrap:wrap;gap:.4rem .9rem;margin:.4rem .2rem 0;font-size:.76rem;color:var(--dim)}
+.legend .lg{display:inline-flex;align-items:center;gap:.35rem}
+.legend .sw{display:inline-block;width:1.1rem;height:.75rem;border:1.5px solid var(--accent);border-radius:3px;background:color-mix(in srgb,var(--accent) 16%,var(--panel))}
+.legend .sw.k-person{border-radius:999px;background:color-mix(in srgb,var(--accent) 34%,var(--panel))}
+.legend .sw.k-external{border-color:var(--dim);border-style:dashed;background:color-mix(in srgb,var(--dim) 20%,var(--panel))}
+.legend .sw.k-store{border-radius:40%/30%}
+.legend .sw.bnd{background:transparent;border:1.5px dashed var(--dim)}
+.legend .dsw{display:inline-grid;place-items:center;width:1rem;height:1rem;border-radius:50%;background:var(--accent);color:var(--bg);font-size:.7rem}
+/* ⤢ full page: the same map over the page, the panel floating above it (pm#78) */
+/* full page means the whole screen: the map fills every row the head and legend leave, whatever the diagram's own size */
+.map.full{position:fixed;inset:0;z-index:300;margin:0;padding:.8rem 1rem;background:var(--bg);overflow:auto;display:flex;flex-direction:column}
+.map.full>.lvl:not([hidden]),.map.full .figwrap{flex:1 1 auto;display:flex;flex-direction:column;min-height:0}
+.map.full .fig{flex:1 1 auto;min-height:12rem;max-height:none}
+body.map-full{overflow:hidden}
+/* pm#88: over a full-page map the panel is capped to the viewport and scrolls on its own; its wheel never reaches the map */
+body.map-full .panel:not([hidden]){position:fixed;top:.8rem;right:.8rem;bottom:.8rem;width:min(26rem,90vw);max-height:calc(100vh - 1.6rem);overflow-y:auto;overscroll-behavior:contain;z-index:310;box-shadow:0 8px 32px rgba(0,0,0,.45)}
+/* #235: what the design changes (the swatches outrank a theme rule on .legend i, as nondominium.css has in light). The marks on the boxes and arrows are in each SVG's own style (maps.ts C4_RULES);
+   here, their legend swatches and the two filtered views: current hides what is new, change fades what stays */
+.map .legend i.sw.ch-new{background:transparent;border:2.5px solid var(--ok)}
+.map .legend i.sw.ch-modified{background:transparent;border:2.5px dashed var(--warn)}
+.map .legend i.sw.ch-removed{background:transparent;border:2.5px dotted var(--bad);opacity:.7}
+.chgseg{display:inline-flex;gap:0;margin-left:auto;margin-right:.6rem}
+.chgseg .btn{border-radius:0;padding:.15rem .55rem}.chgseg .btn:first-child{border-radius:6px 0 0 6px}.chgseg .btn:last-child{border-radius:0 6px 6px 0}
+.chgseg .btn.on{background:var(--accent);color:var(--bg);border-color:var(--accent)}
+body.show-now .fig svg :is(g.ch_new,path.ch_new,g.label.ch_new){display:none}
+body.show-now .fig svg g.edgeLabel:has(> g.label.ch_new){display:none}
+body.show-change .fig svg g.node:not(.ch_new,.ch_modified,.ch_removed),body.show-change .fig svg path.flowchart-link:not(.ch_new,.ch_modified,.ch_removed),body.show-change .fig svg g.edgeLabel:not(:has(> g.label:is(.ch_new,.ch_modified,.ch_removed))){opacity:.18}

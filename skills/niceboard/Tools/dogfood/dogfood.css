@@ -1,0 +1,55 @@
+/* dogfood/dogfood.css: the Dogfooding board over shared/spec.css; every colour is a theme token. Severity is encoded
+   twice, as a chip's word and as its colour, so it survives greyscale. */
+.dogfood main{max-width:104rem;margin:0 auto;padding:1rem 1.2rem 4rem}
+.dogfood .kicker{text-transform:uppercase;letter-spacing:.08em;font-size:.75rem;color:var(--accent);font-weight:700}
+.dogfood h2{font-size:1.15rem;margin:1.8rem 0 .6rem;padding-bottom:.3rem;border-bottom:1px solid var(--line)}
+.dogfood #answer{margin:1rem 0;padding:.8rem 1rem;border-radius:8px;border:1px solid var(--line);border-left-width:5px;background:var(--panel);font-size:1.05rem}
+.dogfood #answer.ready{border-color:var(--ok)}.dogfood #answer.ready b{color:var(--ok)}
+.dogfood #answer.blocked{border-color:var(--bad)}.dogfood #answer.blocked b{color:var(--bad)}
+.dogfood #identity dl{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(14rem,100%),1fr));gap:.5rem 1rem;margin:0;padding:.7rem 1rem;border:1px solid var(--line);border-radius:8px;background:var(--panel)}
+.dogfood #identity dt{font:.68rem var(--mono);text-transform:uppercase;letter-spacing:.06em;color:var(--dim)}
+.dogfood #identity dd{margin:0;font-size:.88rem;overflow-wrap:anywhere}
+.dogfood .caveats{margin:.5rem 0 0;padding:.5rem 1rem .5rem 1.8rem;border-left:3px solid var(--warn);background:var(--panel);border-radius:0 8px 8px 0;font-size:.86rem}
+.dogfood .chip{display:inline-block;font:.72rem var(--mono);padding:.05rem .45rem;border:1px solid currentColor;border-radius:999px;background:transparent;color:var(--dim);white-space:nowrap}
+.dogfood .v-pass,.dogfood .s-fixed{color:var(--ok)}.dogfood .v-fail,.dogfood .v-error,.dogfood .t-blocker,.dogfood .s-regressed{color:var(--bad)}
+.dogfood .v-partial,.dogfood .t-major,.dogfood .s-new{color:var(--warn)}.dogfood .v-blocked,.dogfood .t-minor,.dogfood .s-open{color:var(--dim)}
+.dogfood .t-blocker{font-weight:700}
+.dogfood .filters{display:flex;flex-wrap:wrap;gap:.4rem 1rem;align-items:center;margin:.3rem 0 .6rem}
+.dogfood .facet{display:inline-flex;flex-wrap:wrap;gap:.3rem;align-items:center}.dogfood .facet b{font:.7rem var(--mono);text-transform:uppercase;color:var(--dim);margin-right:.2rem}
+.dogfood button.chip{cursor:pointer}.dogfood button.chip.on{background:color-mix(in srgb,currentColor 18%,transparent);color:var(--ink);border-color:var(--accent)}
+.dogfood .chip .n{opacity:.7}
+.dogfood .tablewrap{overflow-x:auto;border:1px solid var(--line);border-radius:8px;background:var(--panel)}
+.dogfood table{border-collapse:collapse;width:100%;font-size:.88rem}
+.dogfood th,.dogfood td{text-align:left;padding:.45rem .6rem;border-bottom:1px solid var(--line);vertical-align:top;overflow-wrap:anywhere}
+.dogfood th{font:.68rem var(--mono);text-transform:uppercase;letter-spacing:.06em;color:var(--dim)}
+.dogfood td.num{font-family:var(--mono);font-size:.8rem;white-space:nowrap}
+.dogfood tr:target{outline:2px solid var(--accent)}
+.dogfood .sid{font-size:.75rem;color:var(--dim)}
+.dogfood .anchor{font-size:.8rem}
+.dogfood details summary{cursor:pointer;color:var(--dim);font-size:.8rem}
+.dogfood .asserts{margin:.3rem 0;padding-left:1.1rem;font-size:.8rem}.dogfood .asserts .ok{color:var(--ok)}.dogfood .asserts .bad{color:var(--bad)}
+.dogfood .asserts li>*{color:var(--ink)}
+.dogfood .err{color:var(--bad);font-size:.82rem}
+.dogfood .cols{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(34rem,100%),1fr));gap:0 1.6rem}
+.dogfood .finding{padding:.7rem .9rem;margin:.6rem 0;border:1px solid var(--line);border-left-width:4px;border-radius:8px;background:var(--panel)}
+.dogfood .finding[data-tier=blocker]{border-left-color:var(--bad)}.dogfood .finding[data-tier=major]{border-left-color:var(--warn)}.dogfood .finding[data-tier=minor]{border-left-color:var(--dim)}
+.dogfood .finding:target{outline:2px solid var(--accent)}
+.dogfood .ftop{display:flex;flex-wrap:wrap;gap:.35rem;align-items:center}.dogfood .ftop .sc{margin-left:auto;font-size:.75rem}
+.dogfood .finding h3{margin:.4rem 0 .2rem;font-size:1rem}
+.dogfood .mech{margin:.2rem 0;font-size:.9rem}
+.dogfood .evidence{font:.8rem/1.45 var(--mono);background:var(--bg);border:1px solid var(--line);border-radius:6px;padding:.5rem .6rem;white-space:pre-wrap;word-break:break-word;margin:.4rem 0}
+.dogfood .evidence b{display:block;font-weight:400;font-size:.65rem;text-transform:uppercase;letter-spacing:.06em;color:var(--dim)}
+.dogfood .shots{display:grid;grid-template-columns:repeat(auto-fill,minmax(12rem,1fr));gap:.6rem;margin:.4rem 0}
+.dogfood figure.shot{margin:0}.dogfood figure.shot img{display:block;max-width:100%;width:auto;height:auto;max-height:22rem;border:1px solid var(--line);border-radius:4px;background:var(--bg)}
+.dogfood figure.shot figcaption{font:.72rem var(--mono);color:var(--dim);margin-top:.25rem}
+.dv-cam img{display:block;max-width:none;height:auto}
+.dogfood .picks{display:flex;flex-wrap:wrap;gap:.35rem;margin:.5rem 0 .3rem}
+.dogfood .pick{font:inherit;font-size:.82rem;padding:.2rem .6rem;border:1px solid var(--line);border-radius:6px;background:var(--bg);color:var(--ink);cursor:pointer;white-space:nowrap}
+.dogfood .pick:hover{border-color:var(--accent)}.dogfood .pick.on{border-color:var(--accent);background:color-mix(in srgb,var(--accent) 22%,var(--bg));font-weight:600}
+.dogfood .finding[data-picked=notbug]{opacity:.7}
+.dogfood textarea{width:100%;box-sizing:border-box;margin-top:.3rem;padding:.35rem .5rem;border:1px solid var(--line);border-radius:6px;background:var(--bg);color:var(--ink);font:inherit;resize:vertical}
+.dogfood .seen{font-size:.72rem;margin:.3rem 0 0}
+.dogfood .empty{font-style:italic}
+.dogfood .src{color:var(--dim);font-size:.8rem;margin-top:2rem}
+.dogfood .toast{position:fixed;bottom:1rem;left:50%;transform:translateX(-50%);padding:.4rem .8rem;border-radius:6px;background:var(--ink);color:var(--bg);opacity:0;transition:opacity .2s}
+.dogfood .toast.show{opacity:1}

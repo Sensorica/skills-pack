@@ -15,8 +15,11 @@
  */
 import { readFileSync, writeFileSync } from "node:fs"
 import { dirname, join, resolve } from "node:path"
+import { giteaApi, postPending, prState } from "./Gitea.ts"
 import type { PRData } from "./Gather.ts"
 import { DISCLOSURE, disclosed, disclosureFor, loadData, parsePR } from "./PR.ts"
+// the same strip the board runs, one file for both (#438)
+import { stripDisclosure } from "./disclosure.js"
 
 export type Plan = { keep: string[]; verdict?: string; body?: string }
 export type Thread = { id: string; path: string; line: number; startLine?: number; side: "RIGHT" | "LEFT"; body: string; from: string }
@@ -74,13 +77,13 @@ export function threadsOf(src: string, sourcePath: string, plan: Plan): { thread
 
 /** The summary they paste at submit: the disclosure, then their text as they left it on the board. */
 /** The summary without a leading disclosure line, so the line is added once whatever the plan carried. */
-export const bareBody = (body: string | undefined, text = DISCLOSURE) => {
-  const b = (body ?? "").trim()
-  return (b.startsWith(text) ? b.slice(text.length) : b.replace(/^> \*\*AI-assisted analysis\.\*\*[^\n]*\n*/, "")).trim()
-}
+export const bareBody = (body: string | undefined, text = DISCLOSURE): string => stripDisclosure(body ?? "", text)
 /** Why a post must not go out on this plan, before anything touches the forge: a review goes out with a summary or not at all (Format.md, 2026-10-22). */
 export const postStop = (plan: Plan, text = DISCLOSURE) => (bareBody(plan.body, text) ? null : "the plan has no summary body: draft one (board-body) before posting")
 export const bodyOf = (plan: Plan, disclose = true, text = DISCLOSURE) => `${disclose ? text + "\n\n" : ""}${bareBody(plan.body, text)}\n`
+
+/** The summary written back into `board-body` once posted: the disclosure exactly once in scope, never out of it (#438). */
+export const boardBody = (plan: Plan, disclose: boolean, text = DISCLOSURE) => bodyOf(plan, disclose, text).trimEnd()
 
 /** The source with its `board-body` block set to the posted summary, so the board's summary box shows what went out. A `from` already there is kept. */
 export function withBody(src: string, text: string): string {
@@ -107,12 +110,16 @@ if (import.meta.main) {
   if (!src || !planFile) { console.error("usage: bun Publish.ts <source.md> --plan <plan.json> [--post]"); process.exit(64) }
   const sourcePath = resolve(src), plan = JSON.parse(readFileSync(planFile, "utf8")) as Plan
   const { threads, refused, data } = threadsOf(readFileSync(sourcePath, "utf8"), sourcePath, plan)
+  // a local board (gathered with --branch) has no forge PR: nothing to post to, and no call is made
+  if (data.forge === "local") { console.error(`${data.head} is a local branch with no forge PR: open the PR, gather it by number, then publish`); process.exit(2) }
   const [owner, repo] = data.repo.split("/") as [string, string]
   const bodyFile = join(dirname(sourcePath), `pr${data.number}-review-body.md`)
   const disc = disclosureFor(dirname(sourcePath))
-  writeFileSync(bodyFile, bodyOf(plan, argv.includes("--disclosure") || disclosed(data.repo, disc.scope), disc.text))
+  const disclose = argv.includes("--disclosure") || disclosed(data.repo, disc.scope)
+  writeFileSync(bodyFile, bodyOf(plan, disclose, disc.text))
   const stop = argv.includes("--post") ? postStop(plan, disc.text) : null
   if (stop) { console.log(JSON.stringify({ pr: `${data.repo}#${data.number}`, bodyFile, stop }, null, 2)); process.exit(2) }
+  if (data.forge === "gitea" && data.host) await publishGitea(data, threads, refused, plan, bodyFile, sourcePath, argv.includes("--post"), disc.text, disclose)
   const head = (q("query($o:String!,$r:String!,$n:Int!){ repository(owner:$o,name:$r){ pullRequest(number:$n){ id headRefOid reviews(last:30){ nodes{ id state author{login} } } } } }", { o: owner, r: repo, n: data.number }).data.repository.pullRequest) as { id: string; headRefOid: string; reviews: { nodes: { id: string; state: string; author: { login: string } }[] } }
   const me = (gh(["api", "user"]) as { login: string }).login
   const report = { pr: `${data.repo}#${data.number}`, verdict: plan.verdict ?? null, headGathered: data.headSha.slice(0, 8), headNow: head.headRefOid.slice(0, 8), threads: threads.map((t) => ({ id: t.id, at: `${t.path}:${t.startLine ? t.startLine + "-" : ""}${t.line}`, from: t.from })), refused, bodyFile }
@@ -137,6 +144,21 @@ if (import.meta.main) {
   // read back: the pending review must hold exactly what was sent
   const back = q("query($id:ID!){ node(id:$id){ ... on PullRequestReview { state comments(first:100){ totalCount } url } } }", { id: review! }).data.node as { state: string; comments: { totalCount: number }; url: string }
   // what went out is what the board's summary box shows, never a draft only the body file holds
-  writeFileSync(sourcePath, withBody(readFileSync(sourcePath, "utf8"), bareBody(plan.body, disc.text)))
+  writeFileSync(sourcePath, withBody(readFileSync(sourcePath, "utf8"), boardBody(plan, disclose, disc.text)))
   console.log(JSON.stringify({ ...report, review, state: back.state, url: back.url, posted, onForge: back.comments.totalCount, submit: "yours: open the review on GitHub, paste the body file, choose the verdict, submit" }, null, 2))
+}
+
+/** The same steps on Gitea or Forgejo: head check, dry run or post, read back. The user submits on the forge. */
+async function publishGitea(data: PRData, threads: Thread[], refused: { id: string; why: string }[], plan: Plan, bodyFile: string, sourcePath: string, post: boolean, disclosureText?: string, disclose = false): Promise<never> {
+  const [owner, repo] = data.repo.split("/") as [string, string], api = giteaApi(data.host!)
+  const pr = await api(`/repos/${encodeURIComponent(owner)}/${encodeURIComponent(repo)}/pulls/${data.number}`)
+  const headNow: string = pr.head?.sha ?? ""
+  const report = { pr: `${data.repo}#${data.number}`, forge: `gitea ${data.host}`, state: prState(pr), verdict: plan.verdict ?? null, headGathered: data.headSha.slice(0, 8), headNow: headNow.slice(0, 8), threads: threads.map((t) => ({ id: t.id, at: `${t.path}:${t.startLine ? t.startLine + "-" : ""}${t.line}`, from: t.from })), refused, bodyFile }
+  if (headNow !== data.headSha) { console.log(JSON.stringify({ ...report, stop: "the head moved since gathering: re-gather and re-check every anchor before posting" }, null, 2)); process.exit(2) }
+  if (!post) { console.log(JSON.stringify({ ...report, posted: false }, null, 2)); process.exit(0) }
+  if (refused.length) { console.log(JSON.stringify({ ...report, stop: "some items cannot be anchored; fix them on the board first" }, null, 2)); process.exit(2) }
+  const back = await postPending(api, owner, repo, data.number, data.headSha, threads)
+  writeFileSync(sourcePath, withBody(readFileSync(sourcePath, "utf8"), boardBody(plan, disclose, disclosureText)))
+  console.log(JSON.stringify({ ...report, review: back.id, state: back.state, url: back.url, posted: threads.map((t) => ({ id: t.id })), onForge: back.onForge, submit: "yours: open the pending review on Gitea, paste the body file, choose the verdict, submit" }, null, 2))
+  process.exit(back.onForge >= threads.length ? 0 : 1)
 }

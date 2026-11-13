@@ -1,9 +1,10 @@
 import { Window } from "happy-dom"
+import { zIndexes, zIndexOf } from "./shared/stacking.ts"
 import { describe, expect, test } from "bun:test"
 import { mkdtempSync, writeFileSync, mkdirSync, readFileSync, readdirSync } from "node:fs"
 import { homedir, tmpdir } from "node:os"
 import { join } from "node:path"
-import { BoardError, buildBoard, buildPlain, caption, frontmatterTable, handDrawn, isFlowchart, readableLayout, linkCodePaths, linkContext, mermaidBody, needsSketch, parseBoard, relinkSource, toMarkdown } from "./Board.ts"
+import { BoardError, buildBoard, buildBoardWith, buildPlain, diffBuild, manifestPath, readManifest, caption, frontmatterTable, handDrawn, isFlowchart, readableLayout, linkCodePaths, linkContext, mermaidBody, needsSketch, parseBoard, relinkSource, SHARED_JS, toMarkdown } from "./Board.ts"
 
 const SRC = `---
 type: brainstorm
@@ -185,7 +186,7 @@ describe("output", () => {
     const html = buildBoard(parseBoard(src), { out: join(dir, "c.html"), source: "c.md", themeFile: join(dir, "t.css"), noDiagrams: true, noSketch: true })
     const m = /class="btn copysrc" data-src="([^"]+)"/.exec(html)
     expect(Buffer.from(m![1]!, "base64").toString()).toBe("%% caption: M\nerDiagram\n A ||--o{ B : has")
-    const fig = /<figure class="figwrap">([\s\S]*?)<div class="fig"[^>]*data-zoom>/.exec(html)
+    const fig = /<figure class="figwrap"[^>]*>([\s\S]*?)<div class="fig"[^>]*data-zoom>/.exec(html)
     expect(fig![1]).toContain("copysrc")
   })
 
@@ -225,7 +226,9 @@ describe("output", () => {
     const html = buildBoard(b, { out: join(dir, "v.html"), source: "v.md", themeFile: join(dir, "t.css"), noDiagrams: true, noSketch: true })
     expect(html).toContain('data-zoom>')
     expect(html.split(VIEWER_SCRIPT).length).toBe(2)
-    expect(html).not.toContain("dblclick")
+    // a private viewer copy would bring its own dblclick zoom; the only one allowed is the comment box's reset (the comment box)
+    expect(html.match(/dblclick/g)).toHaveLength(1)
+    expect(html).toContain('grip.addEventListener("dblclick"')
   })
 
   test("every inline script of a built board parses", () => {
@@ -453,6 +456,22 @@ describe("comments pinned on the board, in the built page", () => {
     b.click()
     expect(b.querySelector(".l").textContent).toBe("comment on…")
     expect(b.querySelector("kbd").textContent).toBe("c")
+  })
+
+  test("in the comment box Enter and Shift+Enter are a new line and save nothing; Ctrl+Enter and Cmd+Enter save", () => {
+    const w = open(null)
+    w.document.querySelector("#pinMode").click()
+    w.document.querySelector('.sticky[data-k="s1"]').dispatchEvent(new w.MouseEvent("click", { bubbles: true, cancelable: true }))
+    const ta = w.document.querySelector("#pinpop textarea")
+    ta.value = "a note"
+    const enter = (init: object) => { const ev = new w.KeyboardEvent("keydown", { key: "Enter", bubbles: true, cancelable: true, ...init }); ta.dispatchEvent(ev); return ev }
+    const plain = enter({}), shifted = enter({ shiftKey: true })
+    expect(plain.defaultPrevented).toBe(false)
+    expect(shifted.defaultPrevented).toBe(false)
+    expect(w.document.querySelectorAll(".pin").length).toBe(0)
+    expect(w.document.querySelector("#pinpop").classList.contains("on")).toBe(true)
+    expect(enter({ metaKey: true }).defaultPrevented).toBe(true)
+    expect(w.document.querySelectorAll(".pin").length).toBe(1)
   })
 
   test("pick a sticky, write, save: a pin appears, survives a reload, and goes out with the answers", () => {
@@ -893,6 +912,55 @@ describe("live drawer switch and pin anchors, in the built page", () => {
     expect(w.document.body.classList.contains("picking")).toBe(false)
   })
 
+  // Comments must work in full-screen diagrams. In a real browser the viewer's
+  // stage takes pointer capture on pointerdown to pan, and the Pointer Events spec dispatches the click that follows to the
+  // capturing target: the stage, not the node pressed. These replay that order instead of clicking the node directly.
+  function pressAsBrowser(w: any, dv: any, on: any) {
+    const stage = dv.querySelector(".dv-stage")
+    on.dispatchEvent(new w.PointerEvent("pointerdown", { bubbles: true, cancelable: true, pointerId: 1, button: 0 }))
+    stage.dispatchEvent(new w.PointerEvent("pointerup", { bubbles: true, cancelable: true, pointerId: 1, button: 0 }))
+    stage.dispatchEvent(new w.MouseEvent("click", { bubbles: true, cancelable: true }))
+  }
+
+  test("in the full-page viewer, a node picked with a real press (click retargeted to the stage) gets its comment, saved with Ctrl+Enter, kept across close and reopen", () => {
+    const w = open(null)
+    const fig = figure(w, ["Alice", "Bob"])
+    w.document.querySelector("#z1 h2").after(fig)
+    let { dv, parts } = openViewer(w, fig)
+    dv.querySelector(".dv-comment").click()
+    pressAsBrowser(w, dv, parts[1])
+    const pop = w.document.querySelector("#pinpop")
+    expect(pop.classList.contains("on")).toBe(true)
+    const ta = pop.querySelector("textarea")
+    ta.value = "Bob is the wrong actor."
+    ta.dispatchEvent(new w.KeyboardEvent("keydown", { key: "Enter", ctrlKey: true, bubbles: true }))
+    expect(pop.classList.contains("on")).toBe(false)
+    expect(JSON.parse(w.localStorage.getItem(KEY)).pins.map((p: any) => p.a.key)).toEqual(["n:9:Bob#0"])
+    expect(dv.querySelectorAll(".dv-pins .pin").length).toBe(1)
+    dv.dispatchEvent(new w.CustomEvent("dv:close"))
+    dv.querySelector(".dv-cam").innerHTML = ""
+    ;({ dv, parts } = openViewer(w, fig))
+    expect(dv.querySelectorAll(".dv-pins .pin").length).toBe(1)
+  })
+
+  test("in the full-page viewer, a press on the empty stage pins the whole figure", () => {
+    const w = open(null)
+    const fig = figure(w, ["Alice", "Bob"])
+    // a board's figure sits in its frame, figure.figwrap, which is what a whole-figure pin is anchored on
+    const wrap = w.document.createElement("figure")
+    wrap.className = "figwrap"
+    wrap.appendChild(fig)
+    w.document.querySelector("#z1 h2").after(wrap)
+    const { dv } = openViewer(w, fig)
+    dv.querySelector(".dv-comment").click()
+    pressAsBrowser(w, dv, dv.querySelector(".dv-stage"))
+    const pop = w.document.querySelector("#pinpop")
+    expect(pop.classList.contains("on")).toBe(true)
+    pop.querySelector("textarea").value = "this whole diagram is out of date"
+    pop.querySelector('[data-act="save"]').click()
+    expect(JSON.parse(w.localStorage.getItem(KEY)).pins.map((p: any) => p.a.key)).toEqual(["f:9"])
+  })
+
   test("an ephemeral view is marked at a glance: frame class, badge, tab title, and it stores nothing", () => {
     const w = new Window({ url: "http://localhost/x.html?ephemeral" }) as any
     w.document.write(html.replace(/<script[\s\S]*?<\/script>/g, ""))
@@ -1156,8 +1224,8 @@ describe("fenced code in a zone", () => {
     const opts = { out: join(dir, "c.html"), source: "c.md", themeFile: join(dir, "t.css"), noDiagrams: true, noSketch: true }
     const withCode = buildBoard(parseBoard("# T\n\n## Z\n\n```markdown\nHello\n```\n"), opts)
     expect(withCode).toContain('<div class="code"><button class="copy" type="button">Copy</button><pre><code class="lang-markdown">')
-    expect(withCode.match(/document\.querySelectorAll\("button\.copy"\)/g)?.length).toBe(1)
-    expect(buildBoard(parseBoard("# T\n\n## Z\n\nplain\n"), opts)).not.toContain('querySelectorAll("button.copy")')
+    expect(withCode.match(/closest\("button\.copy"\)/g)?.length).toBe(1)
+    expect(buildBoard(parseBoard("# T\n\n## Z\n\nplain\n"), opts)).not.toContain('closest("button.copy")')
   })
 })
 
@@ -1228,7 +1296,7 @@ items:
     w.document.write(html.replace(/<script[\s\S]*?<\/script>/g, ""))
     const js = readFileSync(join(import.meta.dir, "BoardIndex.js"), "utf8")
     const G = ["window", "document"]
-    new Function(...G, js)(w, w.document)
+    new Function(...G, SHARED_JS + "\n" + js)(w, w.document)
     const q = w.document.querySelector(".bidx-q")
     const visible = () => [...w.document.querySelectorAll(".bidx-item")].filter((li: any) => !li.hidden).map((li: any) => li.querySelector("a,b").textContent)
     const type = (v: string) => { q.value = v; q.dispatchEvent(new w.Event("input")) }
@@ -1282,3 +1350,531 @@ describe("nested lists in sticky bodies", () => {
     expect(html).toContain("<li>PR #11273\n<ul>\n<li>Needs a reviewer</li>")
   })
 })
+
+describe("what changed since the last build", () => {
+  const dir = mkdtempSync(join(tmpdir(), "board-new-"))
+  writeFileSync(join(dir, "t.css"), ":root{--bg:#fff}")
+  const opts = { out: join(dir, "n.html"), source: "n.md", themeFile: join(dir, "t.css"), noDiagrams: true, noSketch: true }
+  const stamped = (html: string) => [...html.matchAll(/data-nk="([^"]+)" data-new="([^"]+)"/g)].map((m) => m[1]!)
+  const CARD = "\n```board-decisions\n- q: Second call?\n  context: Another thing.\n  options:\n    - pick: A\n      effect: a.\n    - pick: B\n      effect: b.\n```\n"
+
+  test("a first build stamps nothing and keys every element by its content, scoped by zone", () => {
+    const { html, manifest } = buildBoardWith(parseBoard(SRC), opts)
+    expect(stamped(html)).toEqual([])
+    expect(manifest.stamped).toEqual([])
+    const keys = Object.keys(manifest.elements)
+    for (const k of ["hero/idea/1", "findings/lede/1", "findings/sticky/Risk one", "findings/sticky/Habit two", "flow/figure/flowchart diagram", "calls/card/Pick one?"]) expect(keys).toContain(k)
+    expect(html).toContain('<html lang="en">')
+  })
+
+  test("the next build stamps exactly what was added or changed", () => {
+    const first = buildBoardWith(parseBoard(SRC), opts).manifest
+    const src2 = SRC.replace('so: "So: act."', 'so: "So: act now."') + CARD
+    const { html, manifest } = buildBoardWith(parseBoard(src2), { ...opts, since: first })
+    expect(stamped(html).sort()).toEqual(["calls/card/Second call?", "findings/sticky/Risk one"])
+    expect(manifest.stamped.sort()).toEqual(["calls/card/Second call?", "findings/sticky/Risk one"])
+    expect(html).toContain(`data-nk="findings/sticky/Risk one" data-new="${manifest.elements["findings/sticky/Risk one"]}"`)
+    expect(manifest.build).not.toBe(first.build)
+  })
+
+  test("a stamp stays for as long as its version stands, a new change re-stamps, a removed element drops it", () => {
+    const first = buildBoardWith(parseBoard(SRC), opts).manifest
+    const second = buildBoardWith(parseBoard(SRC + CARD), { ...opts, since: first }).manifest
+    expect(second.stamped).toEqual(["calls/card/Second call?"])
+    // an unrelated change later: the card keeps its stamp, the sticky gains one
+    const src3 = SRC.replace('so: "So: act."', 'so: "So: act now."') + CARD
+    const third = buildBoardWith(parseBoard(src3), { ...opts, since: second }).manifest
+    expect(third.stamped.sort()).toEqual(["calls/card/Second call?", "findings/sticky/Risk one"])
+    // the card changes again: still stamped, under its new version
+    const fourth = buildBoardWith(parseBoard(src3.replace("Another thing.", "Another thing, reworded.")), { ...opts, since: third }).manifest
+    expect(fourth.stamped).toContain("calls/card/Second call?")
+    expect(fourth.elements["calls/card/Second call?"]).not.toBe(third.elements["calls/card/Second call?"])
+    // the card is removed: its stamp goes with it
+    const fifth = buildBoardWith(parseBoard(src3.replace(CARD, "")), { ...opts, since: fourth }).manifest
+    expect(fifth.stamped).toEqual(["findings/sticky/Risk one"])
+  })
+
+  test("a sticky inserted above others marks itself only: keys never shift with source order", () => {
+    const first = buildBoardWith(parseBoard(SRC), opts).manifest
+    const src2 = SRC.replace("- title: Risk one", "- title: Zero\n  kind: fact\n- title: Risk one")
+    expect(stamped(buildBoardWith(parseBoard(src2), { ...opts, since: first }).html)).toEqual(["findings/sticky/Zero"])
+  })
+
+  test("deterministic, and a rebuild with nothing changed keeps the last build's stamps", () => {
+    const first = buildBoardWith(parseBoard(SRC), opts).manifest
+    const src2 = SRC + CARD
+    const a = buildBoardWith(parseBoard(src2), { ...opts, since: first })
+    const b = buildBoardWith(parseBoard(src2), { ...opts, since: first })
+    expect(a.html).toBe(b.html)
+    const again = buildBoardWith(parseBoard(src2), { ...opts, since: a.manifest })
+    expect(again.html).toBe(a.html)
+    expect(diffBuild(a.manifest, a.manifest.elements)).toEqual(a.manifest)
+  })
+
+  test("lang in the frontmatter is the page's language", () => {
+    const html = buildBoard(parseBoard("---\nlang: fr\n---\n" + SRC.replace(/^---\n[\s\S]*?\n---\n/, "")), opts)
+    expect(html).toContain('<html lang="fr">')
+    expect(html).toContain('<body data-lang="fr">')
+  })
+
+  test("the command line writes the manifest beside the board and diffs against it on the next run", () => {
+    const d = mkdtempSync(join(tmpdir(), "board-cli-"))
+    const src = join(d, "c.md"), out = join(d, "c.board.html")
+    writeFileSync(src, SRC)
+    const run = () => Bun.spawnSync(["bun", join(import.meta.dir, "Board.ts"), src, "--no-diagrams", "--no-sketch", "--theme", join(dir, "t.css")], { stdout: "pipe", stderr: "pipe" })
+    expect(run().exitCode).toBe(0)
+    expect(manifestPath(out)).toBe(join(d, "c.board.manifest.json"))
+    const m1 = readManifest(manifestPath(out))!
+    expect(m1.stamped).toEqual([])
+    writeFileSync(src, SRC + CARD)
+    expect(run().exitCode).toBe(0)
+    const m2 = readManifest(manifestPath(out))!
+    expect(m2.stamped).toEqual(["calls/card/Second call?"])
+    expect(readFileSync(out, "utf8")).toContain(`data-new="${m2.elements["calls/card/Second call?"]}"`)
+  })
+})
+
+describe("new badges in the built page", () => {
+  const dir = mkdtempSync(join(tmpdir(), "board-newrt-"))
+  writeFileSync(join(dir, "t.css"), ":root{--bg:#fff}")
+  const opts = { out: join(dir, "x.html"), source: "x.md", themeFile: join(dir, "t.css"), noDiagrams: true, noSketch: true }
+  const FR = "---\nlang: fr\n---\n" + SRC.replace(/^---\n[\s\S]*?\n---\n/, "")
+  const first = buildBoardWith(parseBoard(FR), opts).manifest
+  const FR2 = FR.replace('so: "So: act."', 'so: "So: act now."').replace("Which way the thing goes.", "Which way it goes.")
+  const second = buildBoardWith(parseBoard(FR2), { ...opts, since: first })
+  const KEY = "brainstorm:x.html:v1"
+  const GLOBALS = ["window", "document", "location", "localStorage", "getComputedStyle", "DOMParser", "Event", "navigator"]
+  function open(html: string, opt: { url?: string; stored?: Record<string, string> } = {}) {
+    const w = new Window({ url: opt.url ?? "http://localhost/x.html" }) as any
+    w.document.write(html.replace(/<script[\s\S]*?<\/script>/g, ""))
+    for (const [k, v] of Object.entries(opt.stored ?? {})) w.localStorage.setItem(k, v)
+    w.BRAINSTORM_KEY = "brainstorm:x.html"
+    const runtime = html.match(/<script type="module">\n([\s\S]*?)\n<\/script>/)![1]!
+    new Function(...GLOBALS, runtime)(...GLOBALS.map((k) => (k === "window" ? w : w[k])))
+    const marks = () => [...w.document.querySelectorAll(".newmarks .newmark")] as any[]
+    return { w, marks, bar: () => w.document.getElementById("newAll") }
+  }
+
+  test("one badge per stamped element, in its own layer, in the page's language, with a count in the bar", () => {
+    const { w, marks, bar } = open(second.html)
+    expect(marks().length).toBe(2)
+    expect(marks()[0].firstChild.textContent).toBe("nouveau")
+    expect(w.document.querySelector(".board .newmark, .hero .newmark")).toBeNull()
+    expect(w.document.querySelector(".sticky .newmark")).toBeNull()
+    expect(bar().parentElement.hidden).toBe(false)
+    expect(bar().textContent).toBe("2 nouveautés")
+    expect(w.document.querySelectorAll(".newmarks .newzone").length).toBe(2)
+  })
+
+  // the user, 2026-10-30: a badge drew over the sticky bar's buttons once the board scrolled. The badge layer sits
+  // under the bar and above every other layer of the page (it is appended last, so a tie with the pins goes to it).
+  test("the badge layer passes under the sticky bar and stays above every other layer of the page", () => {
+    const page = second.html, bar = zIndexOf(page, ".bar"), marks = zIndexOf(page, ".newmarks")
+    expect(marks).toBeLessThan(bar)
+    for (const z of zIndexes(page).filter((z) => z < bar && z !== marks)) expect(z).toBeLessThanOrEqual(marks)
+  })
+
+  // found beside the badges (#330): the numbered comment pins sat at 60, over the bar (50) once the board scrolled
+  test("the comment pins pass under the sticky bar too, above the badges and every other layer of the page", () => {
+    const page = second.html, bar = zIndexOf(page, ".bar"), pins = zIndexOf(page, ".pins")
+    expect(pins).toBeLessThan(bar)
+    for (const z of zIndexes(page).filter((z) => z < bar)) expect(z).toBeLessThanOrEqual(pins)
+  })
+
+  test("the badge keeps the board's language when a bundle rewrites <html lang> (Excalidraw sets it to its own)", () => {
+    const { marks } = open(second.html.replace('<html lang="fr">', '<html lang="en">'))
+    expect(marks()[0].firstChild.textContent).toBe("nouveau")
+  })
+
+  test("a first build shows no badge and no count", () => {
+    const { marks, bar } = open(buildBoardWith(parseBoard(FR), opts).html)
+    expect(marks().length).toBe(0)
+    expect(bar().parentElement.hidden).toBe(true)
+  })
+
+  test("× dismisses one version, stored by key and content hash; mark all clears the rest", () => {
+    const { w, marks, bar } = open(second.html)
+    const k = marks()[0].newFor.getAttribute("data-nk")
+    marks()[0].querySelector("button").click()
+    expect(marks().length).toBe(1)
+    const kept = JSON.parse(w.localStorage.getItem(KEY + ":new"))
+    expect(Object.keys(kept.dismissed)).toEqual([`${k}@${second.manifest.elements[k]}`])
+    w.document.getElementById("newAllRead").click()
+    expect(marks().length).toBe(0)
+    expect(bar().parentElement.hidden).toBe(true)
+    expect(w.document.querySelectorAll(".newmarks .newzone").length).toBe(0)
+  })
+
+  const versions = (m: { stamped: string[]; elements: Record<string, string> }, keys = m.stamped) => keys.map((k) => `${k}@${m.elements[k]}`)
+  const dismissedOf = (v: string[]) => ({ [KEY + ":new"]: JSON.stringify({ dismissed: Object.fromEntries(v.map((x) => [x, 1])) }) })
+
+  test("an undismissed badge carries over to the next build, and the count spans builds", () => {
+    const [a, b] = second.manifest.stamped as [string, string]
+    const third = buildBoardWith(parseBoard(FR2 + "\n## More\n\nA new zone lede.\n"), { ...opts, since: second.manifest })
+    expect(third.manifest.stamped.sort()).toEqual([a, b, "more/lede/1"].sort())
+    // the reader dismissed one of the two before the update: the other is still there, beside the new one
+    const { marks, bar } = open(third.html, { stored: dismissedOf(versions(second.manifest, [a])) })
+    expect(marks().map((m: any) => m.newFor.getAttribute("data-nk")).sort()).toEqual([b, "more/lede/1"].sort())
+    expect(bar().textContent).toBe("2 nouveautés")
+  })
+
+  test("a dismissed badge stays dismissed on an unchanged rebuild", () => {
+    const again = buildBoardWith(parseBoard(FR2), { ...opts, since: second.manifest })
+    expect(again.html).toBe(second.html)
+    expect(open(again.html, { stored: dismissedOf(versions(second.manifest)) }).marks().length).toBe(0)
+  })
+
+  test("a new change to a dismissed element badges it again", () => {
+    const stored = dismissedOf(versions(second.manifest))
+    const next = buildBoardWith(parseBoard(FR2.replace('so: "So: act now."', 'so: "So: act at once."')), { ...opts, since: second.manifest })
+    const { marks } = open(next.html, { stored })
+    expect(marks().map((m: any) => m.newFor.getAttribute("data-nk"))).toEqual(["findings/sticky/Risk one"])
+  })
+
+  test("a dismissal for a version no longer on the page is dropped from storage", () => {
+    const stored = dismissedOf([...versions(second.manifest), "gone/sticky/x@0000"])
+    const { w, marks } = open(second.html, { stored })
+    expect(marks().length).toBe(0)
+    w.brainstormNew.dismiss([])
+    expect(Object.keys(JSON.parse(w.localStorage.getItem(KEY + ":new")).dismissed).sort()).toEqual(versions(second.manifest).sort())
+  })
+
+  test("?ephemeral stores no dismissal", () => {
+    const { w, marks } = open(second.html, { url: "http://localhost/x.html?ephemeral" })
+    marks()[0].querySelector("button").click()
+    expect(marks().length).toBe(1)
+    expect(w.localStorage.getItem(KEY + ":new")).toBeNull()
+  })
+
+  test("a badge's words never reach the answers", () => {
+    const { w } = open(second.html)
+    expect(w.brainstormAnswers()).not.toContain("nouveau")
+  })
+
+  test("the count opens a quick list: a row per waiting badge, its zone and a few words", () => {
+    const { w, bar } = open(second.html)
+    bar().click()
+    const list = w.document.getElementById("newList")
+    expect(list.hidden).toBe(false)
+    expect(bar().getAttribute("aria-expanded")).toBe("true")
+    const rows = [...list.querySelectorAll("li")].map((li: any) => [li.querySelector("b").textContent, li.querySelector(".newgo span").textContent])
+    expect(rows).toEqual([["Findings", "Risk one"], ["Calls", "Pick one?"]])
+    expect(w.document.activeElement).toBe(list.querySelector(".newgo"))
+    expect(w.document.getElementById("newAllRead").textContent).toBe("tout marquer comme lu")
+  })
+
+  test("a row goes to its element and flashes it, and the list closes", () => {
+    const { w, bar } = open(second.html)
+    const sticky = w.document.querySelector('[data-nk="findings/sticky/Risk one"]')
+    let scrolled = 0
+    sticky.scrollIntoView = () => { scrolled++ }
+    bar().click()
+    w.document.querySelector("#newList .newgo").click()
+    expect(scrolled).toBe(1)
+    expect(sticky.classList.contains("newflash")).toBe(true)
+    expect(w.document.getElementById("newList").hidden).toBe(true)
+  })
+
+  test("× on a row marks that one read and keeps the list open on the next", () => {
+    const { w, bar, marks } = open(second.html)
+    bar().click()
+    w.document.querySelector("#newList .newx").click()
+    expect(marks().length).toBe(1)
+    const list = w.document.getElementById("newList")
+    expect(list.hidden).toBe(false)
+    expect([...list.querySelectorAll("li b")].map((b: any) => b.textContent)).toEqual(["Calls"])
+    expect(w.document.activeElement).toBe(list.querySelector(".newgo"))
+  })
+
+  test("arrow keys move through the rows, Esc closes the list and nothing else, a click elsewhere closes it", () => {
+    const { w, bar } = open(second.html)
+    bar().click()
+    const list = w.document.getElementById("newList"), bs = [...list.querySelectorAll("button")]
+    list.dispatchEvent(new w.KeyboardEvent("keydown", { key: "ArrowDown", bubbles: true }))
+    expect(w.document.activeElement).toBe(bs[1])
+    w.document.querySelector("#pinMode").click()
+    expect(w.document.body.classList.contains("picking")).toBe(true)
+    w.document.activeElement.dispatchEvent(new w.KeyboardEvent("keydown", { key: "Escape", bubbles: true }))
+    expect(list.hidden).toBe(true)
+    expect(w.document.activeElement).toBe(bar())
+    // the Esc stopped at the list: picking is still on
+    expect(w.document.body.classList.contains("picking")).toBe(true)
+    w.document.body.classList.remove("picking")
+    bar().click()
+    expect(list.hidden).toBe(false)
+    w.document.body.dispatchEvent(new w.MouseEvent("click", { bubbles: true }))
+    expect(list.hidden).toBe(true)
+  })
+
+  test("a live patch redraws the badges", () => {
+    const { w, marks } = open(second.html)
+    w.document.querySelector(".newmarks").innerHTML = ""
+    w.brainstormPatched({})
+    expect(marks().length).toBe(2)
+  })
+})
+
+describe("the new badges are gold, and a theme can recolour them", () => {
+  test("gold with dark ink by default, from tokens a theme defines first", () => {
+    const dir = mkdtempSync(join(tmpdir(), "board-gold-"))
+    writeFileSync(join(dir, "t.css"), ":root{--bg:#fff;--new-bg:#123456}")
+    const html = buildBoard(parseBoard(SRC), { out: join(dir, "g.html"), source: "g.md", themeFile: join(dir, "t.css"), noDiagrams: true, noSketch: true })
+    expect(html).toContain(".newmark{position:absolute;")
+    expect(html).toContain("background:var(--new-bg,#f5c518);color:var(--new-ink,#241a00)")
+    expect(html).not.toMatch(/:root\{--new-bg/)
+    expect(html.indexOf("--new-bg:#123456")).toBeLessThan(html.indexOf("var(--new-bg,#f5c518)"))
+  })
+})
+
+describe("the comment box can be dragged by its header", () => {
+  const dir = mkdtempSync(join(tmpdir(), "board-drag-"))
+  writeFileSync(join(dir, "t.css"), ":root{--bg:#fff}")
+  const html = buildBoard(parseBoard(SRC), { out: join(dir, "x.html"), source: "x.md", themeFile: join(dir, "t.css"), noDiagrams: true, noSketch: true })
+  const runtime = html.match(/<script type="module">\n([\s\S]*?)\n<\/script>/)![1]!
+  const GLOBALS = ["window", "document", "location", "localStorage", "getComputedStyle", "DOMParser", "Event", "navigator"]
+  function open(session?: Record<string, string>) {
+    const w = new Window({ url: "http://localhost/x.html", width: 1200, height: 800 }) as any
+    w.document.write(html.replace(/<script[\s\S]*?<\/script>/g, ""))
+    for (const [k, v] of Object.entries(session ?? {})) w.sessionStorage.setItem(k, v)
+    w.BRAINSTORM_KEY = "brainstorm:x.html"
+    new Function(...GLOBALS, runtime)(...GLOBALS.map((k) => (k === "window" ? w : w[k])))
+    const pop = w.document.querySelector("#pinpop"), grip = pop.querySelector(".pp-where")
+    const comment = (k: string) => {
+      w.document.querySelector("#pinMode").click()
+      w.document.querySelector(`.sticky[data-k="${k}"]`).dispatchEvent(new w.MouseEvent("click", { bubbles: true, cancelable: true }))
+    }
+    const ptr = (el: any, type: string, x: number, y: number) => el.dispatchEvent(new w.PointerEvent(type, { bubbles: true, cancelable: true, pointerId: 7, button: 0, clientX: x, clientY: y }))
+    const at = () => [pop.style.left, pop.style.top]
+    return { w, pop, grip, comment, ptr, at }
+  }
+  const POPKEY = "brainstorm:x.html:v1:pop"
+
+  test("a pointer drag on the header moves the box, and the spot is kept for the session", () => {
+    const { w, pop, grip, comment, ptr, at } = open()
+    comment("s1")
+    expect(pop.classList.contains("on")).toBe(true)
+    const r = pop.getBoundingClientRect()
+    ptr(grip, "pointerdown", r.left + 20, r.top + 10)
+    ptr(grip, "pointermove", 420, 310)
+    ptr(grip, "pointerup", 420, 310)
+    expect(at()).toEqual(["400px", "300px"])
+    expect(JSON.parse(w.sessionStorage.getItem(POPKEY))).toEqual({ x: 400, y: 300 })
+    expect(pop.classList.contains("dragging")).toBe(false)
+  })
+
+  test("the box never leaves the viewport", () => {
+    const { pop, grip, comment, ptr, at } = open()
+    comment("s1")
+    const r = pop.getBoundingClientRect()
+    ptr(grip, "pointerdown", r.left + 20, r.top + 10)
+    ptr(grip, "pointermove", -900, -900)
+    ptr(grip, "pointerup", -900, -900)
+    expect(at()).toEqual(["8px", "8px"])
+  })
+
+  test("the next box opens where the last one was put, and a double-click puts it back", () => {
+    const { w, grip, comment, at } = open({ [POPKEY]: JSON.stringify({ x: 400, y: 300 }) })
+    comment("s2")
+    expect(at()).toEqual(["400px", "300px"])
+    grip.dispatchEvent(new w.MouseEvent("dblclick", { bubbles: true, cancelable: true }))
+    expect(w.sessionStorage.getItem(POPKEY)).toBeNull()
+    expect(at()).not.toEqual(["400px", "300px"])
+  })
+
+  test("no drag starts from the textarea or the buttons", () => {
+    const { pop, comment, ptr, at } = open()
+    comment("s1")
+    const before = at()
+    for (const el of [pop.querySelector("textarea"), pop.querySelector('[data-act="save"]')]) {
+      ptr(el, "pointerdown", 100, 100)
+      ptr(el, "pointermove", 600, 500)
+      ptr(el, "pointerup", 600, 500)
+    }
+    expect(at()).toEqual(before)
+  })
+
+  test("after a drag, Esc still closes and save still pins", () => {
+    const { w, pop, grip, comment, ptr } = open()
+    comment("s1")
+    ptr(grip, "pointerdown", 30, 30); ptr(grip, "pointermove", 300, 300); ptr(grip, "pointerup", 300, 300)
+    w.document.dispatchEvent(new w.KeyboardEvent("keydown", { key: "Escape", bubbles: true }))
+    expect(pop.classList.contains("on")).toBe(false)
+    comment("s1")
+    pop.querySelector("textarea").value = "moved, still saved"
+    pop.querySelector('[data-act="save"]').click()
+    expect(w.document.querySelectorAll(".pin").length).toBe(1)
+  })
+})
+
+describe("a compare is a zoomable figure in the shared viewer", () => {
+  const CMP = "# C\n\n## Axes\n\nTwo axes.\n\n```board-compare\nleft:\n  title: Meaning\n  items:\n    - first in meaning\nright:\n  title: Hours\n  items:\n    - floor of hours\nbetween: not one\n```\n\n```mermaid\nflowchart TD\n  A --> B\n```\n"
+  const dir = mkdtempSync(join(tmpdir(), "board-cmp-"))
+  writeFileSync(join(dir, "t.css"), ":root{--bg:#fff}")
+  const opts = { out: join(dir, "c.html"), source: "c.md", themeFile: join(dir, "t.css"), noDiagrams: true, noSketch: true }
+  const html = buildBoard(parseBoard(CMP), opts)
+  const GLOBALS = ["window", "document", "location", "localStorage", "getComputedStyle", "DOMParser", "Event", "navigator", "CustomEvent"]
+  function open(page: string, stored?: string) {
+    const w = new Window({ url: "http://localhost/c.html", width: 1200, height: 800 }) as any
+    w.document.write(page.replace(/<script[\s\S]*?<\/script>/g, ""))
+    if (stored) w.localStorage.setItem("brainstorm:c.html:v1", stored)
+    w.BRAINSTORM_KEY = "brainstorm:c.html"
+    const scripts = [...page.matchAll(/<script(?: type="module")?>\n([\s\S]*?)\n<\/script>/g)].map((m) => m[1]!).filter((t) => t.includes('document.getElementById("dv")') || t.includes("BRAINSTORM_KEY || \"brainstorm\""))
+    for (const code of scripts) new Function(...GLOBALS, code)(...GLOBALS.map((k) => (k === "window" ? w : w[k])))
+    return w
+  }
+
+  test("framed, numbered in its own sequence, captioned, and marked for the shared viewer", () => {
+    expect(html).toContain('<figure class="figwrap cmpfig"')
+    expect(html).toContain('data-fig="c1" data-zoom data-zoom-html')
+    expect(html).toContain('<span class="fn">C1</span>Meaning not one Hours</figcaption>')
+    // the diagram after it keeps number 1: pins on diagram parts are keyed by that number
+    expect(html).toMatch(/<div class="fig" data-fig="1" data-zoom>/)
+    const custom = buildBoard(parseBoard(CMP.replace("between: not one", "between: not one\ncaption: Deux axes, pas un")), opts)
+    expect(custom).toContain('<span class="fn">C1</span>Deux axes, pas un</figcaption>')
+    expect(html.match(/id="dv"/g)).toHaveLength(1)
+  })
+
+  test("clicking it opens the shared viewer on a copy of the compare", () => {
+    const w = open(html)
+    const fig = w.document.querySelector('.fig[data-fig="c1"]')
+    fig.dispatchEvent(new w.MouseEvent("click", { bubbles: true }))
+    const dv = w.document.getElementById("dv")
+    expect(dv.classList.contains("on")).toBe(true)
+    expect(dv.querySelector(".dv-cam > .vs .prof.left h3").textContent).toBe("Meaning")
+    // HTML reflows, so the copy is laid out wider than the board's column gave it: up to 1100px, within the window
+    expect(dv.querySelector(".dv-cam > .vs").style.width).toBe("1100px")
+    expect(dv.dvSource).toBe(fig.querySelector(".vs"))
+    w.document.dispatchEvent(new w.KeyboardEvent("keydown", { key: "Escape", bubbles: true }))
+    expect(dv.classList.contains("on")).toBe(false)
+  })
+
+  test("a card picked inside the viewer pins the board's card, and the pin shows on the copy", () => {
+    const w = open(html)
+    w.document.querySelector('.fig[data-fig="c1"]').dispatchEvent(new w.MouseEvent("click", { bubbles: true }))
+    w.document.querySelector("#pinMode").click()
+    w.document.querySelector(".dv-cam > .vs .prof.right li").dispatchEvent(new w.MouseEvent("click", { bubbles: true, cancelable: true }))
+    const pop = w.document.querySelector("#pinpop")
+    expect(pop.classList.contains("on")).toBe(true)
+    pop.querySelector("textarea").value = "hours are a floor"
+    pop.querySelector('[data-act="save"]').click()
+    const pin = JSON.parse(w.localStorage.getItem("brainstorm:c.html:v1")).pins[0]
+    expect(pin.label).toContain("Hours")
+    expect(w.document.querySelectorAll("#dv .dv-pins .pin").length).toBe(1)
+    expect(w.brainstormAnswers()).toContain("hours are a floor")
+  })
+
+  test("a pin stored before the compare became a figure still lands on its card", () => {
+    // the earlier page had no figure wrapper: the left card was the zone's second pickable element, after the lede
+    const old = html.replace(/<figure class="figwrap cmpfig"[^>]*><div class="fig"[^>]*>(<div class="vs">[\s\S]*?)<\/div><figcaption>[\s\S]*?<\/figcaption><\/figure>/, "$1")
+    expect(old).not.toContain('<figure class="figwrap cmpfig"')
+    expect(old).toContain('<div class="vs"><div class="prof left">')
+    const w0 = open(old)
+    w0.document.querySelector("#pinMode").click()
+    w0.document.querySelector(".prof.left").dispatchEvent(new w0.MouseEvent("click", { bubbles: true, cancelable: true }))
+    w0.document.querySelector("#pinpop textarea").value = "meaning first"
+    w0.document.querySelector('#pinpop [data-act="save"]').click()
+    const stored = w0.localStorage.getItem("brainstorm:c.html:v1")
+    expect(JSON.parse(stored).pins[0].a.i).toBeGreaterThanOrEqual(0)
+    const w = open(html, stored)
+    expect(w.brainstormAnswers()).toContain("meaning first")
+    expect(w.brainstormAnswers()).toContain("Meaning")
+    expect(w.document.querySelectorAll("#pins .pin").length).toBe(1)
+  })
+})
+
+describe("Anything else opens as a panel from the bar", () => {
+  // the user, 2026-10-22 18:06, pinned on the Anything else box: a popup opened from the bar, always at hand without
+  // scrolling to the bottom. The panel holds the same box, so the text, its storage key and its export do not move.
+  const dir = mkdtempSync(join(tmpdir(), "board-any-"))
+  writeFileSync(join(dir, "t.css"), ":root{--bg:#fff}")
+  const html = buildBoard(parseBoard(SRC), { out: join(dir, "x.html"), source: "x.md", themeFile: join(dir, "t.css"), noDiagrams: true, noSketch: true })
+  const runtime = html.match(/<script type="module">\n([\s\S]*?)\n<\/script>/)![1]!
+  const KEY = "brainstorm:x.html:v1"
+  const GLOBALS = ["window", "document", "location", "localStorage", "getComputedStyle", "DOMParser", "Event", "navigator"]
+  function open(stored?: object) {
+    const w = new Window({ url: "http://localhost/x.html" }) as any
+    w.document.write(html.replace(/<script[\s\S]*?<\/script>/g, ""))
+    if (stored) w.localStorage.setItem(KEY, JSON.stringify(stored))
+    w.BRAINSTORM_KEY = "brainstorm:x.html"
+    new Function(...GLOBALS, runtime)(...GLOBALS.map((k) => (k === "window" ? w : w[k])))
+    return w
+  }
+  const key = (w: any, k: string, target: any = w.document.body) => { const e = new w.KeyboardEvent("keydown", { key: k, bubbles: true, cancelable: true }); target.dispatchEvent(e); return e }
+
+  test("the bar has an anything else button that shows its key, a", () => {
+    const w = open()
+    const b = w.document.getElementById("anyBtn")
+    expect(b === null).toBe(false)
+    expect(b.closest("nav.bar") === null).toBe(false)
+    expect(b.querySelector("kbd").textContent).toBe("a")
+  })
+
+  test("a opens the panel holding the same box: what they wrote is there, and what they type is stored and exported as before", () => {
+    const w = open({ comment: "written at the bottom earlier" })
+    key(w, "a")
+    const pop = w.document.querySelector(".anypop")
+    expect(pop.classList.contains("on")).toBe(true)
+    const ta = pop.querySelector("textarea#comment")
+    expect(ta === null).toBe(false)
+    expect(w.document.querySelectorAll("#comment")).toHaveLength(1)
+    expect(ta.value).toBe("written at the bottom earlier")
+    ta.value = "typed in the panel"
+    ta.dispatchEvent(new w.Event("input", { bubbles: true }))
+    expect(JSON.parse(w.localStorage.getItem(KEY)).comment).toBe("typed in the panel")
+    expect(w.brainstormAnswers()).toContain("### General comments\n\ntyped in the panel")
+    // the bottom of the board says where the box went and can bring it back
+    const stub = w.document.querySelector("#zc .any-stub")
+    expect(stub.hidden).toBe(false)
+  })
+
+  test("Escape closes the panel and the box goes back to the bottom with its text", () => {
+    const w = open({ comment: "kept" })
+    w.document.getElementById("anyBtn").click()
+    const ta = w.document.querySelector(".anypop #comment")
+    key(w, "Escape", ta)
+    expect(w.document.querySelector(".anypop").classList.contains("on")).toBe(false)
+    expect(w.document.querySelector("#zc #comment").value).toBe("kept")
+    expect(w.document.querySelector("#zc .any-stub").hidden).toBe(true)
+  })
+
+  test("the panel stacks above the pins, badges and drawers, below the comment box, and steps left of an open drawer", () => {
+    // the pins and their box live in shared/pins.css, the panel and the drawers in Board.css
+    const css = readFileSync(join(import.meta.dir, "Board.css"), "utf8") + readFileSync(join(import.meta.dir, "shared/pins.css"), "utf8")
+    // a var(--x, N) z-index reads as the brainstorm's own --x (Board.css), else N
+    const z = (sel: string) => { const m = new RegExp("(?:^|\\n|\\})" + sel.replace(/[.#]/g, "\\$&") + "\\{[^}]*z-index:(?:(\\d+)|var\\(--([\\w-]+),(\\d+)\\))").exec(css); return Number(m?.[1] ?? new RegExp("--" + m?.[2] + ":(\\d+)").exec(css)?.[1] ?? m?.[3]) }
+    const any = z(".anypop")
+    for (const under of [".pins", ".newmarks", ".drawer"]) expect(any).toBeGreaterThan(z(under))
+    expect(any).toBeGreaterThan(60)
+    expect(any).toBeLessThan(z(".pinpop"))
+    expect(css).toMatch(/body\.drawer-open \.anypop\{right:calc\(var\(--drawer-w/)
+    expect(css).toMatch(/:has\(#liveSay\.open\) \.anypop\{right:calc\(min\(26rem/)
+  })
+
+  test("a typed in a text box is a letter, not the shortcut", () => {
+    const w = open()
+    const note = w.document.querySelector(".dec textarea")
+    expect(key(w, "a", note).defaultPrevented).toBe(false)
+    expect(w.document.querySelector(".anypop.on")).toBeNull()
+  })
+})
+
+describe("keys stay where they were before the hero moved", () => {
+  test("a zone's sticky keeps the low number when the intro also has one", () => {
+    const dir = mkdtempSync(join(tmpdir(), "board-order-"))
+    writeFileSync(join(dir, "t.css"), ":root{--accent:#000}")
+    const src = "# T\n\n```board-stickies\n- title: Intro sticky\n  kind: fact\n```\n\n## Z\n\n```board-stickies\n- title: Zone sticky\n  kind: fact\n```\n"
+    const html = buildBoard(parseBoard(src), { out: join(dir, "a.html"), source: "a.md", themeFile: join(dir, "t.css"), noDiagrams: true })
+    const keyOf = (title: string) => new RegExp(`data-k="(s\\d+)"[^>]*>(?:<[^>]+>)*${title}`).exec(html)?.[1]
+    expect(keyOf("Zone sticky")).toBe("s1")
+    expect(keyOf("Intro sticky")).toBe("s2")
+  })
+})
+
+describe("the Anything else panel's box wears the board's tokens", () => {
+  test("its textarea takes the page background, ink and hand font, like the other comment boxes", () => {
+    const css = readFileSync(join(import.meta.dir, "Board.css"), "utf8")
+    const rule = /\.anypop textarea\{([^}]*)\}/.exec(css)![1]!
+    for (const decl of ["background:var(--bg)", "color:var(--ink)", "font-family:var(--hand)"]) expect(rule).toContain(decl)
+  })
+})
+

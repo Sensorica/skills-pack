@@ -1,19 +1,23 @@
 #!/usr/bin/env bun
 /**
- * pr/Watch.ts: keep a PR board current while the PR moves. Every --every seconds (default 60) it asks GitHub for
+ * pr/Watch.ts: keep a PR board current while the PR moves. Every --every seconds (default 60) it asks the forge (GitHub, or Gitea through pr/Gitea.ts) for
  * the PR's pulse (state, review decision, head, last update, CI conclusions); when the pulse changes it re-gathers
  * the PR and rebuilds the board, and Live's page swaps the new data in place. The code worktree and the highlighted
  * tree are redone only when the head moved, since they are the slow part.
  *
  *   bun Watch.ts <source.md> [--every=60] [--once]
  *
- * One line per change on stdout, for a Monitor: `PR <n> <what changed>`. --once checks a single time and exits.
+ * A local board (gathered with --branch, no forge PR) has no forge to ask: its pulse is the branch's head commit, read
+ * with git, and a moved head re-gathers it from local git alone.
+ *
+ * One line per change on stdout, for a Monitor: `PR <n> <what changed>` (`<slug>` on a local board). --once checks a single time and exits.
  */
 import { existsSync, readFileSync, writeFileSync } from "node:fs"
-import { homedir } from "node:os"
+import { getClaudeHome } from "../claudeHome.ts"
 import { basename, dirname, join, resolve } from "node:path"
 import { viewedOf } from "./Forge.ts"
-import { gather, type PRData } from "./Gather.ts"
+import { gather, gatherLocal, type PRData } from "./Gather.ts"
+import { giteaApi, giteaPulse } from "./Gitea.ts"
 import { loadData, parsePR } from "./PR.ts"
 
 export type Pulse = { state: string; decision: string; head: string; updatedAt: string; checks: string; viewed?: string; draft?: boolean; mine?: string }
@@ -30,7 +34,7 @@ export const pulseOf = (d: PRData): Pulse => ({
  * The Board.ts a rebuild runs, found anew at each rebuild: this checkout's own copy, else the one under the
  * stable skills folder.
  */
-export function boardTool(launchDir = join(import.meta.dir, ".."), stable = join(homedir(), ".claude", "skills", "Niceboard", "Tools")): string {
+export function boardTool(launchDir = join(import.meta.dir, ".."), stable = join(getClaudeHome(), "skills", "Niceboard", "Tools")): string {
   const own = join(launchDir, "Board.ts"), viaLink = join(stable, "Board.ts")
   if (!/[/\\]\.staging[/\\]/.test(launchDir) && existsSync(own)) return own
   return existsSync(viaLink) ? viaLink : own
@@ -74,6 +78,11 @@ function sh(cmd: string[], cwd: string): string {
   return r.stdout.toString()
 }
 
+/** A local board's pulse: the branch's head commit, everything else as pulseOf leaves it for a board with no forge. */
+export function localPulse(d: PRData, repoDir: string): Pulse {
+  return { state: "", decision: "", head: sh(["git", "rev-parse", "--verify", `${d.head}^{commit}`], repoDir).trim(), updatedAt: "", checks: "", viewed: "", draft: false }
+}
+
 function forgePulse(n: number, repoDir: string, repo: string): Pulse {
   const v = JSON.parse(sh(["gh", "pr", "view", String(n), "--json", "state,reviewDecision,headRefOid,updatedAt,statusCheckRollup,isDraft"], repoDir))
   let viewed: string | undefined, mine: string | undefined
@@ -103,7 +112,7 @@ if (import.meta.main) {
   const board = join(srcDir, basename(sourcePath).replace(/\.md$/, ".html"))
   const data = () => loadData(parsePR(readFileSync(sourcePath, "utf8")), sourcePath)
   let last = pulseOf(data())
-  const n = data().number
+  const first = data(), n = first.number!, id = first.forge === "local" ? first.slug ?? first.head : `PR ${n}`
   let busy = false
   const tick = async () => {
     // a re-highlight can outlast the interval; two ticks on the same worktree would race
@@ -113,21 +122,24 @@ if (import.meta.main) {
   }
   const step = async () => {
     let now: Pulse
-    try { now = forgePulse(n, repoDir, data().repo) } catch (e) { console.log(`PR ${n} pulse failed: ${(e as Error).message}`); return }
+    try {
+      const d = data()
+      now = d.forge === "local" ? localPulse(d, repoDir) : d.forge === "gitea" && d.host ? await giteaPulse(giteaApi(d.host), d.repo.split("/")[0]!, d.repo.split("/")[1]!, n) : forgePulse(n, repoDir, d.repo)
+    } catch (e) { console.log(`${id} pulse failed: ${(e as Error).message}`); return }
     const what = changes(last, now)
     if (!what.length) return
     const old = data(), headMoved = old.headSha !== now.head
     try {
-      const { data: d, json } = await gather(String(n), repoDir, outDir, headMoved)
+      const { data: d, json } = old.forge === "local" ? await gatherLocal(old.head, old.base, repoDir, outDir, headMoved) : await gather(String(n), repoDir, outDir, headMoved)
       // without the code step gather leaves hl out; the highlighted tree of the same head is still right
       if (!headMoved && old.hl && !d.hl) writeFileSync(json, JSON.stringify({ ...d, hl: old.hl }))
       sh(["bun", boardTool(), sourcePath, "--out", board], srcDir)
       last = now
-      console.log(`PR ${n} ${what.join("; ")}: board rebuilt${headMoved ? " (new head: anchors on the board may be stale)" : ""}`)
-    } catch (e) { console.log(`PR ${n} ${what.join("; ")}: rebuild failed: ${(e as Error).message}`) }
+      console.log(`${id} ${what.join("; ")}: board rebuilt${headMoved ? " (new head: anchors on the board may be stale)" : ""}`)
+    } catch (e) { console.log(`${id} ${what.join("; ")}: rebuild failed: ${(e as Error).message}`) }
   }
   await tick()
   if (argv.includes("--once")) process.exit(0)
-  console.log(`WATCH PR ${n} every ${every / 1000}s, rebuilding ${basename(board)}`)
+  console.log(`WATCH ${id} every ${every / 1000}s, rebuilding ${basename(board)}`)
   setInterval(tick, every)
 }

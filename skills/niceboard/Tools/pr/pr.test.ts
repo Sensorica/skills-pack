@@ -1,7 +1,10 @@
 import { describe, expect, test } from "bun:test"
 import { conversationOf, diffRows, stackOf } from "./Gather.ts"
-import { tokenClass, unrepr } from "./highlight.ts"
-import { checkAnchors, isPRSource, parsePR, PRBoardError } from "./PR.ts"
+import { tokenClass, unrepr } from "../shared/highlight.ts"
+import { checkAnchors, isPRSource, parsePR, PRBoardError, stackBoard } from "./PR.ts"
+import { mkdirSync, mkdtempSync, writeFileSync } from "node:fs"
+import { tmpdir } from "node:os"
+import { join } from "node:path"
 import { changes, type Pulse } from "./Watch.ts"
 
 describe("diffRows", () => {
@@ -83,6 +86,16 @@ describe("stackOf", () => {
   test("a PR on its own has no stack", () => {
     expect(stackOf(open, 320)).toBeUndefined()
   })
+  test("a stack links each PR's board in its own folder, a flat neighbour, or nothing", () => {
+    const forge = mkdtempSync(join(tmpdir(), "forge-"))
+    for (const n of [301, 304]) { mkdirSync(join(forge, `pr${n}`)); writeFileSync(join(forge, `pr${n}`, `pr${n}.html`), "x") }
+    writeFileSync(join(forge, "pr304", "pr213.html"), "x")
+    const here = join(forge, "pr304")
+    expect(stackBoard(here, 304, 304)).toBe("pr304.html")
+    expect(stackBoard(here, 301, 304)).toBe("../pr301/pr301.html")
+    expect(stackBoard(here, 213, 304)).toBe("pr213.html")
+    expect(stackBoard(here, 308, 304)).toBe("")
+  })
 })
 
 describe("board-review", () => {
@@ -146,6 +159,17 @@ describe("conversationOf", () => {
   test("an empty pending review is left out, a submitted one kept", () => expect(c.reviews.map((r) => r.state)).toEqual(["CHANGES_REQUESTED"]))
   test("threads keep side, flags and fall back to the original line when outdated", () => {
     expect(c.threads.map((t) => [t.side, t.line, t.resolved, t.outdated, t.pending, t.comments[0]!.author])).toEqual([["R", 9, true, false, false, "ghost"], ["L", 4, false, true, true, "me"]])
+  })
+  // a thread keeps GitHub's id, and a pending reply anywhere in it makes it pending
+  test("a thread carries its forge id, and is pending when any of its comments is", () => {
+    const r = { data: { repository: { pullRequest: { reviewThreads: { nodes: [
+      { id: "PRRT_1", isResolved: true, isOutdated: false, path: "a.rs", line: 9, diffSide: "RIGHT", comments: { nodes: [
+        { author: { login: "sam" }, body: "x", createdAt: "t1", pullRequestReview: { state: "COMMENTED" } },
+        { author: { login: "me" }, body: "my reply", createdAt: "t2", pullRequestReview: { state: "PENDING" } },
+      ] } },
+    ] } } } } }
+    const t = conversationOf(r).threads[0]!
+    expect([t.id, t.pending]).toEqual(["PRRT_1", true])
   })
 })
 
@@ -355,6 +379,40 @@ describe("files outside the diff get their own index, written once per head", ()
       xrefFor(out, 7, "bbb", "/code", ["src/a.rs"], fake)
       expect(restDir(out, 7, "bbb")).toBe("pr7.xref")
       expect(existsSync(join(out, "pr7.xref", "src/other.rs.json"))).toBe(true)
+    } finally { rmSync(out, { recursive: true, force: true }) }
+  })
+
+  test("the repository's symbol table goes to .symbols beside them, for the symbol search", async () => {
+    const { xrefFor } = await import("./Gather.ts")
+    const { mkdtempSync, readFileSync, rmSync } = await import("node:fs")
+    const { tmpdir } = await import("node:os")
+    const { join } = await import("node:path")
+    const out = mkdtempSync(join(tmpdir(), "xref-sym-"))
+    const fake = (_dir: string, o: { symbols?: boolean }) => ({ tools: ["fake"], notes: [], syms: [], occ: {}, ...(o.symbols ? { symbols: [["relay", 17, "src/a.rs", 3] as [string, number, string, number]] } : {}) })
+    try {
+      const x = xrefFor(out, 7, "aaa", "/code", ["src/a.rs"], fake)!
+      expect(JSON.parse(readFileSync(join(out, "pr7.xref", ".symbols"), "utf8"))).toEqual([["relay", 17, "src/a.rs", 3]])
+      expect((x as { symbols?: unknown }).symbols).toBeUndefined()
+    } finally { rmSync(out, { recursive: true, force: true }) }
+  })
+
+  test("a cache written before hover and the symbol table is rebuilt when a worktree can, and served when none can", async () => {
+    const { xrefFor, XREF_CACHE_V } = await import("./Gather.ts")
+    const { mkdtempSync, readFileSync, rmSync, writeFileSync } = await import("node:fs")
+    const { tmpdir } = await import("node:os")
+    const { join } = await import("node:path")
+    const out = mkdtempSync(join(tmpdir(), "xref-v-"))
+    const old = { tools: ["old"], notes: [], syms: [], occ: {} }
+    let runs = 0
+    const fake = () => { runs++; return { tools: ["new"], notes: [], syms: [], occ: {} } }
+    try {
+      writeFileSync(join(out, "pr7.xref.json"), JSON.stringify({ head: "aaa", xref: old }))
+      expect(xrefFor(out, 7, "aaa", undefined, [], fake)!.tools).toEqual(["old"])
+      expect(runs).toBe(0)
+      expect(xrefFor(out, 7, "aaa", "/code", [], fake)!.tools).toEqual(["new"])
+      expect(JSON.parse(readFileSync(join(out, "pr7.xref.json"), "utf8")).v).toBe(XREF_CACHE_V)
+      expect(xrefFor(out, 7, "aaa", "/code", [], fake)!.tools).toEqual(["new"])
+      expect(runs).toBe(1)
     } finally { rmSync(out, { recursive: true, force: true }) }
   })
 })

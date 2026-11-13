@@ -80,6 +80,7 @@ Target audience: Senior developers, architects, code reviewers
 - Include code snippets with annotations at each step
 
 ### Phase 4: Generate
+- When the explanation spans more than one level of structure (a system and its containers, one component across to another), build it as a CodeExplain board instead (`Workflows/Board.md`); a one-function or one-file answer stays here
 - Write explanation using clear, jargon-appropriate language
 - Include annotated code snippets highlighting key sections
 - Add diagrams where they clarify flow or relationships (Mermaid)

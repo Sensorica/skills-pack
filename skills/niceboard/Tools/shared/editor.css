@@ -1,0 +1,66 @@
+/* The editor every niceboard anchored to code shares (shared/editor.js): the file tree and the line gutter. What a
+   template adds to a row (status letters, badges, viewed) and how it colours its lines stays in its own sheet. The
+   code table carries the class nb-code; the two tokens below are the editor's own, so any template has them. */
+body {
+  --code-bg: color-mix(in srgb, var(--bg) 70%, #000 30%);
+  --hl: color-mix(in srgb, var(--accent) 22%, transparent);
+}
+@media (prefers-color-scheme: light) { body { --code-bg: color-mix(in srgb, var(--bg) 35%, #fff 65%) } }
+
+/* file tree */
+.tree { list-style: none; margin: 0; padding: 0 0 .6rem; font-size: .86rem }
+.tree li { list-style: none }
+.tree .dir, .tree .file { display: flex; align-items: center; gap: .35rem; width: 100%; padding: .16rem .6rem .16rem calc(.6rem + var(--depth, 0) * .85rem); border: 0; background: none; text-align: left; cursor: pointer; white-space: nowrap }
+.tree .dir { color: var(--dim) }
+.tree .dir::before { content: "▾"; font-size: .7rem; width: .7rem }
+.tree .dir.shut::before { content: "▸" }
+.tree .file:hover, .tree .dir:hover { background: var(--hl) }
+.tree .file.on { background: var(--hl); box-shadow: inset 2px 0 var(--accent) }
+.tree .file .fn { overflow: hidden; text-overflow: ellipsis; min-width: 0 }
+.tree .st { flex: none; width: 1rem; font: 700 .72rem var(--mono, ui-monospace, monospace); text-align: center }
+.tree .meta { margin-left: auto; display: flex; gap: .3rem; flex: none; font: .72rem var(--mono, ui-monospace, monospace) }
+
+/* line gutter: a number is where a comment starts */
+table.nb-code td.no { padding: 0 .5rem 0 0; text-align: right; color: var(--idle); user-select: none; cursor: pointer; position: relative; border-right: 1px solid var(--line) }
+table.nb-code td.no:hover { color: var(--accent) }
+table.nb-code td.no:hover::before { content: "+"; position: absolute; left: .2rem; top: 0; width: 1rem; height: 1.2rem; border-radius: 3px; background: var(--accent); color: #fff; text-align: center; font-weight: 700; line-height: 1.2rem }
+table.nb-code td.no:empty { cursor: default } table.nb-code td.no:empty::before { display: none }
+/* a selection in progress: a solid accent wash over its own side, drawn over any diff colour, with an accent
+   bar on its line numbers and a frame at its two ends, so the block reads at a glance on green and red rows */
+table.nb-code td.selc { background: color-mix(in srgb, var(--accent) 38%, var(--code-bg)) !important; color: var(--ink) }
+table.nb-code td.no.selc { box-shadow: inset 4px 0 var(--accent); font-weight: 700 }
+table.nb-code td.selTop { border-top: 2px solid var(--accent) }
+table.nb-code td.selEnd { border-bottom: 2px solid var(--accent) }
+table.nb-code { user-select: text }
+/* a saved block comment keeps a band on its line numbers */
+table.nb-code tr.inrange td.no { box-shadow: inset 4px 0 color-mix(in srgb, var(--ok) 70%, var(--ink)) }
+table.nb-code td.code { cursor: text }
+
+/* search (pm#107): the find bar over the open file, its hits, and the palette for Ctrl+Shift+F and Ctrl+P */
+.nb-searchable { position: relative }
+.nb-find { position: absolute; top: .5rem; right: 1.2rem; z-index: 20; display: flex; align-items: center; gap: .3rem; padding: .3rem .4rem; background: var(--panel); border: 1px solid var(--line); border-radius: 6px; box-shadow: 0 6px 18px rgba(0, 0, 0, .3) }
+.nb-find[hidden], .nb-pal[hidden] { display: none }
+.nb-find-q, .nb-pal-q { padding: .25rem .5rem; border: 1px solid var(--line); border-radius: 4px; background: var(--bg); color: var(--ink); font: inherit }
+.nb-find-q { width: 15rem }
+.nb-find-n { min-width: 5.5rem; color: var(--dim); font-size: .78rem; text-align: center }
+.nb-find button, .nb-pal-top button { min-width: 1.8rem; padding: .15rem .4rem; border: 1px solid var(--line); border-radius: 4px; background: none; color: var(--ink); cursor: pointer }
+.nb-find button:hover, .nb-pal-top button:hover { background: var(--hl) }
+mark.nb-hit { background: color-mix(in srgb, var(--warn) 40%, transparent); color: inherit; border-radius: 2px }
+mark.nb-hit.on { background: var(--warn); color: #000; box-shadow: 0 0 0 1px var(--ink) }
+.nb-pal { position: fixed; inset: 0; z-index: 60; display: flex; justify-content: center; align-items: flex-start; padding: 10vh 16px 0; background: rgba(0, 0, 0, .35) }
+.nb-pal-box { display: flex; flex-direction: column; width: min(46rem, 100%); max-height: 72vh; background: var(--panel); color: var(--ink); border: 1px solid var(--line); border-radius: 8px; box-shadow: 0 12px 36px rgba(0, 0, 0, .45) }
+.nb-pal-top { display: flex; gap: .35rem; padding: .55rem }
+.nb-pal-q { flex: 1 }
+.nb-pal-top button[aria-pressed="true"] { background: var(--hl); border-color: var(--accent); font-weight: 700 }
+.nb-pal.files .nb-pal-top button { display: none }
+.nb-pal-list { margin: 0; padding: 0 0 .4rem; list-style: none; overflow: auto }
+.nb-pal-g { padding: .45rem .8rem .15rem; font-size: .76rem; color: var(--dim) }
+.nb-pal-g b { color: var(--ink); font-family: var(--mono, ui-monospace, monospace) }
+.nb-pal-r { display: flex; gap: .6rem; width: 100%; padding: .22rem .8rem; border: 0; background: none; color: var(--ink); text-align: left; cursor: pointer; font: .84rem/1.45 var(--mono, ui-monospace, monospace); white-space: pre-wrap; overflow-wrap: anywhere }
+.nb-pal-r:hover, .nb-pal-r.on { background: var(--hl) }
+.nb-pal-r mark { background: color-mix(in srgb, var(--warn) 45%, transparent); color: inherit }
+.nb-pal-l { flex: none; min-width: 2.6rem; color: var(--dim); text-align: right }
+.nb-pal-foot { margin: 0; padding: 0 .8rem .55rem; color: var(--dim); font-size: .8rem }
+.nb-pal-foot:empty { display: none }
+.nb-pal-s { min-width: 0 }
+.nb-pal-c { flex: none; margin-left: auto; padding: 0 .4rem; border: 1px solid var(--line); border-radius: 3px; color: var(--dim); font-size: .7rem; line-height: 1.5 }

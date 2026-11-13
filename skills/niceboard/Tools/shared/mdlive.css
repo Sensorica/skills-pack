@@ -1,0 +1,14 @@
+/* shared/mdlive.js (#109): Markdown that takes shape where it is typed. Every colour is a theme token, and the markers
+   stay visible, dimmed: the source is what is written and what leaves. */
+.mdlive{white-space:pre-wrap;overflow-wrap:anywhere;cursor:text;outline:none}
+.mdlive.empty::before{content:attr(data-placeholder);color:var(--dim);pointer-events:none}
+.mdlive .md-m{color:var(--dim);font-weight:400;font-style:normal}
+.mdlive .md-h{font-weight:700;color:var(--ink)}
+.mdlive .md-h1{font-size:1.45em}.mdlive .md-h2{font-size:1.25em}.mdlive .md-h3{font-size:1.1em}
+.mdlive .md-b{font-weight:700}.mdlive .md-i{font-style:italic}
+.mdlive .md-code,.mdlive .md-pre{font-family:var(--mono,ui-monospace,monospace);font-size:.92em;background:color-mix(in srgb,var(--dim) 14%,transparent);border-radius:3px}
+.mdlive .md-a{color:var(--accent);text-decoration:underline;text-underline-offset:2px}.mdlive .md-url{color:var(--accent)}
+.mdlive .md-at{color:var(--accent);font-weight:600}
+.mdlive .md-bullet{color:var(--accent);font-weight:700}
+.mdlive .md-q{color:var(--dim);border-left:3px solid var(--line);padding-left:.4em}
+.mdlive .md-fence{color:var(--dim)}

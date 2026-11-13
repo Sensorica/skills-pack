@@ -3,8 +3,7 @@
 // facet (OR inside a facet, AND across facets, counts that follow the current filter), and a cap on
 // how many matches show at once. Nothing here is stored or exported: a search is a view, not an answer.
 (function () {
-  var MARKS = /[̀-ͯ]/g;
-  function fold(s) { return String(s || "").normalize("NFD").replace(MARKS, "").toLowerCase() }
+  var MARKS = /[̀-ͯ]/g, fold = window.NB.fold;
   // the folded text with, for each folded character, its index in the original, so a match found in
   // the folded text can be shown in the original's words
   function foldMap(raw) {

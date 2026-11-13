@@ -158,10 +158,10 @@ Accept either a number or detect from current branch.
 **GitHub:**
 ```bash
 # If number provided:
-gh pr view {N} --json number,title,body,baseRefName,headRefName,headRepository,headRepositoryOwner,baseRepository,url,state,mergeable,mergeStateStatus,files,reviews,comments,reviewRequests,author
+gh pr view {N} --json number,title,body,baseRefName,headRefName,headRepository,headRepositoryOwner,baseRepository,url,state,mergeable,mergeStateStatus,files,reviews,comments,reviewRequests,author,labels
 
 # If no number — detect from current branch:
-gh pr view --json number,title,body,baseRefName,headRefName,headRepository,headRepositoryOwner,baseRepository,url,state,mergeable,mergeStateStatus,files,reviews,comments,reviewRequests,author
+gh pr view --json number,title,body,baseRefName,headRefName,headRepository,headRepositoryOwner,baseRepository,url,state,mergeable,mergeStateStatus,files,reviews,comments,reviewRequests,author,labels
 
 # Inline review comments (line-level code comments from reviewers)
 gh api repos/{owner}/{repo}/pulls/{N}/comments \
@@ -426,6 +426,20 @@ Collect findings. Each carries its evidence (the file and line, or the command o
 
 ---
 
+## Step 4b — Architecture gate
+
+Every changed file either follows the project's documented architecture or improves it, on the back end and on the front end alike. the user, 2026-11-12, on a messaging PR: « It's important to ensure, in our /pr-review that the architecture is well respected, whenever it's for the back than for the front. Always respecting or improving the architecture. »
+
+The architecture is what the project writes down, never what the reviewer would prefer: its `CLAUDE.md`, its architecture and contributing docs, its own skills (for instance a layered front-end architecture skill, or one for an integration layer), and the patterns the codebase already holds for the same kind of code (a shared error module, a service template, a store helper). Read them before judging, and cite the rule or the existing pattern in every finding.
+
+- **A change that bypasses an established pattern** where one exists for the same job (errors built by hand beside a shared error enum, a component calling a zome without its service, a store doing what a composable does) is a finding, ranked MEDIUM by default and HIGH when the bypass spreads across a stack or reaches a public boundary.
+- **A change that improves the architecture** (extracts a shared module, moves a rule to the layer that owns it) is named in the verdict as such, and the docs that describe the old shape are part of the same PR (Step 5).
+- **A deliberate departure** is acceptable when the PR says why and updates the architecture doc; an undocumented one is not.
+
+Found on a messaging PR: the messaging zomes built 11 errors by hand with `wasm_error!(WasmErrorInner::Guest(...))` while `utils/src/errors.rs` holds a shared `CommonError` and an enum per domain, and the three earlier review rounds had not raised it. Older code on dev bypasses the same module too, which is why the rule names what the project writes down rather than what the code happens to do.
+
+---
+
 ## Step 5 — Documentation gate
 
 ```bash
@@ -561,6 +575,8 @@ List each failing check/pipeline by name and link if available.
 
 A review leaves the thread list honest: every unresolved conversation on the PR is one that still asks something. The next reader of a PR then sees what is still open, not a pile of answered questions.
 
+**Every review runs this step, systematically, on our own threads.** the user, 2026-11-12, on a messaging PR: « When you /pr-review you should always systematicly mark our threads as resolved when it is the case ». When the reading was delegated to reviewers that were told to stay read-only, their classification of each thread (resolvable now, resolvable once the stack lands, not addressed) is the input, and the session that owns the review re-reads each "resolvable now" thread at the head and resolves it before the verdict goes out. Missed on 2026-11-12: five read-only reviews of the conversations stack classified the #301 threads and none was resolved until the user asked.
+
 **Resolve a thread when it is genuinely answered, and only then.** That means one of:
 
 - the code at the current head does what the thread asked, verified by reading that code this session (or by the check the thread named, re-run);
@@ -625,6 +641,7 @@ Produce a structured review. Rendered to the session by default; if it is posted
 **On an open PR of our own, the verdict also sets the PR state** (`Reference/PRGuidelines.md` § PR Lifecycle). `REQUEST CHANGES` on a ready PR: `gh pr ready --undo {N}` at once, then one comment listing each blocker with its location. `APPROVE` on a draft whose lifecycle conditions all hold: `gh pr ready {N}`. `DISCUSS` leaves the state as it is and goes to the user.
 
 **`--merge-when-ready` on the invocation** (`/pr-review <N> --merge-when-ready`, or `-mwr`) is the user's authorisation to merge that PR once it is ready: an `APPROVE` whose lifecycle conditions all hold marks it ready, then merges it through the forge and fast-forwards local main (`Reference/PRGuidelines.md` § Merge authorisation). Any other verdict merges nothing. Without the flag the review never merges, whatever the verdict. In Pre-open mode the flag merges nothing, since no PR exists and READY TO OPEN is not APPROVE; the caller that opens the PR (the Git skill's PR workflow) is the one that carries it. A review handed off to `PendingReview.md` merges nothing either, flag or not: there the user submits the review and merges.
+
 
 Rendered to the session is the default and is right for most reviews: a read, a judgement, done.
 

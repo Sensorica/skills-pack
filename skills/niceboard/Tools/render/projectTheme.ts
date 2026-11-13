@@ -317,7 +317,30 @@ function lier(etat: string, range: string): void {
  * stored cases `.local/state/theme.css` becomes a link to the file in `themes/`. A `.local/` that
  * git does not ignore is never written, only read.
  */
+/** Scrollbars in the theme's own colours (pm#89), one rule for every niceboard and rendered page: the thumb
+ * between --dim and --line on a --bg track, thin; WebKit's pseudo-elements carry the same colours, and its
+ * thumb turns --accent under the pointer. Chrome and Firefox draw the standard properties, which have no
+ * hover state, so there the thumb keeps its colour. Appended to whatever theme resolves, so no template
+ * carries a copy. */
+export const SCROLLBAR_CSS = `
+/* scrollbars in the theme's colours (pm#89) */
+html,*{scrollbar-width:thin;scrollbar-color:color-mix(in srgb,var(--dim) 70%,var(--line)) var(--bg)}
+::-webkit-scrollbar{width:10px;height:10px}
+::-webkit-scrollbar-track{background:var(--bg)}
+::-webkit-scrollbar-thumb{background:color-mix(in srgb,var(--dim) 70%,var(--line));border-radius:6px;border:2px solid var(--bg)}
+::-webkit-scrollbar-thumb:hover{background:var(--accent)}
+::-webkit-scrollbar-corner{background:var(--bg)}
+`
+
 export function resolveTheme(
+  outPath: string,
+  opts: { themeFile?: string; themesDir?: string } = {},
+): { css: string; source: string } {
+  const t = resolveThemeOnly(outPath, opts)
+  return { css: t.css + SCROLLBAR_CSS, source: t.source }
+}
+
+function resolveThemeOnly(
   outPath: string,
   opts: { themeFile?: string; themesDir?: string } = {},
 ): { css: string; source: string } {

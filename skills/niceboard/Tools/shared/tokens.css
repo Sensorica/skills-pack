@@ -1,0 +1,9 @@
+/* token colours, prefixed t so they never meet a row class; mixed toward the ink so they hold AA on the code
+   background in both themes. Only comments are grey and italic: nothing else may look like one. */
+.tk { color: color-mix(in srgb, var(--accent) 55%, var(--ink)); font-weight: 600 }
+.ts { color: color-mix(in srgb, var(--ok) 60%, var(--ink)) }
+.tn { color: color-mix(in srgb, var(--warn) 70%, var(--ink)) }
+.tc { color: var(--dim); font-style: italic }
+.tf { color: color-mix(in srgb, #4fb3d9 65%, var(--ink)) }
+.tb { color: color-mix(in srgb, var(--warn) 45%, var(--ink)) }
+.to { color: color-mix(in srgb, var(--ink) 78%, var(--accent)) }

@@ -1,0 +1,117 @@
+/* The Architecture Niceboard: the map and its figures, the panel's spec. The frame (bar, rail, panel) is
+   shared/spec.css; every colour is a project theme token. */
+:root{--soft:color-mix(in srgb,var(--panel) 55%,var(--bg))}
+.stats{margin:1.2rem 0 .6rem;display:grid;gap:.35rem}
+.stats .row{display:flex;justify-content:space-between;gap:.5rem}.stats b{color:var(--ink)}
+.hint{font-size:.76rem;line-height:1.5;color:var(--dim)}
+.prose{max-width:52rem}
+.prose blockquote{margin:.8rem 0;padding:.4rem .9rem;border-left:3px solid var(--accent);background:var(--soft);border-radius:0 6px 6px 0}
+h2{font-size:1.3rem;margin:2.4rem 0 .6rem;padding-bottom:.3rem;border-bottom:1px solid var(--line)}
+.src{color:var(--dim);font-size:.78rem;margin-top:2rem}
+.later{color:var(--dim);font-style:italic}
+
+/* the spec in the panel */
+.panel .req{display:inline-block;font:600 .72rem var(--mono);padding:.05rem .4rem;margin:0 .2rem .2rem 0;border:1px solid var(--accent);border-radius:4px;color:var(--accent)}
+.snip{margin:.35rem 0 .7rem}
+.snip pre{margin:.3rem 0 0;padding:.4rem 0;max-width:100%;background:var(--bg);border:1px solid var(--line);border-radius:6px;overflow:auto;font:.76rem/1.5 var(--mono);color:var(--ink)}
+.snip pre code{display:block;padding:0;background:none;font:inherit}
+.snip .ln{display:block;padding:0 .6rem 0 0;white-space:pre}
+.snip .ln i{display:inline-block;width:3.2em;padding-right:.7em;text-align:right;color:var(--dim);font-style:normal;user-select:none}
+.snip .ln.hit{background:color-mix(in srgb,var(--accent) 16%,transparent);box-shadow:inset 3px 0 0 var(--accent)}
+.unc{font:600 .62rem system-ui,sans-serif;text-transform:uppercase;letter-spacing:.05em;color:var(--warn)}
+
+/* decision cards: options side by side, each with its effect; the lean starred, the pick filled */
+.adr{border:1px solid var(--line);border-left:3px solid var(--warn);border-radius:8px;padding:.8rem 1rem;margin:.9rem 0;background:var(--panel);scroll-margin-top:5rem}
+.adr.picked,.adr.decided{border-left-color:var(--ok)}
+.adr-head{display:flex;flex-wrap:wrap;gap:.4rem;align-items:baseline}
+.adr-head .rid{font:700 .8rem var(--mono);color:var(--accent)}
+.adr-st{margin-left:auto;font:600 .64rem system-ui,sans-serif;text-transform:uppercase;letter-spacing:.06em;color:var(--warn)}
+.adr.decided .adr-st{color:var(--ok)}
+.adr-ctx{color:var(--dim);font-size:.9rem}
+.adr .opts{display:grid;grid-template-columns:repeat(auto-fit,minmax(16rem,1fr));gap:.5rem;margin:.6rem 0}
+.adr .opts button{display:flex;flex-direction:column;gap:.3rem;text-align:left;font:inherit;color:var(--ink);background:var(--bg);border:1px solid var(--line);border-radius:6px;padding:.55rem .7rem;cursor:pointer}
+.adr .opts button:hover{border-color:var(--accent)}
+.adr .opts button.lean{border-style:dashed;border-color:var(--accent)}
+.adr .opts button.on{background:color-mix(in srgb,var(--accent) 18%,var(--bg));border:2px solid var(--accent)}
+.adr .opts .pick{font-weight:600}
+.adr .opts .eff{font-size:.84rem;color:var(--dim)}
+.adr .why,.adr .cons,.adr .meta{font-size:.88rem;margin:.35rem 0}
+.adr textarea.note{margin-top:.5rem}
+.req{display:inline-block;font:600 .72rem var(--mono);padding:.05rem .4rem;margin:0 .2rem .2rem 0;border:1px solid var(--accent);border-radius:4px;color:var(--accent)}
+.req.st-proposed,.req.st-reworded{border-style:dashed;color:var(--warn);border-color:var(--warn)}
+
+/* the traceability matrix: requirements by what carries them; a gap is tinted */
+.mwrap{overflow-x:auto;border:1px solid var(--line);border-radius:8px}
+table.matrix{border-collapse:collapse;font-size:.82rem;min-width:100%}
+table.matrix th,table.matrix td{border-bottom:1px solid var(--line);padding:.3rem .45rem}
+table.matrix thead th{font:600 .72rem var(--mono);white-space:nowrap;position:sticky;top:0;background:var(--panel)}
+table.matrix thead th.adrcol{color:var(--warn)}
+table.matrix tbody th{text-align:left;font-weight:400;min-width:18rem;max-width:30rem}
+table.matrix .rid{font:700 .76rem var(--mono);color:var(--accent);margin-right:.4rem}
+table.matrix .rst{font:600 .62rem system-ui,sans-serif;text-transform:uppercase;color:var(--warn)}
+table.matrix .rs{display:block;color:var(--dim);font-size:.8rem}
+table.matrix td{text-align:center;color:var(--accent)}
+table.matrix td.on{background:color-mix(in srgb,var(--accent) 10%,transparent)}
+table.matrix tr.gap th{box-shadow:inset 3px 0 0 var(--bad)}
+table.matrix tr.gap{background:color-mix(in srgb,var(--bad) 10%,transparent)}
+
+/* the specification: every component as a section, indented by level */
+.spec{border-top:1px solid var(--line);padding:.6rem 0 .4rem;scroll-margin-top:5rem}
+.spec.lv-container{margin-left:1rem}.spec.lv-component{margin-left:2rem}
+.spec h3,.panel h3{margin:.2rem 0 .4rem}
+.spec dl{display:grid;grid-template-columns:8rem minmax(0,1fr);gap:.2rem .8rem;margin:.3rem 0}
+.spec dt{font:700 .68rem system-ui,sans-serif;text-transform:uppercase;letter-spacing:.07em;color:var(--dim);padding-top:.15rem}
+.spec dd{margin:0}.spec dd p{margin:0}.spec ul{margin:0;padding-left:1.1rem}
+.rail nav a b{float:right;font-weight:600;color:var(--dim)}
+.rail nav a b.prog.ok{color:var(--ok)}.rail nav a b.prog.warn{color:var(--warn)}
+.rail nav a.sub{padding-left:1.3rem;font-size:.78rem}
+.rail nav a.tracelink{margin-top:.5rem;border-left-color:var(--bad)}
+.adr .ring,.phead .ring{font-size:.78rem;padding:.1rem .45rem}
+.phead .ring{flex:none;white-space:nowrap}
+.spec .map{margin:.6rem 0 1rem}
+/* a carried requirement spelled out: its words, then kind, priority, status and the way to its row */
+ul.rqs{list-style:none;margin:.2rem 0;padding:0}
+.rq{padding:.3rem 0 .35rem;border-bottom:1px dashed var(--line)}
+.rq:last-child{border-bottom:0}
+.rq .rid{font:700 .76rem var(--mono);color:var(--accent);margin-right:.3rem}
+.rqm{display:flex;flex-wrap:wrap;gap:.35rem;align-items:center;margin-top:.15rem;font-size:.74rem}
+.rqm .kind,.rqm .pri,.rqm .rst{font:600 .64rem system-ui,sans-serif;text-transform:uppercase;letter-spacing:.05em;padding:.03rem .35rem;border:1px solid var(--line);border-radius:4px;color:var(--dim)}
+.rqm .kind.k-non-functional{border-color:var(--accent);color:var(--accent)}
+.rqm .pri.p-must{color:var(--bad);border-color:var(--bad)}.rqm .pri.p-should{color:var(--warn);border-color:var(--warn)}
+.rq.st-proposed .rst,.rq.st-reworded .rst{color:var(--warn);border-color:var(--warn);border-style:dashed}
+.rq.st-accepted .rst{color:var(--ok);border-color:var(--ok)}
+.rqf{font-size:.8rem;color:var(--dim);margin-top:.15rem}
+.adr .carries{font-size:.88rem;margin:.4rem 0}
+.toreq{font-size:.74rem}
+/* the option a decided card settled on, written into the source as picked */
+.adr .opts button.folded{border:2px solid var(--ok);background:color-mix(in srgb,var(--ok) 12%,var(--bg))}
+.adr .opts button.folded .pick::after{content:" ✓ decided";font:600 .64rem system-ui,sans-serif;text-transform:uppercase;letter-spacing:.05em;color:var(--ok)}
+/* an interface: its signature highlighted (shared/tokens.css), its contract, what it satisfies */
+.iface{border:1px solid var(--line);border-radius:6px;padding:.5rem .6rem;margin:.3rem 0 .6rem;background:var(--soft)}
+.ihead{display:flex;gap:.4rem;align-items:baseline}
+.ihead .rid{font:700 .78rem var(--mono);color:var(--accent)}
+.ikind,.ilang{font:600 .62rem system-ui,sans-serif;text-transform:uppercase;letter-spacing:.05em;color:var(--dim);border:1px solid var(--line);border-radius:4px;padding:0 .3rem}
+pre.isig{margin:.35rem 0;padding:.45rem .6rem;background:var(--bg);border:1px solid var(--line);border-radius:6px;overflow:auto;font:.78rem/1.5 var(--mono);color:var(--ink)}
+pre.isig code{background:none;padding:0;font:inherit}
+.icontract{font-size:.86rem}.icontract p{display:inline;margin:0}
+
+/* the executable annexe (pm#86): live once its test exists, pending until then */
+.annexe{list-style:none;margin:0;padding:0;display:grid;gap:.4rem}
+.ax{border:1px solid var(--line);border-radius:8px;padding:.45rem .7rem;background:var(--panel)}
+.axst{font:600 .7rem var(--mono);text-transform:uppercase;border:1px solid currentColor;border-radius:4px;padding:0 .35rem;margin-right:.5rem}
+.ax-live .axst{color:var(--ok)}.ax-pending .axst{color:var(--warn)}.ax-unchecked .axst{color:var(--dim)}
+.axt{font-size:.8rem;color:var(--dim);margin-top:.2rem}
+/* #235: what the design changes, in words on the spec; a thread behind its 💬 button */
+.chg{display:inline-block;margin-left:.4rem;padding:0 .4em;border-radius:4px;font:700 .68rem/1.6 system-ui,sans-serif;letter-spacing:.05em;text-transform:uppercase;color:var(--bg);vertical-align:middle}
+.chg.ch-new{background:var(--ok)}.chg.ch-modified{background:var(--warn)}.chg.ch-removed{background:var(--bad)}
+.chgline{color:var(--dim)}
+.thrbox{margin-top:.4rem}
+.thrbox .cm{font:.74rem system-ui,sans-serif;color:var(--dim);background:none;border:0;padding:0;cursor:pointer}.thrbox .cm:hover{color:var(--accent)}
+.thrbox:has(.thr-mount:not([hidden])) .cm{display:none}
+
+/* comments pinned on any part of the page: the look is shared/pins.css; this page only says where picking applies */
+body.picking #arch *,body.picking #trace *{cursor:crosshair}
+.bar #pinMode.on{background:var(--accent);border-color:var(--accent);color:var(--bg);font-weight:600}
+.bar #pinMode kbd{margin-left:.3rem;color:inherit}
+/* over a full-page map (300) the pins stay above it, the panel (310) and the box (320) above them */
+body.map-full .pins{z-index:305}

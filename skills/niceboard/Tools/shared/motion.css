@@ -1,0 +1,25 @@
+/* One motion layer for every niceboard: opacity and transform only, never a layout property. Inlined before each template's own CSS, so a template's own transition still wins (the :where() rules carry no specificity). */
+:root{--m-fast:120ms;--m-mid:180ms;--m-slow:220ms;--m-ease:cubic-bezier(.2,.8,.2,1)}
+/* hover and focus: colour only */
+:where(button,.btn,a,input,select,textarea,summary,[role=button]){transition:color var(--m-fast) var(--m-ease),background-color var(--m-fast) var(--m-ease),border-color var(--m-fast) var(--m-ease),box-shadow var(--m-fast) var(--m-ease)}
+/* side panel: opens and closes with its hidden attribute */
+.panel{transition:opacity var(--m-mid) var(--m-ease),transform var(--m-mid) var(--m-ease),display var(--m-mid) allow-discrete}
+.panel[hidden]{display:none;opacity:0;transform:translateX(8px)}
+@starting-style{.panel{opacity:0;transform:translateX(8px)}}
+/* view panes toggled by hidden: cross-fade */
+:is(#table,#trace,#arch,#backlog,#graph,#questions){transition:opacity var(--m-mid) var(--m-ease),display var(--m-mid) allow-discrete}
+:is(#table,#trace,#arch,#backlog,#graph,#questions)[hidden]{display:none;opacity:0}
+@starting-style{:is(#table,#trace,#arch,#backlog,#graph,#questions){opacity:0}}
+/* details content and thread mounts reveal with a short rise */
+details[open]>:not(summary),.thr-mount>*{animation:m-rise var(--m-mid) var(--m-ease) backwards}
+@keyframes m-rise{from{opacity:0;transform:translateY(4px)}}
+/* toast: keeps its own centring transform, only the timing follows the tokens */
+body .toast{transition-duration:var(--m-mid);transition-timing-function:var(--m-ease)}
+/* diagram viewer */
+.dv{opacity:0;transform:scale(.98);transition:opacity var(--m-mid) var(--m-ease),transform var(--m-mid) var(--m-ease),display var(--m-mid) allow-discrete}
+.dv.on{opacity:1;transform:none}
+@starting-style{.dv.on{opacity:0;transform:scale(.98)}}
+/* a page load, which is also what a Live rebuild reload looks like */
+body{animation:m-in var(--m-slow) var(--m-ease) backwards}
+@keyframes m-in{from{opacity:0}}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{transition-duration:0s!important;transition-delay:0s!important;animation-duration:0s!important;animation-delay:0s!important}}

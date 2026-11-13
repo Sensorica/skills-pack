@@ -1,0 +1,46 @@
+{
+  "_note": "Synthesized from Gitea's API v1 schema (gitea.com/swagger.v1.json, 2026-10-22): PullRequest, Commit, ChangedFile, PullReview, PullReviewComment, Comment, CombinedStatus. Fictional repo, users and text.",
+  "pr": {
+    "number": 7, "title": "feat: add the relay heartbeat", "body": "Adds a heartbeat so the relay drops dead peers.", "html_url": "https://gitea.example/acme/relay/pulls/7",
+    "user": { "login": "alice" }, "draft": false, "state": "open", "merged": false,
+    "base": { "ref": "refactor/state", "sha": "1111111111111111111111111111111111111111" },
+    "head": { "ref": "feat/heartbeat", "sha": "2222222222222222222222222222222222222222" },
+    "created_at": "2026-10-20T14:00:00Z", "updated_at": "2026-10-21T09:30:00Z"
+  },
+  "commits": [
+    { "sha": "4444444444444444444444444444444444444444", "author": { "login": "alice" }, "commit": { "message": "feat: heartbeat timer\n\nEvery 15 s.", "author": { "name": "Alice", "date": "2026-10-20T13:50:00Z" } } },
+    { "sha": "2222222222222222222222222222222222222222", "author": null, "commit": { "message": "test: heartbeat drop", "author": { "name": "Alice Example", "date": "2026-10-21T09:20:00Z" } } }
+  ],
+  "files": [
+    { "filename": "src/relay.rs", "status": "changed", "additions": 12, "deletions": 3 },
+    { "filename": "src/heartbeat.rs", "status": "added", "additions": 40, "deletions": 0 }
+  ],
+  "reviews": [
+    { "id": 11, "user": { "login": "bob" }, "state": "REQUEST_CHANGES", "body": "One race on drop.", "submitted_at": "2026-10-21T08:00:00Z", "html_url": "https://gitea.example/acme/relay/pulls/7#issuecomment-11", "comments_count": 2, "stale": false, "dismissed": false },
+    { "id": 12, "user": { "login": "carol" }, "state": "APPROVED", "body": "", "submitted_at": "2026-10-21T08:30:00Z", "html_url": "https://gitea.example/acme/relay/pulls/7#issuecomment-12", "comments_count": 0, "stale": false, "dismissed": false },
+    { "id": 13, "user": { "login": "dave" }, "state": "REQUEST_REVIEW", "body": "", "submitted_at": "2026-10-21T08:40:00Z", "html_url": "", "comments_count": 0 },
+    { "id": 14, "user": { "login": "me" }, "state": "PENDING", "body": "", "submitted_at": "", "html_url": "https://gitea.example/acme/relay/pulls/7#issuecomment-14", "comments_count": 1, "stale": false, "dismissed": false }
+  ],
+  "reviewComments": {
+    "11": [
+      { "id": 101, "path": "src/relay.rs", "body": "This **drops** before the lock.", "user": { "login": "bob" }, "position": 42, "original_position": 0, "commit_id": "2222222222222222222222222222222222222222", "created_at": "2026-10-21T08:00:00Z", "html_url": "https://gitea.example/acme/relay/pulls/7/files#issuecomment-101", "resolver": null },
+      { "id": 102, "path": "src/relay.rs", "body": "Old side: this was the guard.", "user": { "login": "bob" }, "position": 0, "original_position": 17, "commit_id": "4444444444444444444444444444444444444444", "created_at": "2026-10-21T08:01:00Z", "html_url": "", "resolver": { "login": "alice" } }
+    ],
+    "14": [
+      { "id": 103, "path": "src/relay.rs", "body": "Agree with Bob.", "user": { "login": "me" }, "position": 42, "original_position": 0, "commit_id": "2222222222222222222222222222222222222222", "created_at": "2026-10-21T09:00:00Z", "html_url": "", "resolver": null }
+    ]
+  },
+  "issueComments": [
+    { "id": 201, "body": "Ready for a look.", "user": { "login": "alice" }, "created_at": "2026-10-20T14:05:00Z", "html_url": "https://gitea.example/acme/relay/pulls/7#issuecomment-201" }
+  ],
+  "status": { "state": "pending", "statuses": [
+    { "context": "ci / test", "status": "success", "target_url": "https://gitea.example/acme/relay/actions/runs/5" },
+    { "context": "ci / lint", "status": "pending", "target_url": "" },
+    { "context": "ci / audit", "status": "failure", "target_url": "https://gitea.example/acme/relay/actions/runs/6" }
+  ] },
+  "open": [
+    { "number": 6, "title": "refactor: relay state", "head": { "ref": "refactor/state" }, "base": { "ref": "main" }, "draft": false, "html_url": "https://gitea.example/acme/relay/pulls/6", "user": { "login": "alice" } },
+    { "number": 7, "title": "feat: add the relay heartbeat", "head": { "ref": "feat/heartbeat" }, "base": { "ref": "refactor/state" }, "draft": false, "html_url": "https://gitea.example/acme/relay/pulls/7", "user": { "login": "alice" } }
+  ],
+  "me": "me"
+}
