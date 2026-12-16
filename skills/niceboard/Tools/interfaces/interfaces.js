@@ -36,8 +36,16 @@
   ]
   function where(anchor) {
     var m = /^f:(.+?)(?:#R(\d+))?$/.exec(anchor); if (!m) return anchor
-    var r = st.ranges[anchor], hi = +m[2]
-    return "`" + m[1] + (m[2] ? ":" + (r && r.lo < hi ? r.lo + "-" : "") + hi : "") + "`"
+    var r = st.ranges[anchor], hi = +m[2], f = byPath[m[1]]
+    // a single line a human-table row came from is named by that row too, so the export says which field it is on
+    var row = m[2] && !(r && r.lo < hi) && f && f.rows && f.rows[hi]
+    return "`" + m[1] + (m[2] ? ":" + (r && r.lo < hi ? r.lo + "-" : "") + hi : "") + "`" + (row ? " (row " + codeSpan(row) + ")" : "")
+  }
+  // a markdown code span that holds any text: its fence is longer than the longest run of backticks inside
+  function codeSpan(t) {
+    var runs = String(t).match(/`+/g) || [], n = runs.reduce(function (a, r) { return Math.max(a, r.length) }, 0) + 1, f = new Array(n + 1).join("`")
+    var pad = /^`|`$/.test(t) ? " " : ""
+    return f + pad + t + pad + f
   }
   var T = window.NB.threads.create({
     state: function () { return st },
@@ -95,7 +103,7 @@
     // the whole file's thread sits at its top, under the header (pm#108); a human-table row with no code line
     // anchors there too
     var fa = "f:" + f.path
-    var h = f.header + (hasThread(fa) || openAt === fa ? '<div class="fcomm"><div class="thr-mount" data-anchor="' + esc(fa) + '"></div></div>' : "") + (f.human ? '<section class="human">' + f.human + "</section>" : "")
+    var h = f.header + (hasThread(fa) || openAt === fa ? '<div class="fcomm"><div class="thr-mount" data-anchor="' + esc(fa) + '"></div></div>' : "") + (f.human ? '<section class="human" id="' + humanId(f.path) + '" data-path="' + esc(f.path) + '">' + f.human + "</section>" : "")
     h += '<details class="codebox"' + (f.human && !codeOpen[f.path] ? "" : " open") + ' data-code="' + esc(f.path) + '"><summary>Code (for agents)</summary><table class="nb-code code"><colgroup><col class="no"><col></colgroup>'
     f.lines.forEach(function (l, i) {
       var n = i + 1, a = "f:" + f.path + "#R" + n
@@ -117,27 +125,46 @@
     $$(".thr-mount", v).forEach(function (m) { T.mount(m, m.dataset.anchor) })
     // the file and its test, once they exist at the board's commit, open in the IDE (#231)
     var enc = function (p) { return p.split("/").map(encodeURIComponent).join("/") }
-    var go = function (href, p, what) { return href ? ' <a class="idelink" href="' + esc(href + "#r=" + enc(p)) + '" data-from-label="' + esc(p) + '" title="open ' + esc(p) + ' in the IDE">' + what + " ↗</a>" : "" }
+    var go = function (href, p, what) { return href ? ' <a class="idelink" href="' + esc(href + "#r=" + enc(p)) + '" target="_blank" rel="noopener" data-from-label="' + esc(p) + '" title="open ' + esc(p) + ' in the IDE">' + what + " ↗</a>" : "" }
     $("#pos").innerHTML = esc(f.path) + go(f.ide, f.path, "in the IDE") + go(f.ideTest, f.test, "its test")
+    // the view was drawn anew: each pin finds its element again, and one on another file's view hides
+    if (typeof PN !== "undefined" && PN) PN.place()
   }
   var openAt = "", codeOpen = {}
+  // the id a file's human view carries, so a pin on its prose is keyed by its file (p:hv-<path>:<hash>). Injective:
+  // letters and digits stay, every other character (the underscore too) becomes _<hex code>_, so ui/a_b.ts and
+  // ui/a/b.ts never share an id
+  function humanId(p) { return "hv-" + String(p).replace(/[^A-Za-z0-9]/g, function (c) { return "_" + c.charCodeAt(0).toString(16) + "_" }) }
+  var pathOfHuman = {}; M.files.forEach(function (f) { pathOfHuman[humanId(f.path)] = f.path })
   // reopening a line whose comment was closed with words in it brings the words back
   function reopen(a) { if (st.parked[a] !== undefined) { T.setDraft(a, st.parked[a]); delete st.parked[a] } }
   $("#view").addEventListener("toggle", function (e) { var d = e.target; if (d.dataset && d.dataset.code) codeOpen[d.dataset.code] = d.open }, true)
+  // a comment on a human-table row is the thread of the code line it came from (or of the file, for a row with none)
+  // a quote carried by "Comment on the selection" is added to what the box already holds, with an empty line between
+  function quoteInto(box, text) {
+    if (!text) return
+    if (!box) return toast("The comment box is not open: the quote was not added")
+    box.value = box.value.trim() ? box.value.replace(/\s*$/, "\n\n") + text : text
+    box.dispatchEvent(new box.ownerDocument.defaultView.Event("input", { bubbles: true }))
+  }
+  function rowComment(a, text) {
+    var m = /#R(\d+)$/.exec(a)
+    if (!m) return fileComment(a.replace(/^f:/, ""), text)
+    if (!hasThread(a)) st.ranges[a] = { lo: +m[1], hi: +m[1] }
+    reopen(a); openAt = a; drawView()
+    var box = $('.human .thr-mount[data-anchor="' + a.replace(/"/g, '\\"') + '"] textarea') || $('#view .thr-mount[data-anchor="' + a.replace(/"/g, '\\"') + '"] textarea'); quoteInto(box, text); if (box) box.focus()
+  }
   $("#view").addEventListener("click", function (e) {
     var b = e.target.closest("[data-row-comment]"); if (!b) return
-    var a = b.dataset.rowComment, m = /#R(\d+)$/.exec(a)
-    if (m && !hasThread(a)) st.ranges[a] = { lo: +m[1], hi: +m[1] }
-    reopen(a); openAt = a; drawView()
-    var box = $('.human .thr-mount[data-anchor="' + a.replace(/"/g, '\\"') + '"] textarea') || $('#view .thr-mount[data-anchor="' + a.replace(/"/g, '\\"') + '"] textarea'); if (box) box.focus()
+    rowComment(b.dataset.rowComment)
   })
   // a comment on the whole file, from its header or its tree row, or c on the focused row (pm#108)
-  function fileComment(p) {
+  function fileComment(p, text) {
     if (!byPath[p]) return
     if (st.open !== p) openFile(p)
     var a = "f:" + p
     reopen(a); openAt = a; drawView()
-    var box = $('#view .fcomm .thr-mount textarea'); if (box) box.focus()
+    var box = $('#view .fcomm .thr-mount textarea'); quoteInto(box, text); if (box) box.focus()
   }
   document.addEventListener("click", function (e) {
     var b = e.target.closest && e.target.closest("[data-file-comment]"); if (!b) return
@@ -208,15 +235,46 @@
     var g = $("#gapN"); if (g) { g.textContent = gaps ? gaps + " gap" + (gaps === 1 ? "" : "s") : "no gap"; g.classList.toggle("warn", !!gaps); g.classList.toggle("ok", !gaps) }
   }
 
-  // ── comments pinned on any part of the page (shared/pins.js): the introduction (pm#48) ──
-  //   p:<section>:<hash of its words>   a block of the introduction
-  // A file already takes its own comment (the 💬 on its row and header, data-file-comment) and its lines take line
-  // comments in the code view, so neither is ever picked: one element, one comment system.
+  // ── comments pinned on any part of the page (shared/pins.js): the introduction, a file's human view, the coverage
+  // chips (pm#48; any precise zone, 2026-11-15) ──
+  //   p:intro:<hash>              a block of the introduction
+  //   p:hv-<path>:<hash>          a paragraph, list point, heading or table of a file's human view, named by its path
+  //   hr:hv-<path>:<hash>         a row of a table in a file's human: markdown, keyed by its words (~2 for a repeat)
+  //   hh:hv-<path>:<hash>         an h1 or h2 of that markdown, the same way
+  //   cv:<id>                     a chip of the coverage strip
+  // A part that already takes its own comment is lit like any part, and a pick opens that comment, never a pin (`own`):
+  // a human-table row is its code line's thread, the file header is the file's comment. The code view's lines take
+  // line comments and the tree its rows' comments, so neither is picked: one element, one comment system.
+  // a row of a markdown table, or a top heading, in the human view has no id: it is keyed by its file and its words,
+  // as prose is (the shared prose reading takes h3 and below; a file's own markdown may start at h1 or h2)
+  function wordsOf(el) { return String(el.textContent || "").replace(/\s+/g, " ").trim().toLowerCase().slice(0, 120) }
+  function humanKey(prefix, within) {
+    return function (el) {
+      var sec = el.closest(".human"), w = wordsOf(el), h = 5381, n = 0
+      for (var i = 0; i < w.length; i++) h = ((h << 5) + h + w.charCodeAt(i)) | 0
+      $$(within, sec).some(function (x) { if (wordsOf(x) === w) n++; return x === el })
+      return prefix + sec.id + ":" + (h >>> 0).toString(36) + (n > 1 ? "~" + n : "")
+    }
+  }
+  var fileOf = function (el) { return el.closest(".human").dataset.path }
   var PN = window.NB_PINS_OFF ? null : window.NB.pinKeys({
     state: function () { return st }, save: save, fit: window.NB.fit, key: KEY,
-    targets: [],
-    prose: "#intro",
-    never: "table.nb-code, #side, #view header.fh",
+    targets: [
+      { sel: "#view .human .hprose tbody tr", key: humanKey("hr:", ".hprose tbody tr"), zone: fileOf, label: function (el) { return $$("td, th", el).map(function (c) { return c.textContent.trim() }).join(" · ") } },
+      { sel: "#view .human .hprose h1, #view .human .hprose h2", key: humanKey("hh:", ".hprose h1, .hprose h2"), zone: fileOf, label: function (el) { return el.textContent } },
+      { sel: "#coverage [data-cv]", key: function (el) { return "cv:" + el.dataset.cv }, zone: function () { return "Coverage" }, label: function (el) { return el.title || el.dataset.cv } },
+    ],
+    own: [
+      { sel: "#view .human tr[data-anchor]", open: function (el, text) { rowComment(el.dataset.anchor, text) } },
+      { sel: "#view header.fh", open: function (el, text) { fileComment(st.open, text) } },
+    ],
+    prose: "#intro, #view .human",
+    redraws: true,
+    zone: function (sec) { return sec && sec.dataset && sec.dataset.path ? sec.dataset.path : null },
+    // a pin on another file's human view is simply not drawn now: it hides until that file is open again. A pin on a
+    // file the source no longer has is not offstage: it is lost, and goes to the tray
+    offstage: function (key) { var m = /^(?:p|hr|hh):(hv-[^:]+):/.exec(key); return !!m && pathOfHuman[m[1]] !== undefined && humanId(st.open) !== m[1] },
+    never: "table.nb-code, #side, #view .fcomm, #view .human tr.note",
     // c on a focused tree row opens that file's comment, never picking
     keyBlocked: function (e) { return !!(e.target && e.target.closest && e.target.closest("#side [data-open]")) },
   })
@@ -250,7 +308,7 @@
     navigator.clipboard.writeText(t).then(function () { toast("Answers copied") }, function () { toast("The browser blocked the clipboard") })
   }
   $("#copyAll").addEventListener("click", function (e) { copy(e.shiftKey) })
-  addEventListener("keydown", function (e) { if ((e.ctrlKey || e.metaKey) && e.shiftKey && e.key === "Enter" && !document.getElementById("liveSend")) { e.preventDefault(); copy() } })
+  addEventListener("keydown", function (e) { if ((e.ctrlKey || e.metaKey) && e.shiftKey && (e.key === "Enter" || e.code === "NumpadEnter") && !document.getElementById("liveSend")) { e.preventDefault(); copy() } })
   // the accepted files as issue seeds, as the next stage's board imports them (pm#74 b); the build writes the same
   // file beside the board from the source's accepted statuses
   $("#seeds").addEventListener("click", function () {

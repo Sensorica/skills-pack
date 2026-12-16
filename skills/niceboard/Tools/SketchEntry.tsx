@@ -10,12 +10,25 @@ import { parseMermaidToExcalidraw } from "@excalidraw/mermaid-to-excalidraw"
 type Scene = { elements: readonly unknown[]; files?: Record<string, unknown> }
 type MountOptions = {
   initial?: Scene | null
+  /** Kept for callers; the canvas is always light (see CANVAS_BG). */
   dark?: boolean
+  /** The scene's own background colour, else CANVAS_BG. */
+  background?: string
+  /** Grid cell in scene units (the scene's own, else 20). Grid mode is on, so shapes snap. */
+  gridSize?: number
   onChange?: (scene: Scene) => void
   /** Library to show: saved items when the reader changed it, else the board's generated kit. */
   library?: { saved?: readonly unknown[] | null; kit?: LibrarySpec[] }
   onLibraryChange?: (items: readonly unknown[]) => void
 }
+
+/**
+ * Why the canvas is always light. Excalidraw's dark theme is not a palette: it draws the whole scene through the
+ * canvas filter `invert(93%) hue-rotate(180deg)` (THEME_FILTER in the package), so every fill the author chose
+ * flips to a muddy dark tone and no prop changes that. `theme: "light"` is the one supported way to keep the
+ * original fills, and a warm off-white sheet on a dark board reads as paper laid on the table.
+ */
+const CANVAS_BG = "#faf6ec"
 
 const roots = new WeakMap<HTMLElement, Root>()
 
@@ -44,12 +57,12 @@ function mount(el: HTMLElement, opts: MountOptions = {}) {
           elements: (opts.initial?.elements ?? []) as any,
           files: (opts.initial?.files ?? {}) as any,
           // the library opens docked beside the canvas, so the board's components are in view from the start
-          appState: { theme: opts.dark ? "dark" : "light", viewBackgroundColor: "transparent", openSidebar: { name: "default", tab: "library" }, defaultSidebarDockedPreference: true },
+          appState: { theme: "light", viewBackgroundColor: opts.background ?? CANVAS_BG, gridModeEnabled: true, gridSize: opts.gridSize ?? 20, openSidebar: { name: "default", tab: "library" }, defaultSidebarDockedPreference: true },
           libraryItems: libraryItemsData as any,
           scrollToContent: true,
         }
       })(),
-      theme: opts.dark ? "dark" : "light",
+      theme: "light",
       UIOptions: { dockedSidebarBreakpoint: 0 },
       onLibraryChange: (items: readonly unknown[]) => { if (libraryReady) opts.onLibraryChange?.(items) },
       onChange: (elements: readonly unknown[], _state: unknown, files: Record<string, unknown>) => {
@@ -61,22 +74,28 @@ function mount(el: HTMLElement, opts: MountOptions = {}) {
   return {
     unmount: () => root.unmount(),
     /** Load a scene built after Excalifont is ready, so text is measured in the font it renders in. */
-    load: async (produce: () => Scene | Promise<Scene>) => {
+    load: async (produce: () => Scene | Promise<Scene>, page?: { background?: string; gridSize?: number }) => {
       const a = await apiReady
       const scene = await produce()
-      a.updateScene({ elements: scene.elements })
+      // files first: an image element must find its data when it is added
+      if (scene.files && Object.keys(scene.files).length) a.addFiles(Object.values(scene.files))
+      const app: Record<string, unknown> = {}
+      if (page?.background) app.viewBackgroundColor = page.background
+      if (page?.gridSize) app.gridSize = page.gridSize
+      a.updateScene({ elements: scene.elements, ...(Object.keys(app).length ? { appState: app } : {}) })
       // Excalidraw registers a font face only once a scene uses it, so text converted before this
       // point was measured in a fallback font and renders clipped. Load the faces the scene just
       // registered, then re-measure every text element in the real font.
       await fontsReady()
       a.updateScene({ elements: restoreElements(a.getSceneElements(), null, { refreshDimensions: true, repairBindings: true }) })
-      if (scene.files && Object.keys(scene.files).length) a.addFiles(Object.values(scene.files))
       a.scrollToContent(undefined, { fitToContent: true })
       const settled: Scene = { elements: a.getSceneElements(), files: a.getFiles() }
       opts.onChange?.(settled)
       // the caller keeps this as the scene's baseline: what the board put there, not the reader
       return settled
     },
+    /** The Excalidraw API, for a test page that selects and measures elements (BoardRuntime exposes it only under ?sketchtest). */
+    api: () => api,
     png: async () => (api ? exportToBlob({ elements: api.getSceneElements(), files: api.getFiles(), mimeType: "image/png" }) : null),
     scene: (): Scene | null => (api ? { elements: api.getSceneElements(), files: api.getFiles() } : null),
   }
@@ -90,9 +109,9 @@ let preloaded: Promise<unknown> | null = null
 function preloadFonts() {
   preloaded ??= Promise.all(
     Object.entries(window.__BRAINSTORM_FONTS ?? {})
-      .filter(([name]) => name.startsWith("Excalifont"))
-      .map(([, url]) => {
-        const face = new FontFace("Excalifont", `url(${url})`)
+      .filter(([name]) => name.startsWith("Excalifont") || name.startsWith("Nunito"))
+      .map(([name, url]) => {
+        const face = new FontFace(name.startsWith("Nunito") ? "Nunito" : "Excalifont", `url(${url})`)
         document.fonts.add(face)
         return face.load().catch(() => null)
       }),
@@ -102,7 +121,7 @@ function preloadFonts() {
 
 async function fontsReady() {
   await preloadFonts()
-  await Promise.all(["20px Excalifont", "20px Assistant"].map((f) => document.fonts.load(f).catch(() => [])))
+  await Promise.all(["20px Excalifont", "20px Assistant", "20px Nunito"].map((f) => document.fonts.load(f).catch(() => [])))
   await document.fonts.ready
 }
 
@@ -130,6 +149,14 @@ function fromSeed(items: SeedItem[]): Scene {
   return { elements: convertToExcalidrawElements(skeleton as any, { regenerateIds: true }), files: {} }
 }
 
+/**
+ * A real Excalidraw scene, kept where it was drawn: no grid, no re-layout. restoreElements only repairs
+ * what the file may lack (versions, bindings); positions and sizes pass through untouched.
+ */
+function fromScene(scene: Scene): Scene {
+  return { elements: restoreElements(scene.elements as any, null, { repairBindings: true }), files: scene.files ?? {} }
+}
+
 export type LibrarySpec = SeedItem & { name: string }
 
 /**
@@ -153,4 +180,4 @@ function libraryItems(specs: LibrarySpec[]) {
   })
 }
 
-;(window as any).BrainstormSketch = { mount, fromMermaid, fromSeed }
+;(window as any).BrainstormSketch = { mount, fromMermaid, fromSeed, fromScene }

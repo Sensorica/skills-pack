@@ -260,7 +260,7 @@ describe("the side panel stays under the bar and closes plainly", () => {
     // the bar's real height is measured by the shared panel, which the requirements runtime now uses
     expect(readFileSync(join(import.meta.dir, "../shared/panel.js"), "utf8")).toContain('setProperty("--bar-h"')
     expect(js).toContain("window.NB.panel(")
-    expect(js).toMatch(/<div class="phead">[^]*?<button class="x" type="button" aria-label="close the panel/)
+    expect(js).toMatch(/<div class="phead">[^]*?<button class="x" type="button" aria-label="[^]*?panel.closeAria/)
   })
 })
 
@@ -730,6 +730,21 @@ describe("new badges after a rebuild (#225)", () => {
     const picked = THREAD_SRC.replace("```board-requirements\n- id: P3\n", "```board-requirements\n- id: P3\n  status: accepted\n")
     expect(picked).not.toBe(THREAD_SRC)
     expect(stamped(buildRequirementsWith(picked, { ...opts, since: first }).html)).toEqual([])
+  })
+
+  // the user, 2026-11-23 16:49: the #716 requirements board, `lang: en` to `lang: fr`, badged all 29 elements (#722)
+  test("a lang-only rebuild with every row reworded stamps nothing, and a later change is stamped again", () => {
+    const en = (s: string) => s.replace("template: requirements", "template: requirements\nlang: en")
+    const fr = (s: string) => s.replace("template: requirements", "template: requirements\nlang: fr")
+    const first = buildRequirementsWith(en(THREAD_SRC), opts).manifest
+    expect(first.lang).toBe("en")
+    const translated = buildRequirementsWith(fr(CHANGED), { ...opts, since: first })
+    expect(Object.keys(translated.manifest.elements).filter((k) => translated.manifest.elements[k] !== first.elements[k]).length).toBeGreaterThan(0)
+    expect(stamped(translated.html)).toEqual([])
+    expect(translated.manifest.stamped).toEqual([])
+    expect(translated.manifest.lang).toBe("fr")
+    const later = buildRequirementsWith(fr(CHANGED).replace('"Field-level update rules, enforced"', '"Field-level update rules, enforced twice"'), { ...opts, since: translated.manifest })
+    expect(stamped(later.html)).toEqual(["req/P3"])
   })
 
   test("a new row is stamped, and a stamp stands until its version changes", () => {

@@ -57,6 +57,16 @@ describe("the live box and its textarea stay one value (#109)", () => {
     expect(w.document.querySelector(".reply-box")).toBe(ta)
     expect(box.dataset.placeholder).toBe("Write here")
   })
+  test("a placeholder changed on the textarea after the box took its place is the one the box shows", async () => {
+    const { w, ta, box } = setup()
+    ta.setAttribute("placeholder", "General comments for Hermes (Salt)")
+    await new Promise((r) => setTimeout(r, 0))
+    expect([box.dataset.placeholder, box.getAttribute("aria-placeholder")]).toEqual(["General comments for Hermes (Salt)", "General comments for Hermes (Salt)"])
+    ta.removeAttribute("placeholder")
+    await new Promise((r) => setTimeout(r, 0))
+    expect([box.dataset.placeholder ?? null, box.getAttribute("aria-placeholder")]).toEqual([null, null])
+    void w
+  })
   test("typing in the box becomes the textarea's value and fires its input; a value set on the textarea redraws the box", () => {
     const { w, ta, box } = setup()
     let heard = 0
@@ -70,6 +80,28 @@ describe("the live box and its textarea stay one value (#109)", () => {
     expect(box.textContent).toBe("**saved**")
     expect(box.querySelector(".md-b")).not.toBeNull()
   })
+  // demo#563: the textarea is hidden, so its own caret is one nobody sees. A page that asks it where the caret is, or puts
+  // the caret somewhere, must reach the box the reader types in.
+  test("the textarea's selection API reads and moves the caret of the box the reader sees", () => {
+    const { w, ta, box } = setup()
+    const caret = () => { const s = w.getSelection(), r = s.getRangeAt(0), pre = r.cloneRange(); pre.selectNodeContents(box); pre.setEnd(r.startContainer, r.startOffset); return pre.toString().length }
+    ta.value = "see /Nix and more"
+    ta.focus()
+    ta.setSelectionRange(9, 9)
+    expect(caret()).toBe(9)
+    expect([ta.selectionStart, ta.selectionEnd]).toEqual([9, 9])
+    ta.setSelectionRange(4, 8)
+    expect([ta.selectionStart, ta.selectionEnd]).toEqual([4, 8])
+    expect(w.getSelection().toString()).toBe("/Nix")
+    // out of range is clamped, as the browser's own does
+    ta.setSelectionRange(99, 99)
+    expect(ta.selectionStart).toBe(ta.value.length)
+    // a caret the reader moves in the box is the one the textarea reports
+    const text = box.querySelector(".md-line").firstChild
+    const r = w.document.createRange(); r.setStart(text, 2); r.collapse(true); w.getSelection().removeAllRanges(); w.getSelection().addRange(r)
+    expect(ta.selectionStart).toBe(2)
+  })
+
   test("the keyboard pattern: Enter and Shift+Enter are a new line, only Ctrl+Enter or Cmd+Enter submits, and never as a newline", () => {
     const { w, ta, box } = setup()
     ta.value = "ab"
@@ -217,7 +249,7 @@ describe("on a facts board, the reply leaves as typed (#109)", () => {
   test("the reply box is live, and Send carries the Markdown source verbatim", () => {
     const dir = mkdtempSync(join(tmpdir(), "mdlive-"))
     writeFileSync(join(dir, "t.css"), ":root{--bg:#fff}")
-    const html = buildBoard(parseBoard(FACTS), { out: join(dir, "f.html"), source: "f.md", themeFile: join(dir, "t.css"), noDiagrams: true, noSketch: true })
+    const html = buildBoard(parseBoard(FACTS), { out: join(dir, "f.html"), source: "f.md", themeFile: join(dir, "t.css"), noDiagrams: true, noSketch: true, drawer: false })
     expect(html).toContain(".mdlive .md-h1")
     const w = new Window({ url: "http://localhost/f.html" }) as any
     w.document.write(html.replace(/<script[\s\S]*?<\/script>/g, ""))

@@ -188,7 +188,7 @@
   $("#copyAll").addEventListener("click", function (e) { copy(e.shiftKey) })
   addEventListener("keydown", function (e) {
     // Live mode binds the same keys to Send; the page leaves them to it when it is there.
-    if ((e.ctrlKey || e.metaKey) && e.shiftKey && e.key === "Enter" && !document.getElementById("liveSend")) { e.preventDefault(); copy() }
+    if ((e.ctrlKey || e.metaKey) && e.shiftKey && (e.key === "Enter" || e.code === "NumpadEnter") && !document.getElementById("liveSend")) { e.preventDefault(); copy() }
   })
   $("#reset").addEventListener("click", function () {
     st = blank(); save()

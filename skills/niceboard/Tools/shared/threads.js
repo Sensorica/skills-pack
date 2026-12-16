@@ -29,6 +29,9 @@
 //              pressed rewrites that entry in place (same id, so a send carries the new words once). The words of an
 //              edit stay with the mount until pressed, never in the thread's draft: they never leave as a draft, and
 //              a reload or closing the box cancels the edit. T.edit opens a hidden entry too; the template that hides it draws where it is edited
+//     draftsKey, draftsAs  optional: where an edit's unsent words are kept in localStorage (NB.drafts): the board key
+//              (default window.BRAINSTORM_KEY, else the page path) and a name for this thread set (default "thread"),
+//              for a page that runs two sets whose anchors could meet
 //     draftsLeave  optional: a heading. A thread's draft then counts as written, as a box does on the PR board: it is
 //              in items() as t:<anchor>:draft and in exportMd() under that heading, with no action pressed; a send
 //              marks it carried like an entry, and editing it after makes it leave again. An action pressed on words
@@ -92,7 +95,30 @@
         return !!to && n.indexOf(to) === 0 && t.cleared.indexOf(a.id) < 0
       })
     }
-    function chip(state) { return '<span class="chip ' + state + '">' + state + "</span>" }
+    function L(key) { return typeof window !== "undefined" && window.NB && window.NB.t ? window.NB.t(key) : key }
+    function chip(state) { return '<span class="chip ' + state + '">' + L("thr." + state) + "</span>" }
+    // The words of an edit of a sent entry are kept in localStorage, through
+    // NB.drafts, never in the board state: so they still never become the thread's draft, never leave with Send, and never
+    // touch the sent entry until an action is pressed. Each is stored with the entry's text it started from (base), and
+    // comes back only while the entry still holds that text: a stale edit never brings old words over a newer send.
+    // Key: <cfg.draftsKey or the page path>:edit:<cfg.draftsAs or "thread">:<anchor>:<entry id>. Saved on each input,
+    // dropped when the edit is pressed (saved) or closed (cancelled), and an emptied box drops it too.
+    function edits() {
+      var w = root, D = w && w.NB && w.NB.drafts
+      if (!D) return null
+      var path = "", eph = false
+      try { path = w.location.pathname; eph = /[?&]ephemeral\b/.test(w.location.search) } catch (x) {}
+      return D(cfg.draftsKey || w.BRAINSTORM_KEY || path || "board", { ephemeral: eph })
+    }
+    function editField(anchor, id) { return "edit:" + (cfg.draftsAs || "thread") + ":" + anchor + ":" + id }
+    function keepEdit(anchor, e, text) { var D = edits(); if (D) D.writeJson(editField(anchor, e.id), { base: e.text, text: text }, !String(text || "").trim()) }
+    function dropEdit(anchor, id) { var D = edits(); if (D) D.drop(editField(anchor, id)) }
+    function storedEdit(anchor, e) {
+      var D = edits(), j = D && D.readJson(editField(anchor, e.id))
+      if (!j || typeof j.text !== "string") return null
+      if (j.base !== e.text) { D.drop(editField(anchor, e.id)); return null }
+      return j.text
+    }
 
     function html(anchor, editing, editText) {
       var t = thread(anchor)
@@ -100,8 +126,8 @@
         var ans = answersOf(anchor, e), a = actions[e.action] || {}
         return '<div class="thr-e" data-e="' + esc(e.id) + '"><div class="thr-head"><span class="thr-act">' + esc(a.label || e.intent) + "</span>" + chip(ans.length ? "answered" : "sent") +
           (cfg.entryHead ? cfg.entryHead(anchor, e, t.meta || {}) : "") +
-          (cfg.editable ? '<button type="button" class="thr-edit" data-edit="' + esc(e.id) + '" title="edit what you sent: the next send carries the new words">✎ edit</button>' : "") +
-          (ans.length ? '<button type="button" class="thr-clear" data-clear="' + esc(e.id) + '" title="clear this exchange from the board">✓ clear</button>' : "") +
+          (cfg.editable ? '<button type="button" class="thr-edit" data-edit="' + esc(e.id) + '" title="' + esc(L("thr.editTitle")) + '">' + L("thr.edit") + '</button>' : "") +
+          (ans.length ? '<button type="button" class="thr-clear" data-clear="' + esc(e.id) + '" title="' + esc(L("thr.clearTitle")) + '">' + L("thr.clear") + '</button>' : "") +
           '</div><div class="thr-you">' + esc(e.text) + "</div>" +
           // nk and nv are the build's "new" stamp on this answer (shared/newmarks.ts), when the template gives one
           ans.map(function (x) { return '<div class="thr-ans" data-a="' + esc(x.id) + '"' + (x.nk ? ' data-nk="' + esc(x.nk) + '"' : "") + (x.nv ? ' data-new="' + esc(x.nv) + '"' : "") + ">" + x.html + "</div>" }).join("") + "</div>"
@@ -115,9 +141,9 @@
             carried: !!last && st().taken[keyOf(anchor, last)] === last.text, open: !!t.open, editing: editing ? t.entries.filter(function (x) { return x.id === editing })[0] || null : null }) + "</div>"
       }
       return '<div class="' + esc(cfg.wrap || "thr") + '" data-thr="' + esc(anchor) + '">' + (cfg.head ? cfg.head(anchor, t.meta || {}) : "") + entries +
-        '<div class="thr-draft">' + (cfg.close ? '<div class="thr-dh">' + (draft.trim() ? chip("draft") : "") + '<button type="button" class="thr-x" data-close aria-label="close this comment (Esc)" title="close (Esc): an empty comment is dropped, a written one is kept for when you reopen this line">×</button></div>' : (draft.trim() ? chip("draft") : "")) +
-        '<textarea class="thr-in" data-md rows="1" placeholder="Write here; Ctrl+Enter sends with the first action">' + esc(draft) + "</textarea>" +
-        '<div class="thr-acts">' + offered.map(function (i) { var a = actions[i]; return '<button type="button" class="thr-btn" data-act="' + esc(a.intent) + '" data-i="' + i + '">' + esc(a.label) + "</button>" }).join("") + (cfg.close ? '<button type="button" class="thr-btn thr-cancel" data-close>Cancel</button>' : "") + "</div></div></div>"
+        '<div class="thr-draft">' + (cfg.close ? '<div class="thr-dh">' + (draft.trim() ? chip("draft") : "") + '<button type="button" class="thr-x" data-close aria-label="' + esc(L("thr.closeAria")) + '" title="' + esc(L("thr.closeTitle")) + '">×</button></div>' : (draft.trim() ? chip("draft") : "")) +
+        '<textarea class="thr-in" data-md rows="1" placeholder="' + esc(L("thr.ph")) + '">' + esc(draft) + "</textarea>" +
+        '<div class="thr-acts">' + offered.map(function (i) { var a = actions[i]; return '<button type="button" class="thr-btn" data-act="' + esc(a.intent) + '" data-i="' + i + '">' + esc(a.label) + "</button>" }).join("") + (cfg.close ? '<button type="button" class="thr-btn thr-cancel" data-close>' + L("thr.cancel") + '</button>' : "") + "</div></div></div>"
     }
 
     function editingIn(root, t) { var id = root.__thr && root.__thr.editing; return id && t.entries.filter(function (x) { return x.id === id })[0] }
@@ -129,6 +155,7 @@
       // an entry being edited in this mount is rewritten in place, its id kept: the send carries the new words once;
       // the answers it had answered the old words, so they are cleared with them
       if (e) {
+        dropEdit(anchor, e.id)
         if (!cfg.oneEntry || e.text !== text) answersOf(anchor, e).forEach(function (x) { if (t.cleared.indexOf(x.id) < 0) t.cleared.push(x.id) })
         if (cfg.oneEntry) delete st().taken[draftKey(anchor)]
         e.text = text; e.intent = a.intent; e.action = i; e.edited = new Date().toISOString()
@@ -164,6 +191,7 @@
       var t = thread(anchor), box = root.querySelector("textarea.thr-in"), text = box ? box.value : t.draft || ""
       // closing an edit leaves the sent entry as it was sent; the edited words are parked as the draft
       var ed = editingIn(root, t)
+      if (ed) dropEdit(anchor, ed.id)
       if (root.__thr) { delete root.__thr.editing; delete root.__thr.editText }
       // closing an edit cancels it: the entry stays as sent and the thread's own draft is untouched (its words are
       // never parked as the draft, which under draftsLeave would send them as a new comment)
@@ -188,16 +216,22 @@
 
     function draw(root, anchor) {
       var had = root.querySelector && root.querySelector("textarea.thr-in") === (root.ownerDocument || document).activeElement
+      // a microphone still recording into the box this redraw is about to replace would stay open into a detached box: it is stopped first
+      var dw = root.ownerDocument && root.ownerDocument.defaultView, dict = dw && dw.NB && dw.NB.dictate
+      if (dict && dict.cancel) dict.cancel(root)
       root.innerHTML = html(anchor, root.__thr && root.__thr.editing, root.__thr && root.__thr.editText)
       var box = root.querySelector("textarea.thr-in")
       if (box && root.ownerDocument && root.ownerDocument.defaultView && root.ownerDocument.defaultView.NB) root.ownerDocument.defaultView.NB.fit(box)
+      // the microphone (shared/dictate.js, a served board only): the same module as the drawer's chat, on every reply box drawn
+      if (box && root.ownerDocument && root.ownerDocument.defaultView && root.ownerDocument.defaultView.NB && root.ownerDocument.defaultView.NB.dictate) root.ownerDocument.defaultView.NB.dictate.mount(box)
       if (had && box) box.focus()
     }
 
     function mount(root, anchor) {
       draw(root, anchor)
       if (root.__thr) { root.__thr.anchor = anchor; return }
-      root.__thr = { anchor: anchor }
+      // keep: words that arrive for a box that is gone (a dictation finishing after a redraw) join the thread's draft, as typed words would
+      root.__thr = { anchor: anchor, keep: function (text) { var t = thread(root.__thr.anchor); t.draft = ((t.draft || "").replace(/\s+$/, "") + " " + text).trim(); cfg.save() } }
       root.addEventListener("click", function (ev) {
         var a = root.__thr.anchor, b = ev.target.closest && ev.target.closest("[data-act]"), c = ev.target.closest && ev.target.closest("[data-clear]")
         if (b) { ev.stopPropagation(); press(root, a, Number(b.dataset.i)); return }
@@ -219,8 +253,8 @@
       root.addEventListener("input", function (ev) {
         if (!ev.target.classList || !ev.target.classList.contains("thr-in")) return
         // the words of an edit stay with the mount until pressed: they are never the thread's draft, so they never
-        // leave with Send as one (draftsLeave) and a reload forgets them with the edit
-        if (root.__thr.editing) { root.__thr.editText = ev.target.value; var w0 = root.ownerDocument && root.ownerDocument.defaultView; if (w0 && w0.NB) w0.NB.fit(ev.target); return }
+        // leave with Send as one (draftsLeave); they are kept apart in localStorage, so reopening the edit after a reload gives them back
+        if (root.__thr.editing) { root.__thr.editText = ev.target.value; var ee = editingIn(root, thread(root.__thr.anchor)); if (ee) keepEdit(root.__thr.anchor, ee, ev.target.value); var w0 = root.ownerDocument && root.ownerDocument.defaultView; if (w0 && w0.NB) w0.NB.fit(ev.target); return }
         var t = thread(root.__thr.anchor), was = !!(t.draft || "").trim()
         t.draft = ev.target.value
         if (cfg.oneEntry) delete t.parked
@@ -247,7 +281,9 @@
           var ed = editingIn(root, thread(root.__thr.anchor))
           press(root, root.__thr.anchor, ed && offered.indexOf(ed.action) >= 0 ? ed.action : offered[0])
         }
-      })
+        // captured, not bubbled: the live markdown box (mdlive.js) hands the page's keys to the textarea behind it as a copy
+        // that does not bubble, so a listener on the mount hears it only on the way down
+      }, true)
     }
 
     // a draft counts as written under draftsLeave; with oneEntry, not while parked or holding the entry's own words
@@ -312,7 +348,8 @@
       var t = thread(anchor), e = t.entries.filter(function (x) { return x.id === entryId })[0]
       if (!e || !root) return false
       if (!root.__thr) mount(root, anchor)
-      root.__thr.editing = e.id; root.__thr.editText = e.text
+      var kept = storedEdit(anchor, e)
+      root.__thr.editing = e.id; root.__thr.editText = kept != null ? kept : e.text
       draw(root, anchor)
       var bx = root.querySelector("textarea.thr-in"); if (bx) bx.focus()
       if (cfg.changed) cfg.changed(anchor, root)
@@ -339,7 +376,7 @@
 
   // the live backup (pm#40 c): a served board keeps a second copy of the reader's state on its server
   // (Live.ts sets these hooks); a template hands every save here, and reset empties the server's copy too,
-  // or the restore bar would offer the cleared answers back
+  // or the next load would put the cleared answers back from it
   function backup(json) { if (typeof root.brainstormOnSave === "function") try { root.brainstormOnSave(json) } catch (e) {} }
   function backupReset() { if (typeof root.brainstormOnReset === "function") try { root.brainstormOnReset() } catch (e) {} }
 

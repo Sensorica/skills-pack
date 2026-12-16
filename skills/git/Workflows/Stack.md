@@ -2,6 +2,8 @@
 
 **Domain:** chains of dependent pull requests, where each PR targets the one below it instead of the integration branch.
 
+**Default:** a session building work that depends on an open PR stacks it here, natively where the client offers it and as a manual chain otherwise, without waiting to be asked.
+
 **Why Git owns this:** a stack is a PR-graph concept. It can exist with no worktrees; it cannot exist without PRs. Everything else that touches the graph calls into this workflow rather than reimplementing it.
 
 ## Triggers
@@ -121,7 +123,7 @@ gh stack rebase --abort      # restores all branches
 ## Sub-flow: `land` (merge)
 
 1. `gh stack view` and confirm every layer you intend to land is open, non-draft, and green.
-2. **Merging is outward-facing. Ask the user before merging**, unless every layer being landed carries its own authorisation (`Reference/PRGuidelines.md` § Merge authorisation). `land --merge-when-ready` covers only the slice it is invoked on; a layer above or below needs its own invocation or the user naming it.
+2. **Merging is outward-facing.** On a the user repository a stack lands only when every layer being landed passes its own gates and none carries `demo:hold`; on any other repository, only on the user's word covering every layer (`Reference/PRGuidelines.md` § Merge authorisation).
 3. Merge:
    ```bash
    gh stack merge           # interactive: choose how far up, and the merge method
@@ -134,7 +136,7 @@ If the base branch uses a merge queue, the stack enters the queue and lands when
 
 ## Native-path gotchas
 
-- **A bare number is read as a stack number first, then as a PR number.** `gh stack merge 7` is ambiguous by design. Pass a PR URL when it matters.
+- **`gh stack merge` takes a stack or PR number, never a URL, and has no `-R` flag.** A URL is refused with `expected a stack number or pull request number` (#865, 2026-11-28); `gh stack merge <PR number> --merge --yes`, run in the repository's checkout, merged #865 alone.
 - **`gh stack submit` opens PRs; `gh stack sync` never does.** A chain that seems not to have published is usually a `sync` where a `submit` was meant.
 - **`sync` aborts without pushing when the local and remote stacks have diverged in a non-interactive terminal.** Read the final line: "Stack synced" means the GitHub stack object matches; "Branches synced" means branches moved but no stack object was created, which is the normal state below two PRs.
 - **`modify` cannot touch a merged PR's branch.**
@@ -204,7 +206,7 @@ Two causes: a parent advanced (someone pushed to it), or a parent changed (a sli
 
 1. Confirm the slice is really the bottom: `parent` returns the integration base.
 2. Confirm CI is green.
-3. **Merging is outward-facing. Ask the user before merging**, then merge. `land --merge-when-ready` on this slice is that answer, for this slice only (`Reference/PRGuidelines.md` § Merge authorisation).
+3. **Merging is outward-facing.** On a the user repository the slice merges once its gates pass and it is not held; elsewhere ask the user before merging, then merge (`Reference/PRGuidelines.md` § Merge authorisation).
 4. Immediately restack the children onto the integration base, since their parent no longer exists as a PR. On this path nothing retargets or rebases for you.
 5. Re-run `status` and confirm the chain is clean.
 
@@ -262,7 +264,7 @@ Use `git cherry-pick` only where two slices genuinely touch the same file and or
 - Use the manual `Stack.ts` machinery on a GitHub repo where `gh stack` works, or hand-restack children after a native merge that already rebased them.
 - Force-push, rebase, retarget or merge from inside `Stack.ts`. The Tool only ever emits the plan.
 - Continue a restack past a conflict, or auto-resolve one, on either path.
-- Merge a stack or a slice without its own authorisation (`--merge-when-ready`, `-mwr`, or the user naming it), or mark one ready while CI is failing or pending.
+- Merge a stack or a slice whose gates do not pass, that carries `demo:hold`, or, off a the user repository, that the user has not named, or mark one ready while CI is failing or pending.
 - Squash, rebase or delete a branch that has open children on the manual path, without restacking them first.
 - Delete the original branch or its PR when splitting. It is tagged and becomes the top of the stack.
 

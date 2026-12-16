@@ -102,7 +102,7 @@ textarea.note[hidden]{display:none}
 .src{color:var(--dim);font-size:.75rem;margin-top:3rem}
 .toast{position:fixed;bottom:1.5rem;left:50%;transform:translateX(-50%);background:var(--ink);color:var(--bg);padding:.5rem 1rem;border-radius:6px;font-size:.85rem;z-index:20;display:none}
 .toast.show{display:block}
-.errs{display:none;position:fixed;left:0;right:0;bottom:0;z-index:30;background:var(--bad);color:#fff;font:.8rem var(--mono);padding:.5rem 1rem;white-space:pre-wrap}
+.errs{display:none;position:fixed;left:0;right:0;bottom:0;z-index:30;color:#fff;font:.8rem var(--mono);padding:.5rem 1rem;white-space:pre-wrap;max-width:none;border-radius:0;box-shadow:none}
 .errs-x{float:right;margin:0 0 0 1rem;padding:0 .3rem;background:none;border:0;color:inherit;font:inherit;font-size:1rem;line-height:1;cursor:pointer}
 .errs-x:focus-visible{outline:2px solid #fff;outline-offset:2px}
 

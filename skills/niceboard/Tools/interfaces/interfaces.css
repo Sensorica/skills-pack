@@ -6,10 +6,10 @@ body.interfaces {
   --sans: system-ui, -apple-system, "Segoe UI", Inter, sans-serif;
   --mono: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
   /* the spacing every content pane pads from, on all four sides (pm#102, pm#103) */
-  --pane-y: .75rem; --pane-x: 1rem;
+  --pane-y: 1rem; --pane-x: 1.4rem;
   /* the board is the viewport (pm#102): bar, strips, the panes in 1fr, the footer on the bottom edge. The padding
      reset beats Live's body { padding-bottom } rule, which would otherwise lift the footer off the edge. */
-  display: grid; grid-template-rows: auto auto minmax(0, 1fr) auto; height: 100vh; height: 100dvh; padding: 0;
+  display: grid; grid-template-rows: auto auto minmax(0, 1fr) auto; grid-template-columns: minmax(0, 1fr); height: 100vh; height: 100dvh; padding: 0;
   background: var(--bg); color: var(--ink); font: 14px/1.45 var(--sans); overflow: hidden;
 }
 /* the lifecycle bar is a row only when the board has one; without it the panes would fall into an auto row and the
@@ -20,7 +20,7 @@ button { font: inherit; color: inherit }
 code { font-family: var(--mono); font-size: .9em }
 .dim, .later { color: var(--dim) }
 
-.bar { display: flex; align-items: center; gap: .6rem; padding: .45rem .8rem; background: var(--panel); border-bottom: 1px solid var(--line); min-width: 0 }
+.bar { display: flex; flex-wrap: wrap; align-items: center; gap: .6rem; padding: .45rem .8rem; background: var(--panel); border-bottom: 1px solid var(--line); min-width: 0 }
 .bar > * { flex: none }
 .bar .name { border: 0; background: none; padding: 0; cursor: pointer; text-align: left; font-weight: 650; min-width: 6ch; max-width: 46ch; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; flex: 0 1 auto }
 .bar .name:hover { color: var(--accent) }
@@ -40,7 +40,7 @@ code { font-family: var(--mono); font-size: .9em }
 .cvrow { display: flex; flex-wrap: wrap; align-items: center; gap: .3rem }
 .cvn { color: color-mix(in srgb, var(--ok) 60%, var(--ink)); margin-right: .2rem }
 .cvn.bad { color: color-mix(in srgb, var(--bad) 60%, var(--ink)); font-weight: 650 }
-.cv { padding: 0 .45rem; border-radius: 999px; border: 1px solid color-mix(in srgb, var(--ok) 60%, var(--line)); font: 600 .74rem/1.5 var(--mono); text-decoration: none; color: var(--ink) }
+.cv { white-space: nowrap; flex: none; padding: 0 .45rem; border-radius: 999px; border: 1px solid color-mix(in srgb, var(--ok) 60%, var(--line)); font: 600 .74rem/1.5 var(--mono); text-decoration: none; color: var(--ink) }
 .cv:hover { border-color: var(--accent) }
 .cv.gap { border: 1px dashed var(--bad); background: color-mix(in srgb, var(--bad) 18%, transparent); cursor: default }
 /* each chip's status, live from the verdicts (pm#105): tint and icon, so the state reads without colour too */
@@ -51,7 +51,8 @@ code { font-family: var(--mono); font-size: .9em }
 .cv.s-rework { border-color: var(--warn); background: color-mix(in srgb, var(--warn) 16%, transparent) }
 
 .ide { display: grid; grid-template-columns: minmax(220px, 300px) minmax(0, 1fr); min-height: 0 }
-.side { overflow: auto; overflow-x: hidden; padding: 0 var(--pane-x) var(--pane-y); background: color-mix(in srgb, var(--panel) 60%, var(--bg)); border-right: 1px solid var(--line); min-height: 0 }
+/* the tree keeps its tighter --pane-x so file names are not cut by the airier panes */
+.side { --pane-x: 1rem; overflow: auto; overflow-x: hidden; padding: 0 var(--pane-x) var(--pane-y); background: color-mix(in srgb, var(--panel) 60%, var(--bg)); border-right: 1px solid var(--line); min-height: 0 }
 .side > .sec-h { margin: 0 calc(-1 * var(--pane-x)) }
 .sec-h { position: sticky; top: 0; z-index: 2; display: flex; align-items: baseline; gap: .5rem; padding: .55rem .8rem .4rem; background: inherit; font-size: .72rem; font-weight: 700; letter-spacing: .07em; text-transform: uppercase; color: var(--dim) }
 .sec-h .n { margin-left: auto; font-weight: 500; letter-spacing: 0; text-transform: none }
@@ -61,8 +62,16 @@ code { font-family: var(--mono); font-size: .9em }
 .badge.me { border: 1px solid var(--accent); color: color-mix(in srgb, var(--accent) 50%, var(--ink)) }
 
 .ed { overflow-y: auto; overflow-x: hidden; min-height: 0; padding-bottom: var(--pane-y); background: var(--code-bg) }
-.ed .intro { padding: var(--pane-y) var(--pane-x); color: var(--dim); font-size: .88rem; border-bottom: 1px solid var(--line) }
-.ed .intro > summary { cursor: pointer; color: var(--ink); font-weight: 600 }
+.ed .intro { padding: var(--pane-y) var(--pane-x); color: color-mix(in srgb, var(--ink) 78%, var(--dim)); font-size: .92rem; line-height: 1.7; border-bottom: 1px solid var(--line) }
+/* airy reading: a measure a reader can follow, room between
+   paragraphs, and a paragraph's bold lead set as its own small heading */
+.ed .intro > :not(summary) { max-width: 78ch }
+.ed .intro p { margin: 0 0 1.1rem }
+.ed .intro p.lead > strong:first-child { display: block; margin: 1.3rem 0 .3rem; color: var(--ink); font-size: .95rem }
+.ed .intro ul, .ed .intro ol { padding-left: 1.2rem; margin: 0 0 1.1rem }
+.ed .intro li + li { margin-top: .4rem }
+.ed .intro code { overflow-wrap: anywhere }
+.ed .intro > summary { cursor: pointer; color: var(--ink); font-weight: 650; font-size: 1rem; margin-bottom: .9rem }
 .ed .intro > summary:hover { color: var(--accent) }
 .empty { padding: 1rem; color: var(--dim) }
 
@@ -79,20 +88,31 @@ code { font-family: var(--mono); font-size: .9em }
 .verdict [data-verdict="accept"].on { background: color-mix(in srgb, var(--ok) 30%, transparent); font-weight: 700 }
 .verdict [data-verdict="rework"].on { background: color-mix(in srgb, var(--warn) 30%, transparent); font-weight: 700 }
 .verdict [data-verdict="drop"].on { background: color-mix(in srgb, var(--bad) 30%, transparent); font-weight: 700 }
-.fh-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(16rem, 1fr)); gap: .4rem 1.4rem; margin-top: .45rem; font-size: .84rem }
-.fh-grid > div > b:first-child { display: block; font-size: .7rem; text-transform: uppercase; letter-spacing: .06em; color: var(--dim); margin-bottom: .15rem }
+.fh-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(16rem, 1fr)); gap: .9rem 2rem; margin-top: .9rem; font-size: .86rem; line-height: 1.55 }
+/* a long path (a test file under PROVED BY) breaks inside its column instead of running past the edge */
+.fh-grid > div { min-width: 0; overflow-wrap: anywhere }
+.fh-grid > div > b:first-child { display: block; font-size: .7rem; text-transform: uppercase; letter-spacing: .06em; color: var(--dim); margin-bottom: .35rem }
 .fh .contract { margin: .25rem 0 0; color: color-mix(in srgb, var(--ink) 85%, var(--dim)) }
 .rid { font: 700 .78rem var(--mono); color: color-mix(in srgb, var(--accent) 50%, var(--ink)) }
 .rqs { margin: 0; padding-left: 1rem }
 .pri { font-size: .7rem; text-transform: uppercase; color: var(--dim) }
 
 /* the human view (pm#99): prose, then the tables the template read out of a schema or a manifest */
-.human { padding: var(--pane-y) var(--pane-x); background: var(--bg); border-bottom: 1px solid var(--line); font-size: .92rem; line-height: 1.55 }
+.human { padding: var(--pane-y) var(--pane-x); background: var(--bg); border-bottom: 1px solid var(--line); font-size: .92rem; line-height: 1.7 }
+.human .hprose > p, .human .hprose > ul, .human .hprose > ol { max-width: 78ch }
+.human .hprose p { margin: 0 0 1rem }
 .human .hprose > :first-child { margin-top: 0 }
-.htable { margin: .6rem 0 .9rem }
+/* tables never widen the column: each scrolls inside its own wrapper, long code breaks at dots and slashes */
+.human { min-width: 0; overflow-wrap: break-word }
+.tscroll { max-width: 100%; overflow-x: auto; -webkit-overflow-scrolling: touch }
+.hprose table { border-collapse: collapse; font-size: .86rem; min-width: 100% }
+.hprose th, .hprose td { padding: .45rem .7rem; border-bottom: 1px solid var(--line); text-align: left; vertical-align: top }
+.hprose th { font-weight: 650; color: var(--dim); font-size: .76rem; white-space: nowrap }
+.hprose td code, .htable td code { overflow-wrap: anywhere; word-break: break-word }
+.htable { margin: 1rem 0 1.3rem }
 .htable figcaption { font-size: .72rem; text-transform: uppercase; letter-spacing: .06em; color: var(--dim); margin-bottom: .3rem }
 .htable table { width: 100%; border-collapse: collapse; font-size: .86rem }
-.htable th, .htable td { padding: .3rem .55rem; border-bottom: 1px solid var(--line); text-align: left; vertical-align: top }
+.htable th, .htable td { padding: .45rem .7rem; border-bottom: 1px solid var(--line); text-align: left; vertical-align: top }
 .htable th { font-weight: 650; color: var(--dim); font-size: .76rem }
 .htable td code { font-size: .84em; overflow-wrap: anywhere }
 .htable .cm { width: 2.2rem; text-align: right }
@@ -114,7 +134,7 @@ tr.note td { padding: .35rem .8rem .5rem; background: var(--bg); font-family: va
 .status .sp { flex: 1 }
 .toast { position: fixed; left: 50%; bottom: 2.6rem; transform: translateX(-50%) translateY(1rem); opacity: 0; padding: .45rem .9rem; border-radius: 8px; background: var(--ink); color: var(--bg); font-size: .85rem; transition: opacity .2s, transform .2s; pointer-events: none }
 .toast.show { opacity: 1; transform: translateX(-50%) }
-.errs { display: none; position: fixed; left: 1rem; bottom: 2.4rem; max-width: 40rem; z-index: 99; padding: .6rem 2.2rem .6rem .8rem; background: var(--bad); color: #fff; font: .8rem var(--mono); white-space: pre-wrap; border-radius: 6px }
+.errs { display: none; position: fixed; left: 1rem; bottom: 2.4rem; max-width: 40rem; z-index: 99; padding: .6rem 2.2rem .6rem .8rem; color: #fff; font: .8rem var(--mono); white-space: pre-wrap; border-radius: 6px }
 .errs-x { position: absolute; top: .3rem; right: .4rem; background: none; border: 0; color: #fff; font-size: 1.1rem; line-height: 1; cursor: pointer }
 .errs-x:focus-visible { outline: 2px solid #fff; outline-offset: 2px }
 .tree .grp { font-weight: 650; color: var(--ink) }

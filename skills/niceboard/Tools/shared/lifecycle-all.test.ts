@@ -19,6 +19,7 @@ import { buildPR } from "../pr/PR.ts"
 import { buildIssues } from "../issues/Issues.ts"
 import { buildMeeting } from "../meeting/Meeting.ts"
 import { buildBoard, parseBoard } from "../Board.ts"
+import { designBoard } from "../design/Design.ts"
 
 const HERE = import.meta.dir
 const repo = mkdtempSync(join(tmpdir(), "lc-all-"))
@@ -104,12 +105,12 @@ describe("the prototype board draws the same bar, with the optional stage", () =
   const bar = barOf(html)
 
   test("it is on the prototype stage, with every stage of the V in order and its English label", () => {
-    expect(new RegExp('<span class="stage current" aria-current="step" data-stage="prototype">Prototype</span>').test(bar)).toBe(true)
+    expect(new RegExp('<span class="stage current" aria-current="step" data-stage="prototype">Design</span>').test(bar)).toBe(true)
     expect([...bar.matchAll(/data-stage="([a-z-]+)">([^<]+)</g)].map((m) => [m[1], m[2]])).toEqual(FLOWS.v.map((id) => [id, STAGE_LABELS.find((s) => s.id === id)!.en]))
   })
 
-  test("but for the Prototype crumb it is the markup every other board draws", () => {
-    const without = neutral(bar).replace(/<span class="stage" data-stage="prototype">Prototype<\/span><span class="sep">›<\/span>/, "")
+  test("but for the Design crumb it is the markup every other board draws", () => {
+    const without = neutral(bar).replace(/<span class="stage" data-stage="prototype">Design<\/span><span class="sep">›<\/span>/, "")
     expect(without).toBe(neutral(barOf(PAGES.brainstorm!())))
   })
 
@@ -198,4 +199,19 @@ describe("the board title goes back to the top (pm#97)", () => {
       }
     })
   }
+})
+
+// The design board is the board of the prototype stage: its bar is the prototype board's, Design current.
+describe("the design board draws the prototype board's bar", () => {
+  const src = "---\ntemplate: design\n---\n# D\n\n## Today\n\nx\n\n## The design\n\nx\n\n## The slices\n\nx\n\n## What awaits you\n\nx\n\n## Already settled\n\n"
+  const html = buildBoard(designBoard(parseBoard(src), { out: at("d").out, answers: [] }), { ...at("d"), noDiagrams: true, noSketch: true })
+  const proto = buildPrototype("---\ntemplate: prototype\nlifecycle: prototype\napp: http://127.0.0.1:5173/\ndesignsystem: design/SKILL.md\n---\n# P\n", at("p"))
+
+  test("with no lifecycle key, it is on the prototype stage, shown as Design", () => {
+    expect(barOf(html)).toContain('<span class="stage current" aria-current="step" data-stage="prototype">Design</span>')
+  })
+
+  test("and its bar is the markup the prototype board draws", () => {
+    expect(barOf(html)).toBe(barOf(proto))
+  })
 })

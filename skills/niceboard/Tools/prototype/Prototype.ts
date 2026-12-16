@@ -26,6 +26,7 @@
  *
  * CLI: `bun prototype/Prototype.ts <source.md> [--out <html>]`, or through Board.ts.
  */
+import { chantierMeta } from "../chantier.ts"
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs"
 import { basename, dirname, isAbsolute, join, resolve } from "node:path"
 import { parse as parseYaml } from "yaml"
@@ -33,10 +34,11 @@ import { VIEWER_CSS, VIEWER_SCRIPT, viewerHtml } from "../render/DiagramViewer.t
 import { escapeHtml, inline, render } from "../render/RenderMarkdown.ts"
 import { resolveTheme } from "../render/projectTheme.ts"
 import { iconLink, resolveIcon } from "../projectIcon.ts"
-import { BoardError, SHARED_JS } from "../Board.ts"
+import { BoardError, MDCLIENT_TAG, SHARED_JS } from "../Board.ts"
 import { ERRS_HTML, ERRS_SCRIPT } from "../render/ErrorBanner.ts"
 import { checkoutRoots, lifecycleHtml, lifecycleOf, LifecycleError } from "../shared/lifecycle.ts"
 import { MOTION_CSS } from "../shared/motion.ts"
+import { previewFlags, writeBoardFile } from "../shared/writeboard.ts"
 
 const HERE = import.meta.dir
 export class PrototypeError extends Error {}
@@ -125,7 +127,7 @@ export function buildPrototype(src: string, opts: PrototypeOptions): string {
   const doc = parsePrototype(src)
   const sourceDir = dirname(resolve(opts.sourcePath ?? opts.out))
   const ds = readManifest(doc.designsystem, sourceDir)
-  const t = resolveTheme(opts.out, { themeFile: opts.themeFile })
+  const t = resolveTheme(opts.out, { themeFile: opts.themeFile, lang: "en" })
   const theme = opts.public && t.source.startsWith("/") ? { ...t, source: basename(t.source) } : t
   const title = doc.title.replace(/[*_`]/g, "")
   const lc = lifecycleOf(doc.frontmatter, { sourcePath: opts.sourcePath, out: opts.out })
@@ -141,7 +143,7 @@ export function buildPrototype(src: string, opts: PrototypeOptions): string {
 <html lang="en">
 <head>
 <meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="viewport" content="width=device-width, initial-scale=1">${chantierMeta(src)}
 <title>${escapeHtml(title)}</title>
 <!-- template: prototype · theme: ${escapeHtml(theme.source)} · source: ${escapeHtml(opts.source)} -->
 ${iconLink(resolveIcon(opts.out, { iconFile: opts.iconFile }), opts.public)}
@@ -173,7 +175,7 @@ ${screens}
 ${viewerHtml()}
 ${ERRS_HTML}
 <script>${ERRS_SCRIPT}window.BRAINSTORM_KEY=${scriptJson(`brainstorm:${basename(opts.out)}`)};window.PROTOTYPE_MODEL=${scriptJson(model)};${opts.drawer === false ? "window.BRAINSTORM_DRAWER=false;" : ""}</script>
-<script>
+${MDCLIENT_TAG}<script>
 ${SHARED_JS}
 ${nb("../shared/lifecycle.js")}
 </script>
@@ -198,7 +200,7 @@ if (import.meta.main) {
   const out = resolve(at("--out") ?? src.replace(/\.md$/, ".html"))
   try {
     mkdirSync(dirname(out), { recursive: true })
-    writeFileSync(out, buildPrototype(readFileSync(src, "utf8"), { out, source: basename(src), sourcePath: resolve(src), themeFile: at("--theme"), iconFile: at("--icon"), public: argv.includes("--public"), drawer: argv.includes("--no-drawer") ? false : undefined }))
+    writeBoardFile(out, buildPrototype(readFileSync(src, "utf8"), { out, source: basename(src), sourcePath: resolve(src), themeFile: at("--theme"), iconFile: at("--icon"), public: argv.includes("--public"), drawer: argv.includes("--no-drawer") ? false : undefined }), previewFlags(argv))
     console.log(out)
   } catch (e) {
     console.error(e instanceof PrototypeError || e instanceof BoardError || e instanceof LifecycleError ? `Board: ${e.message}` : e)

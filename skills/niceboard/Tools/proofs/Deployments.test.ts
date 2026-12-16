@@ -24,6 +24,12 @@ describe("the Deployments board", () => {
     expect(html).toMatch(/<section id="answer" class="ready"><b>Shipped<\/b>/)
     expect(html).toContain("<!-- template: deployments")
   })
+  test("the header prints the measured instant in Toronto time, with no zone word", () => {
+    writeFileSync(join(dir, "d.json"), JSON.stringify(steps(["pass"])))
+    const head = /<p class="target">([^<]*)</.exec(build())![1]
+    expect(head).toContain("measured 27 October at 02:00")
+    expect(head).not.toMatch(/UTC|GMT/)
+  })
   test("Not shipped yet, naming the step that is not done", () => {
     writeFileSync(join(dir, "d.json"), JSON.stringify(steps(["pass", "pending"])))
     expect(build()).toMatch(/<b>Not shipped yet<\/b>: <a href="#gate-s1">Step 1<\/a> \(pending\)/)

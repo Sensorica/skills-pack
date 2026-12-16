@@ -4,6 +4,8 @@ Review a pull request for code quality, Reference/PRGuidelines.md compliance, an
 
 It runs in two modes. On an open PR (a number, or the current branch's PR) it is the review described step by step below. On a branch that has no PR yet it runs in **Pre-open mode** (see that section): the same gates against the local branch and the drafted body, with a `READY TO OPEN` / `FIX BEFORE OPENING` verdict, and every PR on our own repos goes through it before it is opened.
 
+Either mode takes **`--iterative` (`-i`)**: review, fix and review again until the PR is ready, and never merge (see **Iterative mode**).
+
 **`Reference/PRGuidelines.md` is the default guide** (a guide the project itself ships replaces it). Read it once, then apply it directly.
 
 ---
@@ -125,6 +127,10 @@ Every PR on our own repos is reviewed by this workflow BEFORE it is opened, so t
 
 **Step by step:**
 
+- **Step 0d (coherence):** search open and merged PRs and open issues for the same goal (`gh pr list --state all --search "<words of the title>"`, `gh issue list --search "<words>"`).
+  An open PR with the same goal is a FIX BEFORE OPENING item: extend or finish that one instead of opening a duplicate.
+  A merged PR or an open issue with the same goal is linked from the body, and an older open PR the branch makes obsolete is named so it can be closed or trimmed (`Reference/PRGuidelines.md` § Coherence of open PRs).
+- **Step 0c (stale reviews):** skipped: it sweeps submitted reviews on open PRs, and a branch with no PR has none. A session that reviews the queue afterwards runs it then.
 - **Step 1:** skip the `gh pr view` / fetches and the comment, review-request and inline-comment fetches; there is no PR and no thread yet.
 - **Step 2:** fetch the base only (`git fetch "${UPSTREAM_REMOTE}" "$BASE_BRANCH"`), then diff `${UPSTREAM_REMOTE}/${BASE_BRANCH}...HEAD`.
 - **Step 2.5:** no forge merge state exists, so compute it locally:
@@ -136,18 +142,79 @@ Every PR on our own repos is reviewed by this workflow BEFORE it is opened, so t
   ```
   Behind or conflicting is a REQUEST CHANGES item, exactly as in the forge table.
 - **Step 3b and 3d:** run in full against `$PR_TITLE` and `$PR_BODY_FILE`; Step 3d groups `git diff "${UPSTREAM_REMOTE}/${BASE_BRANCH}...HEAD" --name-only`, not `origin/{baseRefName}...${PR_HEAD}`.
-- **Steps 4, 5, 5b, 5c:** run in full on that diff.
+- **Steps 4, 4b, 4c, 5, 5b, 5c:** run in full on that diff.
 - **Step 6 (CI) and Step 6b (threads):** N/A until the PR exists. Step 3b's local CI pre-flight in `PR.md` still applies when CI files changed.
 - **Step 7:** heading `## Pre-open Review: {branch}, {title}`. Verdict mapping: `READY TO OPEN` where Step 7 would say APPROVE, `FIX BEFORE OPENING` where it would say REQUEST CHANGES, and DISCUSS becomes a blocker for the user: the PR does not open until they decide.
 - **Step 8:** a local `git rebase "${UPSTREAM_REMOTE}/${BASE_BRANCH}"` only, with no push. The caller pushes when it opens the PR.
 
 **Fixing until ready.** Every Request Changes item is fixed on the branch (code, docs, tests, or the body file) and the review re-runs until it reads READY TO OPEN. Fixes are new commits on the branch. If the branch was already pushed, re-push it before the PR is created so the PR shows the reviewed head. Suggestions may stay open but are listed in the body.
 
-**Trace in the PR.** The body file gains a `## Pre-open review` section, last: one line per gate (description, merge state, code findings, documentation, tests, test exhaustivity) with its result, what was fixed to get there, and the suggestions left open. The caller creates the PR with `--body-file "$PR_BODY_FILE"` so the section is not lost. A PR without that section was opened without the gate.
+**Trace in the PR.** The body file gains a `## Pre-open review` section, last: one line per gate (description, merge state, code findings, documentation, tests, test exhaustivity) with its result, what was fixed to get there, and the suggestions left open.
+The verdict stands alone on its own line, `READY TO OPEN` or `FIX BEFORE OPENING` (bold, or after a `Verdict:` or `Verdict.` label, but nothing else on that line, not even a parenthetical): a gate that reads the verdict reads that line, and a verdict inside a sentence is not one. The caller creates the PR with `--body-file "$PR_BODY_FILE"` so the section is not lost. A PR without that section was opened without the gate.
 
 **When a project review skill outranks this workflow (Step 0b).** The project skill supplies the procedure and the verdict shape, as it does for an open PR; this mode supplies only the variables above, the local merge-state check, and the fix-until-ready loop. Map the project's passing verdict to READY TO OPEN and anything else to FIX BEFORE OPENING, and title the PR section `## Pre-open review` anyway so the trace is uniform.
 
 A gap the review cannot close alone (a design choice, a missing decision) stays a blocker and goes to the user before the PR opens, not into the PR as a TODO.
+
+---
+
+## Iterative mode (`--iterative`, `-i`)
+
+the user, 2026-12-03 02:24: « Je demande souvent de faire /pr-review et de travailler dessus iterativement jusqu'à ce que la PR soient prête. un peu comme -mwr, mais sans le merge. »
+`/pr-review -i #N` (or `--iterative`) carries a PR from wherever it stands to ready, and stops there.
+
+**Ideal state when the run ends:**
+
+- The PR reads APPROVE at its current head, on a review posted to the forge (on our own PRs a COMMENTED review whose body carries `Verdict: APPROVE`, since the forge refuses an author's approval).
+- Every round, the closing one included, was read by a fresh subagent that did not write the fixes: briefed with the diff at the head, the PR body and `Reference/PRGuidelines.md`, never with the session's conclusions; the session posts the verdict it returns.
+- It is marked ready under `Reference/PRGuidelines.md` § PR Lifecycle (CI green, or every failing check also failing on the base and named as pre-existing; no conflict with base; no open Request Changes; the `## Pre-open review` section in the body), and, added by this mode, every answered thread resolved (Step 6b).
+- **It is not merged**, whoever owns the repository, and whatever `Reference/PRGuidelines.md` § Merge authorisation would otherwise allow.
+  `-i` withholds the merge that an APPROVE on `the user` repositories triggers, and the run's last act is a PR comment whose first line, after the AI disclosure if present (your own rules file), is `Held: the merge waits on the user (/pr-review -i).`, which holds it in their words (`Reference/PRGuidelines.md` § Merge authorisation).
+  The merge stays a separate act, and it waits for the user's word naming the PR, even for a later `/pr-review #N` without the flag; the run's own comment is never that word.
+- The run leaves one line per round in the ISA or the PR's trace: the round, its verdict, what was fixed.
+
+**Each round** is this workflow's review at the PR's head.
+Every Request Changes item is fixed on the PR's branch as new commits (under the ManualCommits resolution, never a force-push), pushed, and the next round reviews the new head.
+Rounds are not capped.
+A PR that is ready when the run starts goes back to draft (`gh pr ready --undo`) before the first push, and sits in draft while any round reads REQUEST CHANGES (Where the verdict goes).
+The APPROVE of the closing round is what marks it ready, once CI meets the § PR Lifecycle condition.
+Pending CI is waited on in the background as Step 6 says, never answered with a placeholder comment, and the PR is marked ready only once CI meets the § PR Lifecycle condition.
+Where checks only start on ready, the run does not mark it ready to start them: it ends with the APPROVE posted and the PR in draft, and its closing comment says CI has yet to run.
+Suggestions may stay open, listed in the PR body.
+
+
+**Where it stops short of ready**, it stops and says why, never papering over: a DISCUSS item or any call that is the user's (raised as a decision card on the board of the work, your own config § Working With the user), a failure it cannot fix from the branch, a red CI it cannot reproduce, or CI that has not run on a draft.
+`demo:hold` does not stop the review rounds; it only forbids a merge, which this mode never does anyway.
+
+**Whose branch.** The fixes are pushed to the PR's own branch, so `-i` runs on PRs whose branch the session may push: our own PRs that no other session is active on, meaning all four active-session checks of `Reference/PRGuidelines.md` § Merge authorisation came back empty.
+On a contributor's PR, or a branch another session owns, the run reviews once, posts the verdict and stops after that round, pushing nothing unless the user names that PR.
+
+**In a stack** (`skills/git/Workflows/Stack.md`), the layers go one at a time from the bottom: a fix to a lower layer is restacked above it, and an upper layer reaches ready only after the layers beneath it.
+
+**With Pre-open mode** (`-i` on a branch with no PR), the rounds run until READY TO OPEN, as § Pre-open mode already loops.
+`-i` adds that the run then drafts `$PR_TITLE` and `$PR_BODY_FILE` itself, opens the PR as a draft, and continues the rounds on it to ready.
+
+---
+
+## Step 0c: Sweep your own stale reviews first
+
+**At the start of any review session on a repository, list the reviewer's own submitted reviews on open PRs whose commit is no longer the head, before reading anything new.**
+A Request Changes left behind the head tells the author nothing and tells the next reader something false: it still reads as the reviewer's current position.
+Missed on 2026-11-15: four Request Changes reviews of 12 November had fallen behind the head (the author had pushed 2 to 28 commits since), and nobody flagged them during an afternoon of reviews.
+the user, 14:57: « À date ça sucks notre process! [...] stales status... ».
+
+```bash
+gh api graphql -f query='query($q:String!){ search(query:$q, type:ISSUE, first:50){ nodes{ ... on PullRequest{
+  number headRefOid
+  reviews(author:"LOGIN", last:20, states:[APPROVED,CHANGES_REQUESTED,COMMENTED]){ nodes{ state submittedAt commit{ oid } } } } } } }' \
+  -f q="repo:OWNER/REPO is:pr is:open reviewed-by:LOGIN"
+# For each PR whose latest review's commit.oid differs from headRefOid, the commits since:
+gh api repos/OWNER/REPO/compare/{review commit}...{headRefOid} --jq .ahead_by
+```
+
+List each stale one first, on the board or in the session, as `#{N}: {state} at {short sha}, {ahead_by} commits behind`.
+Each gets a re-review that opens by answering every earlier point of the reviewer (answered, partly, not answered), each with its `file:line` at the head, before it reads the new commits for new findings.
+That re-review ends on a status like any other (Step 7), and its earlier threads get their outcome at submission (Step 6b).
 
 ---
 
@@ -416,6 +483,17 @@ For Suggestions:
 - The Changes block does not cover `{module/area}` — consider adding a line describing what changed there.
 ```
 
+**Checkbox state check.** Every checkbox in the body (a backport checklist, a "Who is harmed" list, a test plan) must match the facts at the head under review.
+A box whose condition now holds is ticked, and a box whose condition no longer holds, or never held, is unticked.
+This applies to every edit of a description as well: whoever updates a PR or MR body re-reads each box against the current facts before saving it, never only the line being changed.
+A box that cannot be decided from the evidence stays unticked, and its line says what it waits on (for example "merges after !11503").
+Bad: updating !11493's chain line on 2026-11-23 while leaving every other box of its checklist as it was, without re-reading any of them.
+Correct: re-read each box against the forge (labels, reviewers, merge order, CI) and tick or untick it in the same edit.
+On our own PR, a box out of step with the facts is a REQUEST CHANGES item; on a contributor PR it is a Suggestion.
+```
+- [ ] Checkbox out of step: "{box text}" is {ticked|unticked} but {fact}: {tick|untick} it.
+```
+
 ---
 
 ## Step 4 — Code analysis on changed files
@@ -437,6 +515,22 @@ The architecture is what the project writes down, never what the reviewer would 
 - **A deliberate departure** is acceptable when the PR says why and updates the architecture doc; an undocumented one is not.
 
 Found on a messaging PR: the messaging zomes built 11 errors by hand with `wasm_error!(WasmErrorInner::Guest(...))` while `utils/src/errors.rs` holds a shared `CommonError` and an enum per domain, and the three earlier review rounds had not raised it. Older code on dev bypasses the same module too, which is why the rule names what the project writes down rather than what the code happens to do.
+
+---
+
+## Step 4c — UI evidence: a screenshot for what is wrong on screen
+
+When a review finds something wrong in the UI (a broken layout, a state shown to the wrong member, a control that lands on the wrong screen, a contrast failure), take a screenshot of it and put it in the review. the user, 2026-11-15: « quand tu fais des reviews et que tu vois des choses dans l'UI qui ne vont pas, tu peux prendre des screenshots pour la revue. »
+
+A finding about a screen that the author can only read as prose costs the author the reproduction; a picture of the wrong screen is the reproduction. On 2026-11-15 four reviews of UI pull requests on one project went out with findings marked "read in the code, not seen in a browser" (a Back button returning to the edit form, non-accepted members in a directory list), and each one handed the author a manual check the reviewer could have shown.
+
+- **Where the screen comes from.** The project's own rules decide whether a reviewer may start the app, and they still bind: where a repo forbids it (the app in use for the maintainer's manual tests, for instance), the capture comes from an instance that is already running with the maintainer's agreement, from the project's replica or preview site, or from the screenshots and traces the end-to-end run uploaded as artifacts. Say in the comment which of these the picture came from and at which commit.
+- **The instrument** is a real browser, as for any claim about how something looks. Capture the element or the viewport that shows the defect, not the whole desktop, and check the picture holds no private content (another tab, a real member's contact details) before it leaves the machine.
+- **Filing.** The file goes beside the PR's board, `.local/forge/pr{N}/` (Niceboard `Format.md`, PR boards), named for what it shows and when (`pr{N}-<what>-<YYYY-MM-DD>-<HHMM>.png`), and the finding on the board links it.
+- **Capture and hosting rules** are `Reference/PRGuidelines.md` § Screenshots (`--pixel`, crop to the defect, look before posting, where a posted image is hosted).
+- **What it does not replace.** A screenshot shows one state once. The finding still cites the `file:line` that produces it, and says what was done to reach the screen.
+
+A UI finding that could not be captured says so and why, in the comment, as it would for an experiment it did not run.
 
 ---
 
@@ -562,7 +656,7 @@ Interpret results:
 | State | Meaning | Verdict impact |
 |-------|---------|----------------|
 | All passing / success | CI green | No impact |
-| Pending / running | Checks still running | Note in Summary — do not block on this |
+| Pending / running | Checks still running | Note in Summary; do not block on this. When it is the only thing between the review and APPROVE, wait for it (in the background) and then decide: never submit a COMMENT as a placeholder (Step 7, a review ends on a status) |
 | Failing, and also failing on the base branch's latest run, named as pre-existing in a PR comment | Base already red | Note, not a blocker (`Reference/PRGuidelines.md` § PR Lifecycle); list the names |
 | Any other failing | CI red | REQUEST CHANGES: list the failing check/pipeline names |
 | No checks configured | CI not set up | Note in Summary — informational only |
@@ -599,6 +693,21 @@ gh api graphql -f query='mutation($t:ID!){ resolveReviewThread(input:{threadId:$
 
 Check `.thread.isResolved == true` on each answer rather than the exit code (a `null` thread with exit 0 is a failure, as `PendingReview.md` records for comments). List every thread resolved, with one line on what answered it, in the verdict's Comments line, so the author can reopen one they disagree with.
 
+**At submission, every earlier thread of the reviewer gets an outcome on the forge, and none is left open and silent.**
+Each one the review found answered at the head is resolved, and only those.
+A thread answered by argument rather than by code is resolved only when the review says the argument holds.
+Every other earlier thread of the reviewer gets one short reply saying why it stays open: what remains, its `file:line` at the head, and where it is tracked (this review's line comment, an issue, a later PR).
+The reply opens with the repository's disclosure line when the repository is in the disclosure scope (`Reference/PRGuidelines.md` § AI disclosure), stays under about 60 words, and never decides something that is the maintainer's to decide.
+Then read the state back with the Step 1 `reviewThreads` query and check that every earlier thread is either `isResolved: true` or carries the new reply.
+Missed on 2026-11-15, twice: eight threads of 3 November, all answered by the author and verified at the head, stayed unresolved; and after three stacked PRs were approved, 28 earlier threads were resolved and 9 were left open with no word until the user asked (15:07: « Quand tu analyse pour résoudre les threads des anciennes reviews, celles que tu ne ferme pas, commente les. »).
+
+```bash
+gh api graphql -f query='mutation($t:ID!,$b:String!){ addPullRequestReviewThreadReply(input:{pullRequestReviewThreadId:$t, body:$b}){ comment{ id } } }' \
+  -f t=THREAD_ID -f b="$(cat reply.md)"
+```
+
+Check `.comment.id` on each answer rather than the exit code.
+
 ---
 
 ## Step 7 — Verdict
@@ -619,7 +728,7 @@ Produce a structured review. Rendered to the session by default; if it is posted
 - Documentation gate: ✅ passed / ⚠️ failed / N/A
 - Tests gate: ✅ passed / ⚠️ failed / N/A (no test suite)
 - Test exhaustivity: ✅ covered at the breaking layer / ⚠️ gap: {behaviour} untested at {layer} / N/A
-- Comments: N discussion threads (N unresolved inline, N open review requests); resolved this review: N ({thread}: {what answered it}, one per line)
+- Comments: N discussion threads (N unresolved inline, N open review requests); resolved this review: N ({thread}: {what answered it}, one per line); left open with a reply: N ({thread}: what remains, where tracked)
 
 ### Request Changes (must fix before merge)
 - [ ] {item} — {location or section}
@@ -636,12 +745,18 @@ Produce a structured review. Rendered to the session by default; if it is posted
 - `REQUEST CHANGES`: one or more REQUEST CHANGES items present, OR a CI failure that is not a named pre-existing base failure
 - `DISCUSS`: no blockers but significant architectural questions or open concerns warrant conversation before merge
 
+**A review ends on a status.** Posted to a forge, `APPROVE` is submitted as Approve and `REQUEST CHANGES` as Request Changes; a COMMENT is only for a review that truly has no verdict (`DISCUSS`).
+When the only thing missing for APPROVE is a run still in progress, wait for that run (in the background, so the session keeps working) and then decide; a COMMENT submitted as a placeholder leaves the PR with no status, and nobody comes back to change it.
+Missed on 2026-11-15: three reviews went out as COMMENT because a test run had not finished, although nothing else stood between them and an approval, so the PRs showed no status.
+A review body posted to the forge follows the length cap in `PendingReview.md` Step 4.
+
 ### Where the verdict goes
 
 **On an open PR of our own, the verdict also sets the PR state** (`Reference/PRGuidelines.md` § PR Lifecycle). `REQUEST CHANGES` on a ready PR: `gh pr ready --undo {N}` at once, then one comment listing each blocker with its location. `APPROVE` on a draft whose lifecycle conditions all hold: `gh pr ready {N}`. `DISCUSS` leaves the state as it is and goes to the user.
 
-**`--merge-when-ready` on the invocation** (`/pr-review <N> --merge-when-ready`, or `-mwr`) is the user's authorisation to merge that PR once it is ready: an `APPROVE` whose lifecycle conditions all hold marks it ready, then merges it through the forge and fast-forwards local main (`Reference/PRGuidelines.md` § Merge authorisation). Any other verdict merges nothing. Without the flag the review never merges, whatever the verdict. In Pre-open mode the flag merges nothing, since no PR exists and READY TO OPEN is not APPROVE; the caller that opens the PR (the Git skill's PR workflow) is the one that carries it. A review handed off to `PendingReview.md` merges nothing either, flag or not: there the user submits the review and merges.
-
+**An `APPROVE` merges nothing by itself:** the merge waits for the user's word naming the PR or the repository, once the PR is ready, CI is green, it has no conflict and no Request Changes is open. Review rounds are not capped: review, fix and review again as many times as the PR needs.
+In Pre-open mode nothing merges, since no PR exists and READY TO OPEN is not APPROVE.
+A review handed off to `PendingReview.md` merges nothing either: there the user submits the review and merges.
 
 Rendered to the session is the default and is right for most reviews: a read, a judgement, done.
 

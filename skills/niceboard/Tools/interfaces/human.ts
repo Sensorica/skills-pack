@@ -101,8 +101,8 @@ export function tablesFor(path: string, lang: string, text: string): Table[] {
 }
 
 export function tableHtml(t: Table, anchorBase: string): string {
-  return `<figure class="htable"><figcaption>${t.caption}</figcaption><table><thead><tr>${t.head.map((h) => `<th scope="col">${h}</th>`).join("")}<th class="cm" aria-label="comment"></th></tr></thead><tbody>${t.rows.map((r) => {
+  return `<figure class="htable"><figcaption>${t.caption}</figcaption><div class="tscroll"><table><thead><tr>${t.head.map((h) => `<th scope="col">${h}</th>`).join("")}<th class="cm" aria-label="comment"></th></tr></thead><tbody>${t.rows.map((r) => {
     const anchor = r.line ? `${anchorBase}#R${r.line}` : anchorBase
     return `<tr data-anchor="${escapeHtml(anchor)}"${r.line ? ` data-line="${r.line}"` : ""}>${r.cells.map((c) => `<td>${c}</td>`).join("")}<td class="cm"><button type="button" class="rowc" data-row-comment="${escapeHtml(anchor)}" title="comment on this row${r.line ? ` (code line ${r.line})` : " (the whole file)"}">💬</button></td></tr>`
-  }).join("")}</tbody></table></figure>`
+  }).join("")}</tbody></table></div></figure>`
 }

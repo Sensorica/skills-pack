@@ -16,6 +16,8 @@
  *       <repo>/.local/forge/<slug>, the slug being the branch name made safe for a path), nothing fetched or posted
  *   bun Gather.ts clean <number> [--repo <dir>] [--out <dir>]
  *       removes that worktree once the review is closed
+ *   `--chantier` <slug> on either gather: the Orient `chantier` the board belongs to (`../chantier.ts`, Orient's rule),
+ *       written into the .pr.json; a later gather without the flag keeps the one already there
  *
  * Read-only on the forge: `gh pr view` (or Gitea's REST API, pr/Gitea.ts) and `git fetch` of the PR head, nothing
  * posted. GitHub only.
@@ -23,6 +25,7 @@
 import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs"
 import { basename, dirname, join, resolve } from "node:path"
 import { viewedOf } from "./Forge.ts"
+import { ChantierError, checkChantier, chantierProblem } from "../chantier.ts"
 import { conversationOfGitea, giteaApi, readPR, remoteOfRepo, stackPRsOf, viewOf, type Api } from "./Gitea.ts"
 import { highlightLines, highlightLinesAsync } from "../shared/highlight.ts"
 import { indexRepo, type Xref } from "../Scip.ts"
@@ -89,9 +92,29 @@ export function conversationOf(raw: any): Conversation {
   }
 }
 
+/**
+ * The board's data file, written. A gather knows nothing of the board's `chantier`, so the one the previous file held
+ * (set by `--chantier`) is carried over: re-gathering a PR never drops it.
+ */
+export function writeData(json: string, data: PRData): void {
+  if (data.chantier === undefined && existsSync(json)) {
+    try { const was = JSON.parse(readFileSync(json, "utf8")); if (typeof was?.chantier === "string" && !chantierProblem(was.chantier)) data.chantier = was.chantier } catch {}
+  }
+  writeFileSync(json, JSON.stringify(data))
+}
+
+/** `--chantier <slug>` on a gathered board: checked by Orient's rule, then written into its data file. */
+export function setDataChantier(json: string, slug: string): void {
+  const data = JSON.parse(readFileSync(json, "utf8")) as PRData
+  data.chantier = checkChantier(slug, "--chantier")
+  writeFileSync(json, JSON.stringify(data))
+}
+
 /** A submitted review: who, the verdict, when. Pending reviews are not listed (GitHub shows them to their author only). */
 export type PRReview = { author: string; state: string; at: string }
 export type PRData = {
+  /** the Orient `chantier` the board belongs to (`--chantier <slug>` on this command, `../chantier.ts`); a re-gather keeps it */
+  chantier?: string
   /** "local": gathered from git alone (`--branch`), for a branch with no forge PR; nothing is read from or posted to a forge.
    * "none": a repo at a sha with no pull request, the IDE alone (pr/Ide.ts, #231) */
   forge: "github" | "gitea" | "local" | "none"
@@ -173,7 +196,7 @@ export async function highlightTree(repoDir: string, sha: string, tree: string[]
       const out = join(dir, `${p}.json`), text = new TextDecoder().decode(bytes)
       mkdirSync(dirname(out), { recursive: true })
       writeFileSync(out, JSON.stringify(await highlightLinesAsync(text, p)))
-      if (isMarkdown(p)) writeFileSync(join(dir, `${p}.preview.html`), render(text, UNTRUSTED))
+      if (isMarkdown(p)) writeFileSync(join(dir, `${p}.preview.html`), render(text, UNTRUSTED)) // writeboard-ok: a rendered markdown fragment for the diff viewer, not a board page
       done++
     }
   }
@@ -375,7 +398,7 @@ export async function gatherSha(rev: string, repoDir: string, outDir: string, co
     if (xr) data.xr = xr
   }
   const json = join(outDir, "ide.pr.json")
-  writeFileSync(json, JSON.stringify(data))
+  writeData(json, data)
   return { data, json, codeDir, highlighted }
 }
 
@@ -513,7 +536,7 @@ async function finishGather(data: PRData, repoDir: string, outDir: string, code:
     if (xr) data.xr = xr
   }
   const json = join(outDir, `${boardId(data)}.pr.json`)
-  writeFileSync(json, JSON.stringify(data))
+  writeData(json, data)
   return { data, json, codeDir, highlighted }
 }
 
@@ -522,11 +545,20 @@ if (import.meta.main) {
   const at = (f: string) => { const i = argv.indexOf(f); return i >= 0 ? argv[i + 1] : undefined }
   const repo = resolve(at("--repo") ?? ".")
   const branch = at("--branch")
+  // the Orient `chantier` the board belongs to: checked before anything is fetched, kept by every later re-gather
+  const chantier = at("--chantier")
+  if (chantier !== undefined) try { checkChantier(chantier, "--chantier") } catch (e) {
+    console.error(e instanceof ChantierError ? `Gather: ${e.message}` : e)
+    process.exit(1)
+  }
+  let written = ""
+  process.on("exit", (code) => { if (code === 0 && chantier !== undefined && written) setDataChantier(written, chantier) })
   if (branch) {
     const base = at("--base")
-    if (!base) { console.error("usage: bun Gather.ts --branch <name> --base <ref> [--repo <dir>] [--out <dir>] [--no-code] [--no-index]"); process.exit(1) }
+    if (!base) { console.error("usage: bun Gather.ts --branch <name> --base <ref> [--repo <dir>] [--out <dir>] [--no-code] [--no-index] [--chantier <slug>]"); process.exit(1) }
     const out = resolve(at("--out") ?? join(repo, ".local", "forge", slugOf(branch)))
     const { data, json, codeDir, highlighted } = await gatherLocal(branch, base, repo, out, !argv.includes("--no-code"), !argv.includes("--no-index"))
+    written = json
     console.log(JSON.stringify({ json, codeDir, highlighted, files: data.files.length, rows: data.files.reduce((n, f) => n + f.rows.length, 0), commits: data.commits.length, tree: data.tree.length }))
     process.exit(0)
   }
@@ -542,9 +574,10 @@ if (import.meta.main) {
     process.exit(0)
   }
   if (!argv[0] || argv[0].startsWith("--")) {
-    console.error("usage: bun Gather.ts <number|url> [--repo <dir>] [--out <dir>] [--no-code] | clean <number|branch|slug>")
+    console.error("usage: bun Gather.ts <number|url> [--repo <dir>] [--out <dir>] [--no-code] [--chantier <slug>] | clean <number|branch|slug>")
     process.exit(1)
   }
   const { data, json, codeDir, highlighted } = await gather(argv[0], repo, out, !argv.includes("--no-code"), !argv.includes("--no-index"))
+  written = json
   console.log(JSON.stringify({ json, codeDir, highlighted, files: data.files.length, rows: data.files.reduce((n, f) => n + f.rows.length, 0), commits: data.commits.length, checks: data.checks.length, tree: data.tree.length }))
 }

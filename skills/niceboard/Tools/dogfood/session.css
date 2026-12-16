@@ -1,0 +1,158 @@
+/* dogfood/session.css: the session mode of the Dogfooding board, over dogfood.css and shared/spec.css. Every colour is a
+   theme token; a status and a lane are each a word and a colour, so they survive greyscale. */
+.dogfood.session #build dl{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(16rem,100%),1fr));gap:.5rem 1rem;margin:0;padding:.7rem 1rem;border:1px solid var(--line);border-radius:8px;background:var(--panel)}
+.dogfood.session #build dt{font:.68rem var(--mono);text-transform:uppercase;letter-spacing:.06em;color:var(--dim)}
+.dogfood.session #build dl>div{min-width:0}
+.dogfood.session #build dd{margin:0;font-size:.88rem;overflow-wrap:anywhere}
+.dogfood .chip.ph{color:var(--warn);font-weight:700}
+.dogfood .sprose{max-width:60rem}
+.dogfood .sprose h2{margin-top:2rem}
+.dogfood .scn{padding:.7rem .9rem;margin:.6rem 0;border:1px solid var(--line);border-radius:8px;background:var(--panel);max-width:62rem}
+.dogfood .scn:target{outline:2px solid var(--accent)}
+.dogfood .scn h3{margin:.4rem 0 .2rem;font-size:1rem}
+.dogfood .scn .cap{margin:.5rem 0 .1rem;font:.68rem var(--mono);text-transform:uppercase;letter-spacing:.06em}
+.dogfood .scn ol,.dogfood .scn ul{margin:.1rem 0;padding-left:1.3rem;font-size:.9rem}
+.dogfood .scn li{margin:.15rem 0}
+.dogfood .scn .how{margin:.3rem 0}
+.dogfood .trows{display:grid;gap:.4rem;margin-top:.6rem}
+.dogfood .trow{display:grid;grid-template-columns:8rem auto 1fr;gap:.4rem .8rem;align-items:start;padding:.35rem .5rem;border:1px solid var(--line);border-left-width:4px;border-radius:6px;background:var(--bg)}
+.dogfood .trow[data-status=passed]{border-left-color:var(--ok)}.dogfood .trow[data-status=failed]{border-left-color:var(--bad)}.dogfood .trow[data-status=blocked]{border-left-color:var(--warn)}
+.dogfood .trow .who{font-weight:600;font-size:.9rem;padding-top:.25rem}
+.dogfood .trow .sts{display:flex;flex-wrap:wrap;gap:.3rem}
+.dogfood .trow textarea{margin-top:0;min-width:10rem}
+.dogfood .trow .pick{font-size:.78rem;padding:.15rem .5rem}
+@media (max-width:42rem){.dogfood .trow{grid-template-columns:1fr}}
+.dogfood #progress table{max-width:44rem}
+.dogfood #lanes{margin:.4rem 0 .8rem;padding:.4rem .9rem;border-left:3px solid var(--accent);background:var(--panel);border-radius:0 8px 8px 0;max-width:62rem}
+.dogfood #lanes h3{margin:.2rem 0;font-size:.9rem}.dogfood #lanes ul{margin:.1rem 0;padding-left:1.1rem;font-size:.86rem}.dogfood #lanes p{margin:.2rem 0;font-size:.82rem}
+.dogfood .lane-ui{color:var(--accent)}.dogfood .lane-backend{color:var(--warn)}
+.dogfood #fileform{max-width:62rem;margin:.6rem 0 1rem;padding:.7rem .9rem;border:1px solid var(--line);border-radius:8px;background:var(--panel)}
+.dogfood #fileform h3{margin:.1rem 0 .4rem;font-size:1rem}
+.dogfood #fileform label{display:block;font:.72rem var(--mono);text-transform:uppercase;letter-spacing:.05em;color:var(--dim);margin:.3rem 0}
+.dogfood #fileform input,.dogfood #fileform select{display:block;box-sizing:border-box;width:100%;margin-top:.2rem;padding:.3rem .5rem;border:1px solid var(--line);border-radius:6px;background:var(--bg);color:var(--ink);font:inherit;text-transform:none;letter-spacing:0}
+/* the live markdown box replaces a textarea that sits inside its label, so it would inherit the caption's small uppercase
+   mono and read as a second caption: it takes the body's text (spec.css body) and the field look instead */
+.dogfood label .mdlive{display:block;box-sizing:border-box;width:100%;min-height:4.5rem;margin-top:.2rem;padding:.35rem .5rem;border:1px solid var(--line);border-radius:6px;background:var(--bg);color:var(--ink);font:15px/1.55 Inter,"Noto Sans","Segoe UI",system-ui,sans-serif;text-transform:none;letter-spacing:0}
+.dogfood #fileform .frow{display:flex;flex-wrap:wrap;gap:.5rem 1rem;align-items:end}.dogfood #fileform .frow label{flex:1 1 11rem}
+.dogfood #fileform #fileerr{color:var(--bad);font-size:.85rem}
+.dogfood #cards{max-width:62rem}
+.dogfood #limits{max-width:60rem}.dogfood #limits h3{margin:1rem 0 .2rem;font-size:.95rem}.dogfood #limits ul{margin:.1rem 0;padding-left:1.2rem}.dogfood #limits li{margin:.25rem 0}
+.dogfood .pick.lean::before{content:"★ "}
+.dogfood.plain main{padding-top:2rem}
+/* ── the session's own look ──────────────────────────────────────────────────────────────────────────
+   Read as a designed page in its host's vocabulary: a project theme may name, beside the board tokens, the card radius,
+   shadow and border (--card-radius, --card-shadow, --card-border), a heading colour (--heading), the base font (--font) and the chip tones
+   (--chip-<tone>-bg / -ink for ok, warn, bad, info, muted). Without them the page falls back on the board tokens. */
+body.dogfood.session{font:16px/1.55 var(--font,Inter,"Noto Sans","Segoe UI",system-ui,sans-serif)}
+.dogfood.session main{max-width:62rem;padding:2rem 1.5rem 5rem}
+.dogfood.session .kicker{font-size:.75rem;font-weight:600;letter-spacing:.14em;color:var(--link,var(--accent))}
+.dogfood.session header h1{font-size:clamp(1.6rem,1.1rem + 1.8vw,2.25rem);line-height:1.15;letter-spacing:-.02em;color:var(--heading,var(--ink));margin:.4rem 0 .6rem}
+.dogfood.session header .prose{max-width:44rem;font-size:1.05rem;color:var(--dim)}
+.dogfood.session header .prose p{margin:.2rem 0}
+.dogfood.session h2{font-size:1.5rem;line-height:1.3;font-weight:600;border:0;padding:0;margin:3rem 0 1rem;color:var(--ink)}
+.dogfood.session .sprose{max-width:none}
+.dogfood.session .sprose p,.dogfood.session .sprose li{max-width:46rem}
+.dogfood .chip,.dogfood.session .sum[data-st]{display:inline-flex;align-items:center;gap:.25rem;font:600 .75rem/1.5 var(--font,inherit);padding:.15rem .65rem;border:0;border-radius:999px;background:var(--chip-muted-bg,color-mix(in srgb,var(--dim) 14%,transparent));color:var(--chip-muted-ink,var(--ink));white-space:nowrap}
+.dogfood.session .chip.agents.two{background:var(--chip-info-bg,color-mix(in srgb,var(--accent) 16%,transparent));color:var(--chip-info-ink,var(--accent))}
+.dogfood.session .chip.ph{font-family:var(--mono);font-weight:600;background:var(--chip-warn-bg,color-mix(in srgb,var(--warn) 16%,transparent));color:var(--chip-warn-ink,var(--warn))}
+.dogfood.session .sum[data-st=passed]{background:var(--chip-ok-bg,color-mix(in srgb,var(--ok) 18%,transparent));color:var(--chip-ok-ink,var(--ok))}
+.dogfood.session .sum[data-st=failed]{background:var(--chip-bad-bg,color-mix(in srgb,var(--bad) 16%,transparent));color:var(--chip-bad-ink,var(--bad))}
+.dogfood.session .sum[data-st=blocked]{background:var(--chip-warn-bg,color-mix(in srgb,var(--warn) 16%,transparent));color:var(--chip-warn-ink,var(--warn))}
+.dogfood.session .sum:not([data-st]){font-size:.85rem;color:var(--dim)}
+/* the answer */
+.dogfood.session #answer{display:block;margin:1.6rem 0 0;padding:1rem 1.25rem;border:1px solid;border-radius:var(--card-radius,12px);font-size:1rem;line-height:1.55;box-shadow:none}
+.dogfood.session #answer.blocked{background:var(--chip-bad-bg,color-mix(in srgb,var(--bad) 10%,var(--panel)));border-color:color-mix(in srgb,var(--bad) 45%,transparent)}
+.dogfood.session #answer.ready{background:var(--chip-ok-bg,color-mix(in srgb,var(--ok) 10%,var(--panel)));border-color:color-mix(in srgb,var(--ok) 45%,transparent)}
+.dogfood.session #answer.blocked b{color:var(--chip-bad-ink,var(--bad))}.dogfood.session #answer.ready b{color:var(--chip-ok-ink,var(--ok))}
+.dogfood.session #answer b{font-size:1.05rem}
+.dogfood.session #answer code{font-size:.85rem;font-weight:700;background:transparent;color:inherit;padding:0}
+.dogfood.session .sprose code,.dogfood.session header code{overflow-wrap:normal;white-space:nowrap}
+/* numbered procedures */
+.dogfood.session .sprose>ol{list-style:none;counter-reset:step;padding-left:0;margin:.8rem 0}
+.dogfood.session .sprose>ol>li{counter-increment:step;position:relative;padding:.15rem 0 .15rem 2.75rem;margin:1rem 0;min-height:2rem}
+.dogfood.session .sprose>ol>li::before{content:counter(step);position:absolute;left:0;top:0;width:2rem;height:2rem;border-radius:999px;display:grid;place-items:center;font-weight:700;font-size:.9rem;color:#fff;background:var(--accent)}
+.dogfood.session .sprose>ol>li>ul{padding-left:1.1rem}
+.dogfood.session .sprose>ul{padding-left:1.2rem}.dogfood.session .sprose>ul>li{margin:.5rem 0}
+/* cards: the build, who is marking, each scenario, each group of limits */
+.dogfood.session #build dl,.dogfood.session #progress,.dogfood.session .scn,.dogfood.session #limits>.lgroup{background:var(--panel);border:1px solid var(--card-border,var(--line));border-radius:var(--card-radius,12px);box-shadow:var(--card-shadow,none)}
+.dogfood.session #build dl{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(15rem,100%),1fr));gap:1.1rem 1.5rem;margin:0;padding:1.25rem 1.4rem}
+.dogfood.session #build dt{font:600 .7rem/1.4 var(--font,inherit);letter-spacing:.12em;text-transform:uppercase;color:var(--dim);margin-bottom:.25rem}
+.dogfood.session #build dd{margin:0;font-size:.95rem;overflow-wrap:anywhere}
+.dogfood.session #build dd code{font-size:.85rem}
+.dogfood.session #progress{padding:1.1rem 1.25rem;margin:1.2rem 0}
+.dogfood.session .whoami{display:flex;flex-wrap:wrap;align-items:center;gap:.5rem;margin:0}
+.dogfood.session .whoami b{margin-right:.4rem;font-weight:600}
+.dogfood.session .pick{font:600 .85rem/1.4 var(--font,inherit);padding:.4rem .95rem;border:1px solid var(--line);border-radius:999px;background:var(--bg);color:var(--ink);cursor:pointer;white-space:nowrap;transition:background-color .15s,border-color .15s}
+.dogfood.session .pick:hover{border-color:var(--accent)}
+.dogfood.session .pick:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+.dogfood.session .whoami .pick.on{background:var(--accent);border-color:var(--accent);color:#fff}
+.dogfood.session.visitor[data-me=none] #progress{border:1px dashed var(--accent);background:var(--chip-info-bg,color-mix(in srgb,var(--accent) 8%,var(--panel)))}
+.dogfood.session.visitor[data-me=none] #progress .meters,.dogfood.session.visitor[data-me=none] #progress .results{display:none}
+.dogfood.session .meters{display:grid;gap:.5rem;margin:1rem 0 0}
+.dogfood.session .meter{display:grid;grid-template-columns:7rem 1fr auto;gap:.8rem;align-items:center;font-size:.9rem}
+.dogfood.session .meter[hidden]{display:none}
+.dogfood.session .meter .track{display:flex;height:.55rem;border-radius:999px;overflow:hidden;background:color-mix(in srgb,var(--dim) 18%,transparent)}
+.dogfood.session .meter .seg{display:block;height:100%;transition:width .2s}
+.dogfood.session .seg.st-passed{background:var(--ok)}.dogfood.session .seg.st-failed{background:var(--bad)}.dogfood.session .seg.st-blocked{background:var(--warn)}
+.dogfood.session #progress .tablewrap{display:none;margin-top:1rem}
+.dogfood.session[data-me=all] #progress .tablewrap{display:block}
+.dogfood.session .results{margin:1rem 0 0;font-size:.85rem;color:var(--dim);display:flex;flex-wrap:wrap;align-items:center;gap:.4rem .8rem}
+.dogfood.session .results .btn{font:600 .85rem/1.4 var(--font,inherit);padding:.45rem 1rem;border:1px solid var(--accent);border-radius:999px;background:var(--accent);color:#fff;cursor:pointer}
+.dogfood.session .results .btn:hover{filter:brightness(1.1)}
+.dogfood.session .results .dim{flex:1 1 18rem}
+.dogfood.session .scn{padding:1.2rem 1.35rem;margin:1rem 0;max-width:none}
+.dogfood.session .scn:target{outline:2px solid var(--accent);outline-offset:2px}
+.dogfood.session .scn .ftop{display:flex;align-items:center;gap:.75rem;flex-wrap:nowrap}
+.dogfood.session .scn .ftop .num{flex:none;display:grid;place-items:center;width:1.9rem;height:1.9rem;border-radius:999px;font-weight:700;font-size:.85rem;color:#fff;background:var(--accent)}
+.dogfood.session .scn .ftop h3{flex:1;min-width:0;margin:0;font-size:1.15rem;line-height:1.35;font-weight:600}
+.dogfood.session .scn .ftop .sum{flex:none;margin-left:auto}
+.dogfood.session .scn .meta{display:flex;flex-wrap:wrap;gap:.4rem;margin:.6rem 0 .2rem 2.65rem}
+.dogfood.session .scn .how{margin:.7rem 0 0 2.65rem}
+.dogfood.session .scn .how>summary{display:inline-flex;align-items:center;gap:.3rem;list-style:none;padding:.35rem .85rem;border:1px solid var(--line);border-radius:999px;color:var(--ink);font-size:.85rem;font-weight:500;background:var(--bg);cursor:pointer}
+.dogfood.session .scn .how>summary::-webkit-details-marker{display:none}
+.dogfood.session .scn .how>summary:hover{border-color:var(--accent)}
+.dogfood.session .scn .how>summary .close,.dogfood.session .scn .how[open]>summary .open{display:none}
+.dogfood.session .scn .how[open]>summary .close{display:inline}
+.dogfood.session .scn .how[open]>summary{margin-bottom:.6rem}
+.dogfood.session .scn .about{font-size:.95rem}
+.dogfood.session .scn .about table{font-size:.85rem}
+.dogfood.session .scn .cap{margin:.9rem 0 .2rem;font:600 .7rem/1.4 var(--font,inherit);letter-spacing:.12em;text-transform:uppercase;color:var(--dim)}
+.dogfood.session .scn ol,.dogfood.session .scn ul{font-size:.95rem}.dogfood.session .scn li{margin:.3rem 0}
+.dogfood.session .code{position:relative;margin:.7rem 0}
+.dogfood.session pre{margin:0;padding:.8rem 4.8rem .8rem 1rem;background:var(--bg);border:1px solid var(--line);border-radius:8px;font-size:.82rem;line-height:1.55;white-space:pre-wrap;overflow-wrap:anywhere;max-width:100%}
+.dogfood.session pre code{background:none;padding:0}
+.dogfood.session .copy{position:absolute;top:.45rem;right:.45rem;font:600 .75rem/1 var(--font,inherit);padding:.4rem .75rem;border:1px solid var(--line);border-radius:999px;background:var(--panel);color:var(--ink);cursor:pointer}
+.dogfood.session .copy:hover,.dogfood.session .copy:focus-visible{border-color:var(--accent);color:var(--accent)}
+.dogfood.session .trows{margin:1rem 0 0 2.65rem;display:grid;gap:.5rem}
+.dogfood.session .trows .pickme{margin:0;font-size:.88rem;color:var(--dim)}
+.dogfood.session .trow{display:grid;grid-template-columns:auto 1fr;gap:.6rem 1rem;align-items:center;padding:.6rem .75rem;border:1px solid var(--line);border-left-width:4px;border-radius:10px;background:var(--bg)}
+.dogfood.session .trow .who{display:none}
+.dogfood.session[data-me=all] .trow{grid-template-columns:6rem auto 1fr}.dogfood.session[data-me=all] .trow .who{display:block;padding:0;font-weight:600;font-size:.9rem}
+.dogfood.session .trow .sts{display:inline-flex;flex-wrap:wrap;gap:.3rem}
+.dogfood.session .trow .sts .pick{font-size:.8rem;padding:.3rem .75rem}
+.dogfood.session .trow .sts .pick.on.st-todo{background:var(--chip-muted-bg,var(--panel));border-color:var(--line)}
+.dogfood.session .trow .sts .pick.on.st-passed{background:var(--chip-ok-bg,color-mix(in srgb,var(--ok) 18%,transparent));border-color:var(--ok);color:var(--chip-ok-ink,var(--ink))}
+.dogfood.session .trow .sts .pick.on.st-failed{background:var(--chip-bad-bg,color-mix(in srgb,var(--bad) 16%,transparent));border-color:var(--bad);color:var(--chip-bad-ink,var(--ink))}
+.dogfood.session .trow .sts .pick.on.st-blocked{background:var(--chip-warn-bg,color-mix(in srgb,var(--warn) 16%,transparent));border-color:var(--warn);color:var(--chip-warn-ink,var(--ink))}
+.dogfood.session .trow textarea,.dogfood.session .trow .mdlive{margin:0;min-width:10rem;border:1px solid var(--line);border-radius:8px;background:var(--panel);padding:.4rem .6rem;font-size:.9rem}
+.dogfood.session .trow[hidden],.dogfood.session .pickme[hidden],.dogfood.session #progress tr[hidden]{display:none}
+.dogfood.session #limits{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(24rem,100%),1fr));gap:1rem;max-width:none}
+.dogfood.session #limits>.lgroup{padding:1rem 1.2rem}
+.dogfood.session #limits h3{margin:0 0 .5rem;font-size:1rem;font-weight:600}
+.dogfood.session #limits ul{margin:0;padding-left:1.1rem;font-size:.92rem}.dogfood.session #limits li{margin:.4rem 0}
+.dogfood.session .src{margin-top:3rem}
+.dogfood.session.visitor main{padding-top:1.6rem}
+@media (max-width:42rem){
+  .dogfood.session main{padding:1.2rem 1rem 3rem}
+  .dogfood.session h2{font-size:1.3rem;margin-top:2.4rem}
+  .dogfood.session .scn{padding:1rem}
+  .dogfood.session .scn .ftop{flex-wrap:wrap}
+  .dogfood.session .scn .ftop h3{flex-basis:calc(100% - 2.7rem)}
+  .dogfood.session .scn .ftop .sum{margin-left:2.65rem}
+  .dogfood.session .scn .meta,.dogfood.session .scn .how,.dogfood.session .trows{margin-left:0}
+  .dogfood.session .trow,.dogfood.session[data-me=all] .trow{grid-template-columns:1fr}
+  .dogfood.session .trow .sts{display:grid;grid-template-columns:1fr 1fr;gap:.35rem}
+  .dogfood.session .trow .sts .pick{text-align:center}
+  .dogfood.session .meter{grid-template-columns:1fr auto}.dogfood.session .meter .track{grid-column:1/-1;grid-row:2}
+  .dogfood.session .sprose>ol>li{padding-left:2.5rem}
+}

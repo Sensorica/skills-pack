@@ -5,7 +5,7 @@ import { tmpdir } from "node:os"
 import { join } from "node:path"
 import { buildBoard, parseBoard } from "../Board.ts"
 import { buildMeeting } from "../meeting/Meeting.ts"
-import { ERRS_HTML, ERRS_SCRIPT } from "./ErrorBanner.ts"
+import { ERRS_CSS, ERRS_HTML, ERRS_SCRIPT } from "./ErrorBanner.ts"
 
 function page() {
   const w = new Window({ url: "http://localhost/x.html" }) as any
@@ -63,6 +63,80 @@ describe("the board error banner", () => {
     p.error("second", "http://localhost/x.html")
     expect(p.shown()).toBe(true)
     expect(p.text()).toBe("board error: second (x.html:7)")
+  })
+})
+
+describe("the banner's noise filters", () => {
+  test("the browser's own ResizeObserver notices are not board errors", () => {
+    const p = page()
+    p.error("ResizeObserver loop completed with undelivered notifications.", "http://localhost/x.html")
+    p.error("ResizeObserver loop limit exceeded", "http://localhost/x.html")
+    expect(p.shown()).toBe(false)
+    expect(p.text()).toBe("")
+    p.error("real failure", "http://localhost/x.html")
+    expect(p.text()).toBe("board error: real failure (x.html:7)")
+  })
+
+  test("an identical message is counted, not appended again, and distinct ones sit on their own lines", () => {
+    const p = page()
+    p.error("boom", "http://localhost/x.html")
+    p.error("boom", "http://localhost/x.html")
+    p.error("boom", "http://localhost/x.html")
+    expect(p.text()).toBe("board error: boom (x.html:7) \u00d73")
+    p.error("other", "http://localhost/x.html")
+    expect(p.text()).toBe("board error: boom (x.html:7) \u00d73\nboard error: other (x.html:7)")
+  })
+
+  test("a message named like an Object property is still counted from one", () => {
+    const p = page()
+    p.error("toString", "")
+    p.error("constructor", "")
+    p.error("toString", "")
+    expect(p.text()).toBe("board error: toString \u00d72\nboard error: constructor")
+  })
+
+  test("dismissing forgets the counts, so the same message shows once again", () => {
+    const p = page()
+    p.error("boom", "http://localhost/x.html")
+    p.error("boom", "http://localhost/x.html")
+    p.w.document.getElementById("errsX").click()
+    p.error("boom", "http://localhost/x.html")
+    expect(p.text()).toBe("board error: boom (x.html:7)")
+  })
+})
+
+describe("the banner's shared default style", () => {
+  test("ERRS_HTML carries it: fixed, themed with a fallback, pre-wrapped, the × floated top-right, a focus ring, and no display", () => {
+    expect(ERRS_HTML.startsWith(ERRS_CSS)).toBe(true)
+    expect(ERRS_CSS).toContain("position:fixed")
+    expect(ERRS_CSS).toContain("var(--errs-bg,")
+    expect(ERRS_CSS).toContain("var(--mono,")
+    expect(ERRS_CSS).toContain("white-space:pre-wrap")
+    expect(ERRS_CSS).toContain("float:right")
+    expect(ERRS_CSS).toContain(":where(.errs-x):focus-visible")
+    expect(ERRS_CSS).not.toMatch(/display\s*:/)
+  })
+
+  test("white text on the banner clears AA (4.5:1) in light and dark, with a token of its own so --bad keeps its meaning", () => {
+    const lum = (hex: string) => {
+      const h = hex.replace("#", "")
+      const full = h.length === 3 ? [...h].map((c) => c + c).join("") : h
+      const [r, g, b] = [0, 2, 4].map((i) => parseInt(full.slice(i, i + 2), 16) / 255).map((c) => (c <= 0.03928 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4))
+      return 0.2126 * r! + 0.7152 * g! + 0.0722 * b!
+    }
+    const ratio = (bg: string) => 1.05 / (lum(bg) + 0.05)
+    const light = /:root\{--errs-bg:(#[0-9a-f]+)\}@media/.exec(ERRS_CSS)?.[1]
+    const dark = /prefers-color-scheme:dark\)\{:root\{--errs-bg:(#[0-9a-f]+)\}/.exec(ERRS_CSS)?.[1]
+    expect(light && dark).toBeTruthy()
+    expect(ratio(light!)).toBeGreaterThanOrEqual(4.5)
+    expect(ratio(dark!)).toBeGreaterThanOrEqual(4.5)
+    expect(ERRS_CSS).not.toContain("var(--bad")
+  })
+
+  test("zero specificity: every selector sits in :where(), so a template's own rule always wins", () => {
+    const sel = [...ERRS_CSS.matchAll(/([^{}<>]+)\{/g)].map((m) => m[1]!.trim()).filter((x) => x && !x.startsWith("style") && !x.startsWith(":root") && !x.startsWith("@media") && x !== "}")
+    expect(sel.length).toBeGreaterThan(0)
+    for (const x of sel) expect(x.startsWith(":where(")).toBe(true)
   })
 })
 

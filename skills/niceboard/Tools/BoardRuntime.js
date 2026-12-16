@@ -34,15 +34,19 @@
   }
   function newerElsewhere() { try { var o = JSON.parse(localStorage.getItem(KEY) || "null"); return !!(o && o.savedAt && o.savedAt > mine) } catch (e) { return false } }
   if (!EPHEMERAL) window.addEventListener("storage", function (e) { if (e.key === KEY && e.newValue && newerElsewhere()) staleNow() });
+  // true when the state was kept, false when the browser refused it or a newer tab holds the board: a caller that adds weight
+  // to the state (an attachment) checks it, and takes the weight back when it is false
   function save() {
     // an ephemeral view keeps nothing: the bar says so in bold from load (below), and the live layer keeps it in every note
-    if (EPHEMERAL) return;
-    if (stale || newerElsewhere()) { staleNow(); return }
+    if (EPHEMERAL) return true;
+    if (stale || newerElsewhere()) { staleNow(); return false }
     st.savedAt = new Date().toISOString(); mine = st.savedAt;
     var json = JSON.stringify(st);
-    try { localStorage.setItem(KEY, json); stamp("saved in this browser " + hhmm()) } catch (e) { stamp("not saved: this browser refuses storage") }
+    var kept = true;
+    try { localStorage.setItem(KEY, json); stamp("saved in this browser " + hhmm()) } catch (e) { kept = false; stamp("not saved: this browser refuses storage") }
     // a served board keeps a second copy on its server (Live.ts): the live layer sets this hook
     if (typeof window.brainstormOnSave === "function") { try { window.brainstormOnSave(json) } catch (e) {} }
+    return kept;
   }
   function storageWorks() { try { localStorage.setItem(KEY + ":probe", "1"); localStorage.removeItem(KEY + ":probe"); return true } catch (e) { return false } }
   var WARN = "ephemeral view: nothing you write here is kept, a reload loses it";
@@ -51,15 +55,33 @@
     // seen at a glance, not only read in the bar: a frame around the whole page, a badge
     // that stays in view, and the tab title, so an ephemeral tab is told apart from their own in the tab strip
     document.documentElement.classList.add("ephemeral");
-    var eb = document.createElement("div"); eb.className = "eph-badge"; eb.setAttribute("role", "status"); eb.textContent = "EPHEMERAL · nothing kept"; eb.title = WARN;
-    document.body.appendChild(eb);
-    if (!/^\[ephemeral\]/.test(document.title)) document.title = "[ephemeral] " + document.title;
+    // the live layer (Live.ts) adds the same warning to every served board, and as a module this runs after it: one badge, whoever came first
+    if (!document.querySelector(".eph-badge")) {
+      var eb = document.createElement("div"); eb.className = "eph-badge"; eb.setAttribute("role", "status"); eb.textContent = "EPHEMERAL · nothing kept"; eb.title = WARN;
+      document.body.appendChild(eb);
+    }
+    if (!/^(\(\d+\) )?\[ephemeral\]/.test(document.title)) document.title = "[ephemeral] " + document.title;
   }
   else stamp(storageWorks() ? "kept in this browser" : "not saved: this browser refuses storage");
   function $(s) { return document.querySelector(s) }
   function $$(s) { return Array.prototype.slice.call(document.querySelectorAll(s)) }
+  // Narrow windows (a phone, or a 2x desktop scale such as the user's « mode vision »): the bar's section links fold
+  // behind a "sections" button so the action buttons stay on screen. Delegated on the bar, so links Live.ts swaps in
+  // keep closing the fold.
+  (function () {
+    var nt = $("#navToggle"), bar = nt && nt.closest(".bar"); if (!bar) return;
+    function setNavOpen(on) { bar.classList.toggle("navopen", on); nt.setAttribute("aria-expanded", String(on)) }
+    nt.addEventListener("click", function () { setNavOpen(!bar.classList.contains("navopen")) });
+    bar.addEventListener("click", function (e) { if (e.target.closest && e.target.closest(".bar>a")) setNavOpen(false) });
+  })();
   // U+200B is the caret stop left after an inline mark; it is no text, and \s does not match it
   function flat(s) { return String(s || "").replace(/\u200B/g, "").replace(/\s+/g, " ").trim() }
+  // A decision note as it leaves: flattened to one line, unless it holds a fenced block. Flattening folds a fence into
+  // "``` js const a = 1 ```" and the snippet is lost, so a note with a fence keeps its lines (trailing space and leading blank lines off).
+  function noteOf(s) { var t = String(s || "").replace(/\u200B/g, "").replace(/\r\n?/g, "\n"); return /^[ \t]*(```|~~~)/m.test(t) ? t.replace(/^\n+|\s+$/g, "") : flat(s) }
+  // the words after "Note (...):" in an export line, a newline indented under the bullet; a note that BEGINS with a fence goes on lines of
+  // its own, because a fence only opens at the start of a line
+  function noteTail(n) { return (/^[ \t]*(```|~~~)/.test(n) ? "\n    " : " ") + n.replace(/\n/g, "\n    ") }
 
   // dark follows the page's own background; the switch (auto, light, dark) lives in shared/page.js
   var isDark = window.NB.isDark, dark = isDark();
@@ -260,11 +282,12 @@
   window.addEventListener("resize", function () { $$("textarea").forEach(fit) });
 
   // decisions
-  $$(".dec").forEach(function (d) {
-    var id = d.dataset.d, s = st.dec[id] || {}, ta = d.querySelector("textarea");
+  $$(".dec:not(.dec-done)").forEach(function (d) {
+    var id = d.dataset.d, s = st.dec[id] || {}, ta = d.querySelector("textarea[data-md]");
     function paint() {
       $$('.dec[data-d="' + id + '"] .opt').forEach(function (o) { o.classList.toggle("sel", o.querySelector("input").checked) });
       d.classList.toggle("done", !!(st.dec[id] && st.dec[id].pick));
+      d.classList.toggle("edited", !!(st.dec[id] && st.dec[id].edits));
     }
     d.querySelectorAll("input").forEach(function (i) {
       if (s.pick === i.value) i.checked = true;
@@ -280,9 +303,33 @@
     // the note can go to the session on its own, without waiting for the board's Send
     var one = document.createElement("button"); one.type = "button"; one.className = "btn note-send"; one.textContent = "send this note";
     one.title = "send just this note to Claude now"; one.hidden = true;
-    one.addEventListener("click", function () { var n = flat((st.dec[id] || {}).note); if (n) P.sendOne(noteKey(d), n, [decLine(d, n)], one) });
+    one.addEventListener("click", function () { var n = noteOf((st.dec[id] || {}).note); if (n) P.sendOne(noteKey(d), n, [decLine(d, n)], one) });
     ta.after(one);
     grow(ta);
+    // the rows a card lets the reader edit (`editable` fields): the box starts at the source's value; what the reader changes is kept in the card's
+    // state under the row's label, only while it differs from that value, so putting the original back clears the edit. Enter and
+    // Shift+Enter write a new line, Ctrl+Enter is Send (the board's one Send, as in the reply box).
+    d.querySelectorAll("textarea.fedit").forEach(function (t) {
+      var lab = t.dataset.fe, orig = t.dataset.orig, ed = (st.dec[id] || {}).edits || {}, row = t.closest(".frow");
+      if (ed[lab] != null) t.value = ed[lab];
+      function mark() { if (row) row.classList.toggle("changed", t.value !== orig) }
+      grow(t); mark();
+      t.addEventListener("input", function () {
+        var sd = (st.dec[id] = st.dec[id] || {}), e = (sd.edits = sd.edits || {});
+        if (t.value === orig) delete e[lab]; else e[lab] = t.value;
+        if (!Object.keys(e).length) delete sd.edits;
+        mark(); save(); paint();
+      });
+      t.addEventListener("keydown", function (ev) {
+        // the note box's own handler: one press one send, a file still going up is waited for, a page opened from disk says it cannot send
+        if (ev.key !== "Enter" || !(ev.ctrlKey || ev.metaKey) || ev.shiftKey || ev.altKey) return;
+        ev.preventDefault();
+        if (ev.repeat) return;
+        if (window.NB && window.NB.attachments && window.NB.attachments.busy()) { stamp("an attachment is still uploading: press Ctrl+Enter again when it shows"); return }
+        if (typeof window.liveSend === "function") window.liveSend();
+        else stamp("not served live: Ctrl+Enter sends only on a served board; use copy my answers");
+      });
+    });
     paint();
   });
 
@@ -290,15 +337,21 @@
   // (st.taken, by pin id or by the card's question). It is marked until edited again and is not sent again.
   // What Claude did with it comes from the live layer through brainstormEffects; until then the mark says so.
   function orphKey(o) { return "o:" + o.q + "|" + (o.why || "") }
-  function orphText(o) { return JSON.stringify([o.pick || "", flat(o.note)]) }
-  function noteKey(d) { return "d:" + flat(d.querySelector("h3").textContent).replace(/^\d+\.\s*/, "") }
+  function orphText(o) { return JSON.stringify(o.edits ? [o.pick || "", flat(o.note), o.edits] : [o.pick || "", flat(o.note)]) }
+  // a card's question is its key in the export and in the stored state; a card with a `title` shows the title in its heading,
+  // so its question rides on data-q (a card without one is keyed by its heading, as before)
+  function decQ(d) { return d.dataset.q ? flat(d.dataset.q) : flat(d.querySelector("h3").textContent) }
+  function noteKey(d) { return "d:" + (d.dataset.q ? flat(d.dataset.q) : flat(d.querySelector("h3").textContent).replace(/^\d+\.\s*/, "")) }
+  // a card's answer as received, by its question: the same words orphText gives the card once its place is gone
+  function cardKey(d) { return "c:" + noteKey(d).slice(2) }
+  function cardText(s) { return JSON.stringify(s.edits ? [s.pick || "", flat(s.note), s.edits] : [s.pick || "", flat(s.note)]) }
   function isTaken(key, text) { return P.isTaken(key, text) }
   function markText(key) { return P.markText(key) }
   function drawTaken() {
-    $$(".dec").forEach(function (d) {
+    $$(".dec:not(.dec-done)").forEach(function (d) {
       var s = st.dec[d.dataset.d] || {}, key = noteKey(d), mk = d.querySelector(".takenmark"), one = d.querySelector(".note-send");
-      if (one) one.hidden = !flat(s.note) || isTaken(key, flat(s.note));
-      if (!flat(s.note) || !isTaken(key, flat(s.note))) { if (mk) mk.remove(); return }
+      if (one) one.hidden = !noteOf(s.note) || isTaken(key, noteOf(s.note));
+      if (!noteOf(s.note) || !isTaken(key, noteOf(s.note))) { if (mk) mk.remove(); return }
       if (!mk) { mk = document.createElement("p"); mk.className = "takenmark"; d.appendChild(mk) }
       mk.textContent = markText(key);
       mk.classList.toggle("fx", P.hasEffect(key));
@@ -307,7 +360,10 @@
   // the pins and card notes a send would carry now: written, and not taken since their last edit
   window.brainstormItems = function () {
     var out = [];
-    $$(".dec").forEach(function (d) { var n = flat((st.dec[d.dataset.d] || {}).note), k = noteKey(d); if (n && !isTaken(k, n)) out.push({ key: k, text: n }) });
+    $$(".dec:not(.dec-done)").forEach(function (d) { var n = noteOf((st.dec[d.dataset.d] || {}).note), k = noteKey(d); if (n && !isTaken(k, n)) out.push({ key: k, text: n }) });
+    // each card's answer as it leaves (pick and note), so a rebuild that settles the card and removes it finds the answer
+    // already received and does not hand it back as a moved comment (Live.ts, the head's card move). It carries nothing new.
+    $$(".dec:not(.dec-done)").forEach(function (d) { var s = st.dec[d.dataset.d] || {}, a = cardKey(d), t = cardText(s); if ((s.pick || flat(s.note) || s.edits) && !isTaken(a, t)) out.push({ key: a, text: t }) });
     P.items().forEach(function (i) { out.push(i) });
     st.orphans.forEach(function (o) { if (!isTaken(orphKey(o), orphText(o))) out.push({ key: orphKey(o), text: orphText(o) }) });
     if (st.comment && st.comment.trim()) out.push({ key: "comment", text: st.comment });
@@ -315,7 +371,7 @@
   };
   // the closing comment is a message, not a note on something: once received it is emptied, unless they typed since
   window.brainstormTake = function (items) { (items || []).forEach(function (it) { if (it.key === "comment") { if (st.comment === it.text) { st.comment = ""; var c = $("#comment"); if (c) { c.value = ""; grow(c) } } } else st.taken[it.key] = it.text }); save(); P.draw(); drawTaken() };
-  // The live layer patched the page in place: stickies they have not edited take the new text, and everything derived is redrawn.
+  // The live layer patched the page in place: stickies the reader has not edited take the new text, and everything derived is redrawn.
   window.brainstormPatched = function (stickies) {
     $$(".sticky[data-k]").forEach(function (n) {
       var k = n.dataset.k;
@@ -328,8 +384,31 @@
 
   // The reply box of a facts page: the message is theirs, kept as typed, line breaks and all.
   st.reply = st.reply || {};
+  // The attachments of each box (shared/attachments.js): kept beside the text in a field of their own, so a board stored
+  // before this field existed loads unchanged. Served live a pasted or dropped file is uploaded (Tools/attach.ts) and the
+  // item holds its path; on a page opened from disk it holds the file itself as a data URL.
+  st.replyAtt = st.replyAtt || {};
+  var ATT = {};
+  function liveFile() { return typeof window.liveSend === "function" && window.BRAINSTORM_LIVE_FILE ? window.BRAINSTORM_LIVE_FILE : null }
+  // what each box held when it last left in a Send, and when: the box keeps its text, and the next Send does not carry it twice
+  st.replySent = st.replySent || {};
+  function sameSent(k) { var r = st.replySent[k]; return !!r && typeof r.text === "string" && !!r.text.trim() && String(st.reply[k] || "").replace(/\s+$/, "") === r.text.replace(/\s+$/, "") }
   $$(".reply").forEach(function (box) {
     var k = box.dataset.r, ta = box.querySelector(".reply-box");
+    if (window.NB && window.NB.attachments) ATT[k] = window.NB.attachments.mount(ta, {
+      row: box.querySelector(".reply-atts"), scope: box, live: liveFile,
+      // an attachment the browser cannot keep is rolled back out of the state here: left in, it would make every later save
+      // of the reply's words fail too, and a reload would lose them
+      persist: { read: function () { return st.replyAtt[k] || null }, write: function (items) {
+        var was = st.replyAtt[k];
+        if (items.length) st.replyAtt[k] = items; else delete st.replyAtt[k];
+        if (save() !== false) return true;
+        if (was) st.replyAtt[k] = was; else delete st.replyAtt[k];
+        save();
+        return false;
+      } },
+      max: 1048576
+    });
     // the count shows in the drawer and on the stub left in the zone
     function words() { var n = (ta.value.trim().match(/\S+/g) || []).length; $$('[data-r="' + k + '"] .reply-count').forEach(function (c) { c.textContent = n + (n === 1 ? " word" : " words") }) }
     if (st.reply[k]) ta.value = st.reply[k];
@@ -337,6 +416,34 @@
     if (window.NB && window.NB.mdLive) window.NB.mdLive.attach(ta, { className: "reply-live" });
     words();
     ta.addEventListener("input", function () { st.reply[k] = ta.value; words(); save() });
+    // The Source / Preview tabs (shared/mdpreview.js drives them): Preview shows what is in the box now, drawn by the board's own
+    // markdown renderer (window.NB.mdPreview, bundled from shared/mdclient.ts), read-only; Source brings the box back as it was,
+    // text and caret intact. Without the renderer the bar stays hidden and the box is the bare box.
+    var pair = box.querySelector(".mdb-reply"), prev = pair && pair.querySelector(".mdb-preview"), caret = null;
+    if (pair && prev && window.NB && typeof window.NB.mdPreview === "function") {
+      pair.addEventListener("focusout", function (e) { if (prev.hidden && pair.querySelector(".mdb-src").contains(e.target)) { try { caret = [ta.selectionStart, ta.selectionEnd] } catch (x) {} } });
+      function draw() { try { prev.innerHTML = window.NB.mdPreview(ta.value) } catch (x) { prev.textContent = ta.value } }
+      // an open Preview follows the box: their typing, a correction, a refill all set the value and say so
+      ta.addEventListener("input", function () { if (!prev.hidden) draw() });
+      pair.addEventListener("mdb-select", function (e) {
+        if (e.detail && e.detail.name === "prev") { draw(); return }
+        prev.innerHTML = "";
+        // back on Source: the caret is where they left it
+        ta.focus(); if (caret) { try { ta.setSelectionRange(caret[0], caret[1]) } catch (x) {} }
+      });
+    }
+    // Enter and Shift+Enter are a new line; Ctrl+Enter (Cmd+Enter) is the board's Send when the page is served live
+    // (window.liveSend, Live.ts), one press one send. mdlive hands the live box's keys to this textarea.
+    ta.addEventListener("keydown", function (e) {
+      if (e.key !== "Enter" || !(e.ctrlKey || e.metaKey) || e.shiftKey || e.altKey) return;
+      e.preventDefault();
+      if (e.repeat) return;
+      // a file still going up would be left behind by the Send: wait for it
+      if (window.NB && window.NB.attachments && window.NB.attachments.busy()) { stamp("an attachment is still uploading: press Ctrl+Enter again when it shows"); return }
+      if (typeof window.liveSend === "function") window.liveSend();
+      // a page opened from disk has no live layer: say so rather than let the key do nothing
+      else stamp("not served live: Ctrl+Enter sends only on a served board; use copy my answers");
+    });
   });
   // A correction of the reply made by the session (Live.ts correct): it goes into the reply box and is saved like the
   // reader's own typing, with one undo back to the text before. A correction older than later typing is not applied over it.
@@ -345,44 +452,103 @@
     if (!ta || typeof text !== "string") return false;
     // a correction this board already took, applied or undone, is never taken again: its time stays in the board's state
     st.corrected = st.corrected || {};
-    if (at && st.corrected[k] === at) return false;
+    // a correction already in the box (the first look at the sent copy may have put it there) is applied, not refused; one they undid is refused
+    if (at && st.corrected[k] === at) return ta.value === text;
     if (at && st.savedAt && st.savedAt > at && st.reply[k] !== original) return false;
     if (at) st.corrected[k] = at;
     replyTab(String(k));
+    putCorrected(k, box, ta, text, original);
+    return true;
+  };
+  // The corrected text into the box, with one undo back to the text before. A text the last Send carried unchanged stays
+  // delivered once corrected: the session made the correction, so the next Send does not carry the reply again for it.
+  function putCorrected(k, box, ta, text, original) {
     function put(v) { ta.value = v; ta.dispatchEvent(new Event("input")) }
+    var r = st.replySent[k], was = !!r && typeof original === "string" && r.text.replace(/\s+$/, "") === original.replace(/\s+$/, "");
     put(text);
+    if (was) { r.text = text; save() }
     var old = box.querySelector(".reply-undo"); if (old) old.parentNode.removeChild(old);
     if (typeof original === "string" && original !== text) {
       var u = document.createElement("button"); u.type = "button"; u.className = "btn reply-undo";
       u.textContent = "corrected: undo, back to your text"; u.title = "put back the text you wrote before the correction";
+      // their text back is not what was delivered (the sent copy holds the correction), so the next Send carries it
       u.addEventListener("click", function () { put(original); u.parentNode.removeChild(u) });
       var head = box.querySelector(".reply-head"); (head || box).appendChild(u);
     }
-    return true;
-  };
+  }
   // What the live layer posts after a Send: each reply box's addressee and text, as typed
   window.brainstormReplies = function () {
     var out = {};
-    $$(".reply").forEach(function (box) { var t = String(st.reply[box.dataset.r] || ""); if (t.trim()) out[box.dataset.r] = { to: flat(box.querySelector(".reply-head b").textContent).replace(/^Your reply to /, ""), text: t } });
+    $$(".reply").forEach(function (box) {
+      var k = box.dataset.r, t = String(st.reply[k] || ""), a = ATT[k], atts = a ? a.items().filter(function (it) { return it.marker }).map(function (it) { return { name: it.name, type: it.type, src: it.src, size: it.size, marker: it.marker } }) : [];
+      // a reply goes out when its text is new or an attachment is waiting: sent words unchanged do not hold back a new image
+      if ((t.trim() && !sameSent(k)) || atts.length) out[k] = { to: flat(box.querySelector(".reply-head b").textContent).replace(/^Your reply to /, ""), text: t, atts: atts };
+    });
     return out;
+  };
+  // A Send that carried a reply has delivered it. The box keeps its text (it is their message, and the correction of it lands
+  // there), and the board remembers what left and when: the next Send names the reply "unchanged since HH:MM" instead of
+  // carrying it again, until the reader changes it. What left stays under the box's stub (brainstormSent). A box the reader typed in since
+  // the Send is not marked: what they typed is new. `at` is the Send's time, an ISO string.
+  window.brainstormReplyTaken = function (map, at) {
+    var taken = [];
+    Object.keys(map || {}).forEach(function (k) {
+      var s = map[k], a = ATT[k];
+      if (!s) return;
+      var sentAtts = Array.isArray(s.atts) ? s.atts : [], did = false;
+      // the text left: the box keeps it, and the board remembers what left and when
+      if (typeof s.text === "string" && s.text.trim() && String(st.reply[k] || "") === s.text) { st.replySent[k] = { text: s.text, at: at || new Date().toISOString() }; did = true }
+      // the attachments left with the Send and stay under the stub: take out of the box what went, by marker, so an image added since the Send stays
+      if (a && sentAtts.length) {
+        var gone = sentAtts.map(function (m) { return m && m.marker }), items = a.items();
+        for (var i = items.length - 1; i >= 0; i--) if (items[i].marker && gone.indexOf(items[i].marker) >= 0) a.remove(i);
+        did = true;
+      }
+      if (!did) return;
+      taken.push(k);
+    });
+    if (taken.length) save();
+    return taken;
   };
   // What was sent from each box, shown under its stub on the board: "Title:" opens a block of its own, each block with a
   // copy button, and a correction made since names its time and its touches
   function hm2(iso) { var t = new Date(iso); return isNaN(t) ? "" : ("0" + t.getHours()).slice(-2) + ":" + ("0" + t.getMinutes()).slice(-2) }
-  function copyText(b, text) {
+  function copySent(b, text) {
     function done() { b.textContent = "Copied"; setTimeout(function () { b.textContent = "Copy" }, 1500) }
     function fallback() { var t = document.createElement("textarea"); t.value = text; t.style.position = "fixed"; t.style.opacity = "0"; document.body.appendChild(t); t.select(); try { document.execCommand("copy") } catch (e) {} t.remove(); done() }
     if (navigator.clipboard && window.isSecureContext) navigator.clipboard.writeText(text).then(done, fallback); else fallback();
+  }
+  // A box opens on the latest version: on the first look at what was sent, a box that was emptied by an older board (it
+  // held the reply before the Send, and nothing since) or still holds the text as sent while the session has corrected it
+  // since, takes the sent copy, with the text before one undo away when there was one.
+  var refilled = {};
+  function refill(k, s) {
+    if (refilled[k]) return; refilled[k] = 1;
+    var box = document.querySelector('.reply[data-r="' + k + '"]'), ta = box && box.querySelector(".reply-box");
+    if (!ta || !String(s.text).trim()) return;
+    // a correction this board already took, applied or undone, is never taken again (the same key brainstormReplySet keeps)
+    st.corrected = st.corrected || {};
+    if (s.correctedAt && st.corrected[k] === s.correctedAt) return;
+    var cur = String(st.reply[k] || ""), r = st.replySent[k];
+    // an older board emptied what a Send carried: only a text that was sent (s.at) comes back, never one that was only corrected
+    var emptied = !cur.trim() && !r && !!s.at, stale = !!r && !!s.correctedAt && cur.replace(/\s+$/, "") === r.text.replace(/\s+$/, "") && cur.replace(/\s+$/, "") !== String(s.text).replace(/\s+$/, "");
+    if (!emptied && !stale) return;
+    if (s.correctedAt) st.corrected[k] = s.correctedAt;
+    if (emptied) { ta.value = s.text; ta.dispatchEvent(new Event("input")); st.replySent[k] = { text: s.text, at: s.at }; save() }
+    else putCorrected(k, box, ta, s.text, cur);
   }
   window.brainstormSent = function (map) {
     Object.keys(map || {}).forEach(function (k) {
       var s = map[k], stub = document.querySelector('.reply-stub[data-r="' + k + '"]');
       if (!s || typeof s.text !== "string" || !stub) return;
+      refill(k, s);
       var z = document.querySelector('.reply-sent[data-r="' + k + '"]');
       if (!z) { z = document.createElement("div"); z.className = "reply-sent"; z.dataset.r = k; stub.after(z) }
-      if (z.dataset.at === (s.correctedAt || s.at) && z.dataset.text === s.text) return;
-      z.dataset.at = s.correctedAt || s.at; z.dataset.text = s.text;
+      var atts = Array.isArray(s.atts) ? s.atts : [], attKey = JSON.stringify(atts);
+      if (z.dataset.at === (s.correctedAt || s.at) && z.dataset.text === s.text && (z.dataset.atts || "[]") === attKey) return;
+      z.dataset.at = s.correctedAt || s.at; z.dataset.text = s.text; z.dataset.atts = attKey;
       var m = /^Title:[ \t]*([^\n]*)\n*([\s\S]*)$/.exec(s.text), parts = m ? [["title", m[1].trim()], ["body", m[2]]] : [["whole", s.text]];
+      if (!s.text.trim()) parts = [];
       var head = document.createElement("div"); head.className = "rs-head";
       var fix = s.correctedAt ? "corrected " + hm2(s.correctedAt) + (s.touches ? ": " + s.touches : "") : "";
       head.textContent = s.at ? "sent " + hm2(s.at) + (fix ? " · " + fix : "") : fix;
@@ -391,9 +557,11 @@
         var blk = document.createElement("div"); blk.className = "rs-block rs-" + p[0];
         var b = document.createElement("button"); b.type = "button"; b.className = "btn rs-copy"; b.textContent = "Copy";
         var pre = document.createElement("pre"); pre.className = "rs-text"; pre.textContent = p[1];
-        b.addEventListener("click", function () { copyText(b, p[1]) });
+        b.addEventListener("click", function () { copySent(b, p[1]) });
         blk.appendChild(b); blk.appendChild(pre); z.appendChild(blk);
       });
+      // the images that left with it, each still one click from the clipboard
+      if (atts.length && window.NB && window.NB.attachments) { var row = document.createElement("div"); window.NB.attachments.show(row, atts, {}); z.appendChild(row) }
     });
   };
   // Several replies on one board: one tab per box, the box in front taking the drawer's whole height, and the tab they
@@ -477,7 +645,8 @@
   // A diagram's parts are pickable too: a node, an entity, an edge label, an actor or a
   // message. Each is anchored by its figure and its own words, so the pin survives a rebuild and a theme switch.
   var PART_SEL = 'g.node, g.rough-node, g.edgeLabel, g[id*="entity-"], text.actor, text.messageText';
-  var PIN_REST = ".figwrap, .prof, .tally > div, .vsmid, .idea, .sketch, .zone > h2, .lede, .md p, .md li, .md tr, .md pre, .hero h1, .comments textarea";
+  // h3 to h6 and a bare blockquote are pickable; a blockquote that holds a paragraph, item, row, block or heading leaves the pin to them, so nothing is pinned twice
+  var PIN_REST = ".figwrap, .prof, .tally > div, .vsmid, .idea, .sketch, .zone > h2, .lede, .md p, .md li, .md tr, .md pre, .md h3, .md h4, .md h5, .md h6, .md blockquote:not(:has(p, li, tr, pre, h3, h4, h5, h6)), .hero h1, .comments textarea";
   var PIN_SEL = ".sticky:not(.add), .dec, " + PART_SEL.split(", ").map(function (s) { return ".fig svg " + s }).join(", ") + ", " + PIN_REST;
   // a place-in-zone anchor counts what was pickable before diagram parts were, so a pin stored then keeps its place
   var PIN_IDX = ".sticky:not(.add), .dec, " + PIN_REST;
@@ -565,16 +734,18 @@
           var row = document.createElement("div"); row.className = "tray-item";
           var where = document.createElement("p"); where.className = "tray-where";
           where.textContent = "Card “" + o.q + "”" + (o.pick ? ", you picked: " + o.pick : "") + (o.why === "option" ? " (that option no longer exists)" : " (the question changed or is gone)") + (isTaken(orphKey(o), orphText(o)) ? " (already received)" : "");
+          // the edits they made on the card's rows travel with it: shown here, one line each, and handed over with the rest
+          if (o.edits) { var ed = document.createElement("p"); ed.className = "tray-where"; ed.textContent = "Your edits: " + Object.keys(o.edits).map(function (k) { return k + ": " + flat(o.edits[k]) }).join("; "); row.appendChild(ed) }
           var ta = document.createElement("textarea"); ta.setAttribute("data-md", ""); ta.value = o.note || ""; ta.placeholder = "your note on this card";
           ta.addEventListener("input", function () { o.note = ta.value; save() });
           var del = document.createElement("button"); del.type = "button"; del.className = "btn tray-del"; del.textContent = "delete";
           del.addEventListener("click", function () { st.orphans = st.orphans.filter(function (x) { return x !== o }); save(); refresh() });
-          row.appendChild(where); row.appendChild(ta); row.appendChild(del); tray.appendChild(row);
+          row.insertBefore(where, row.firstChild); row.appendChild(ta); row.appendChild(del); tray.appendChild(row);
         });
       },
       handOver: function () {
         var orph = st.orphans, cards = orph.map(function (o) { return { o: o, text: orphText(o) } }), lines = [];
-        orph.forEach(function (o) { lines.push("- Card “" + o.q + "”" + (o.pick ? ", picked: " + o.pick : "") + (o.note ? ", note: " + o.note : "")) });
+        orph.forEach(function (o) { lines.push("- Card “" + o.q + "”" + (o.pick ? ", picked: " + o.pick : "") + (o.note ? ", note: " + o.note : "") + (o.edits ? ", edits: " + JSON.stringify(o.edits) : "")) });
         return { lines: lines, settle: function () { st.orphans = st.orphans.filter(function (o) { return !cards.some(function (x) { return x.o === o && x.text === orphText(o) }) }) } };
       },
     },
@@ -619,11 +790,73 @@
   $$(".sketch").forEach(function (box, i) {
     if (!SK) { box.textContent = "Sketch wall unavailable: the board was built with --no-sketch."; return }
     var k = "wall-" + i, seed = box.dataset.seed ? JSON.parse(decodeURIComponent(escape(atob(box.dataset.seed)))) : null;
-    defaults[k] = (seed || []).map(function (x) { return flat(x.text) });
-    var h = SK.mount(box.querySelector(".sketch-mount"), { initial: st.scenes[k], dark: dark, library: library(), onLibraryChange: onLibrary, onChange: function (scene) { st.scenes[k] = scene; save() } });
-    if (!drawn(k) && seed) h.load(function () { return SK.fromSeed(seed) }).then(function (sc) { st.base[k] = baseline(sc); save() });
+    // A scene (a real .excalidraw file inlined by the build) wins over a seed and keeps every element where it was drawn.
+    var scene = box.dataset.scene ? JSON.parse(decodeURIComponent(escape(atob(box.dataset.scene)))) : null;
+    defaults[k] = scene ? scene.elements.map(function (e) { return words(e) }).filter(Boolean) : (seed || []).map(function (x) { return flat(x.text) });
+    var h = SK.mount(box.querySelector(".sketch-mount"), { initial: st.scenes[k], dark: dark, background: scene && scene.background, gridSize: scene && scene.gridSize, library: library(), onLibraryChange: onLibrary, onChange: function (scene) { st.scenes[k] = scene; save() } });
+    // ?sketchtest hands the wall's handle (and through it the Excalidraw API) to a test page: synthetic clicks do not reach the canvas
+    var probe = /[?&]sketchtest(?:=([^&]*))?/.exec(location.search);
+    if (probe) { (window.__sketch = window.__sketch || {})[k] = h; sketchProbe(h, k, decodeURIComponent(probe[1] || "")) }
+    // The wall remembers a signature of the source it was loaded from. A saved drawing wins over the source, except that
+    // an untouched one follows the source when it changes (demo#703: a wall saved from an old seed hid the new scene);
+    // a drawing the reader changed is kept, with a notice and a button to load the board's version.
+    st.sig = st.sig || {}; st.ver = st.ver || {};
+    var src = scene || seed, sg = src ? sig(box.dataset.scene || box.dataset.seed) : "";
+    function apply(notice) {
+      return h.load(function () { return scene ? SK.fromScene(scene) : SK.fromSeed(seed) }, scene ? { background: scene.background, gridSize: scene.gridSize } : undefined).then(function (sc) {
+        st.base[k] = baseline(sc); st.ver[k] = versions(sc); st.sig[k] = sg; save();
+        if (notice && notice.parentNode) notice.parentNode.removeChild(notice);
+      });
+    }
+    function offer() {
+      var tools = box.previousElementSibling;
+      if (!tools || tools.querySelector(".sk-notice")) return;
+      var fr = /^fr/i.test(document.documentElement.lang || ""), n = document.createElement("span"), b = document.createElement("button");
+      n.className = "sk-notice"; n.setAttribute("role", "status");
+      n.appendChild(document.createTextNode(fr ? "La version du board a changé; ton dessin est gardé. " : "The board's version of this wall changed; your drawing is kept. "));
+      b.type = "button"; b.className = "btn"; b.textContent = fr ? "charger la nouvelle version" : "load the new version";
+      b.onclick = function () {
+        window.NB.dialog.confirm({
+          title: fr ? "Nouvelle version du mur" : "New version of this wall",
+          message: fr ? "Charger la version du board remplace ton dessin sur ce mur. Continuer?" : "Loading the board's version replaces your drawing on this wall. Continue?",
+          confirmLabel: fr ? "Remplacer mon dessin" : "Replace my drawing", danger: true
+        }).then(function (ok) { if (ok) apply(n) });
+      };
+      n.appendChild(b); tools.insertBefore(n, tools.firstChild);
+    }
+    if (src && !drawn(k)) apply();
+    else if (src && st.sig[k] !== sg) { if (touched(k)) offer(); else apply() }
     else if (!drawn(k) && !st.base[k]) st.base[k] = {};
   });
+  // Test aid, only under ?sketchtest[=<label>]: once the wall has settled, publish its elements as JSON in
+  // #sketchtest[data-report] and select the one whose customData.demeure (or text) is <label>.
+  function sketchProbe(h, k, pick) {
+    setTimeout(function again() {
+      var a = h.api && h.api(), els = a && a.getSceneElements();
+      if (!els || !els.length) return setTimeout(again, 500);
+      setTimeout(function () {
+        els = a.getSceneElements();
+        var rep = els.map(function (e) { return { id: e.id, type: e.type, x: e.x, y: e.y, w: e.width, h: e.height, container: e.containerId || null, bound: (e.boundElements || []).length, font: e.fontSize || null, label: (e.customData && e.customData.demeure) || e.originalText || "" } });
+        var d = document.getElementById("sketchtest") || document.body.appendChild(document.createElement("div"));
+        d.id = "sketchtest"; d.style.cssText = "position:fixed;left:-99999px;top:0"; d.setAttribute("data-wall", k); d.textContent = "SKETCHTEST " + JSON.stringify(rep);
+        if (pick) {
+          var hit = els.filter(function (e) { return e.customData && e.customData.demeure === pick })[0] || els.filter(function (e) { return e.originalText === pick })[0];
+          if (hit) { var sel = {}; sel[hit.id] = true; a.updateScene({ appState: { selectedElementIds: sel } }); if (/[?&]zoom\b/.test(location.search)) a.scrollToContent(hit, { fitToViewport: true, viewportZoomFactor: 0.3, maxZoom: 3, animate: false }); d.setAttribute("data-selected", hit.id); d.textContent += " SELECTED " + hit.id }
+        }
+      }, 3000);
+    }, 500);
+  }
+  // a short signature of a wall's source, kept in the stored state beside its baseline
+  function sig(s) { var h = 5381; for (var i = 0; i < s.length; i++) h = ((h << 5) + h + s.charCodeAt(i)) | 0; return (h >>> 0).toString(36) + "." + s.length }
+  function versions(scene) { var v = {}; (scene && scene.elements || []).forEach(function (e) { v[e.id] = e.version }); return v }
+  // Did the reader change this wall since its baseline? New or retyped text, new shapes, removed elements, or any
+  // board element moved or resized (an Excalidraw element's version rises on every change).
+  function touched(k) {
+    var d = sketchDelta(k);
+    if (d.texts.length || d.shapes || d.removed) return true;
+    var v = st.ver[k];
+    return !!v && ((st.scenes[k] && st.scenes[k].elements) || []).some(function (e) { return e.id in v && v[e.id] !== e.version });
+  }
   // full page: the wall's own box goes fixed over the page; Excalidraw follows its container's size
   $$(".sk-full").forEach(function (b) {
     if (!SK) { b.parentNode.remove(); return }  // --no-sketch: there is no wall to enlarge
@@ -647,7 +880,7 @@
     skHandle = SK.mount(skMount, { initial: saved || null, dark: dark, library: library(), onLibraryChange: onLibrary, onChange: function (s) { st.scenes[key] = s; save() } });
     if (!saved) skHandle.load(function () { return SK.fromMermaid(src) })
       .then(function (sc) { st.base[key] = baseline(sc); save() })
-      .catch(function (e) { closeSketch(); alert("Could not convert this diagram: " + e.message) });
+      .catch(function (e) { closeSketch(); window.NB.dialog.alert({ title: "Diagram", message: "Could not convert this diagram: " + e.message }) });
     $("#skReset").onclick = function () { openSketch(btn, true) };
   }
   function closeSketch() { if (skHandle) { skHandle.unmount(); skHandle = null } skb.classList.remove("on"); document.body.style.overflow = "" }
@@ -689,11 +922,13 @@
 
   // reset and export
   $("#reset").onclick = function () {
-    if (!confirm("Clear all picks, notes, stickies, comments and sketches on this board?")) return;
+    window.NB.dialog.confirm({ title: "Clear this board", message: "Clear all picks, notes, stickies, comments and sketches on this board?", confirmLabel: "Clear all", danger: true }).then(function (ok) { if (ok) clearBoard() })
+  };
+  function clearBoard() {
     // an ephemeral view stores nothing, so Reset there touches nothing stored: not this browser's copy, not the server's
     if (!EPHEMERAL) {
       try { localStorage.removeItem(KEY) } catch (e) {}
-      // the server's copy is emptied too, or the restore bar would offer the cleared answers back
+      // the server's copy is emptied too, or the next load would put the cleared answers back from it
       if (typeof window.brainstormOnReset === "function") { try { window.brainstormOnReset() } catch (e) {} }
     }
     location.reload();
@@ -703,21 +938,34 @@
   // answers say how many were held back. brainstormAnswers(true) is everything.
   // One line of the export, shared by the whole export and a send of one item, so both carry the same shape.
   function decLine(d, note) {
-    var s = st.dec[d.dataset.d] || {}, q = flat(d.querySelector("h3").textContent);
-    return "- **" + q + "** " + (s.pick || "(no pick)") + (note ? "\n  - Note (refines or overrides the pick): " + note : "");
+    var s = st.dec[d.dataset.d] || {}, q = decQ(d);
+    return "- **" + q + "** " + (s.pick || "(no pick)") + (note ? "\n  - Note (refines or overrides the pick):" + noteTail(note) : "") + editLines(d).map(function (l) { return "\n" + l }).join("");
+  }
+  // `  - Edit <row label>: "<value>"`: one line per edited row, in the order of the card's rows; the value is a JSON string, so a
+  // multi-line value stays on its line and a program reads it back with JSON.parse
+  function editLines(d) {
+    var e = (st.dec[d.dataset.d] || {}).edits;
+    if (!e) return [];
+    return $$('.dec[data-d="' + d.dataset.d + '"] textarea.fedit').filter(function (t) { return e[t.dataset.fe] != null }).map(function (t) { return "  - Edit " + t.dataset.fe + ": " + JSON.stringify(String(e[t.dataset.fe]).replace(/\r\n?/g, "\n")) });
   }
   window.brainstormAnswers = function (all) {
     var out = ["## My answers: " + document.title, ""], open = [], skipped = 0;
     // their reply leads, verbatim: it is the message the typo pass corrects and they post
     $$(".reply").forEach(function (box) {
-      var t = String(st.reply[box.dataset.r] || "").replace(/\s+$/, "");
-      if (!t.trim()) return;
-      out.push("### My reply to " + flat(box.querySelector(".reply-head b").textContent).replace(/^Your reply to /, ""), "", t, "");
+      var k = box.dataset.r, t = String(st.reply[k] || "").replace(/\s+$/, ""), a = ATT[k], ls = a ? a.lines() : [];
+      if (!t.trim() && !ls.length) return;
+      var to = flat(box.querySelector(".reply-head b").textContent).replace(/^Your reply to /, "");
+      // a reply the last Send carried and the reader has not changed since is named, not repeated, unless an attachment is waiting: the reply then goes out
+      // whole, as the Send does; shift-click copy my answers has it whole
+      if (!all && !ls.length && sameSent(k)) { out.push("- Already received: my reply to " + to + ", unchanged since " + (hm2(st.replySent[k].at) || "the last Send"), ""); skipped++; return }
+      // each attachment on a line of its own, in the form the live layer reads (attach.ts): the session gets its path
+      out.push("### My reply to " + to, "", t, "");
+      if (ls.length) out.push.apply(out, ls.concat([""]));
     });
-    $$(".dec").forEach(function (d) {
-      var s = st.dec[d.dataset.d] || {}, note = flat(s.note), q = flat(d.querySelector("h3").textContent);
+    $$(".dec:not(.dec-done)").forEach(function (d) {
+      var s = st.dec[d.dataset.d] || {}, note = noteOf(s.note), q = decQ(d);
       if (note && !all && isTaken(noteKey(d), note)) { note = ""; skipped++ }
-      if (!s.pick && !note) { open.push(q.split(".")[0]); return }
+      if (!s.pick && !note && !s.edits) { open.push(q.split(".")[0]); return }
       out.push(decLine(d, note));
     });
     if (open.length) out.push("- Left open: " + open.join(", "));
@@ -745,7 +993,7 @@
     skipped += st.orphans.length - orph.length;
     if (orph.length) {
       out.push("", "### Cards whose question or answer changed");
-      orph.forEach(function (o) { out.push("- **" + o.q + "**" + (o.pick ? " I had picked: " + o.pick : "") + (o.why === "option" ? " (that option no longer exists)" : " (the question changed or is gone)") + (flat(o.note) ? "\n  - Note: " + flat(o.note) : "")) });
+      orph.forEach(function (o) { out.push("- **" + o.q + "**" + (o.pick ? " I had picked: " + o.pick : "") + (o.why === "option" ? " (that option no longer exists)" : " (the question changed or is gone)") + (flat(o.note) ? "\n  - Note: " + flat(o.note) : "") + (o.edits ? "\n  - Edits: " + JSON.stringify(o.edits) : "")) });
     }
     var c = flat(st.comment);
     if (c) out.push("", "### General comments", "", st.comment.trim());
@@ -907,7 +1155,9 @@
     }
     newList.hidden = false; fillNewList(true);
     var r = newCount.getBoundingClientRect();
-    newList.style.top = (r.bottom + 6) + "px"; newList.style.left = Math.max(8, Math.min(r.left, window.innerWidth - newList.offsetWidth - 8)) + "px";
+    // shared/place.js: under the count, flipped above or to the left when there is no room, scrolling when too tall; kept so on resize and scroll
+    window.NB.place.apply(newList, r, { gap: 6 });
+    if (!newList.__placed) { newList.__placed = true; window.NB.place.track(newList, function () { return newCount.getBoundingClientRect() }, { gap: 6 }) }
     newCount.setAttribute("aria-expanded", "true");
   }
   function closeNewList() {

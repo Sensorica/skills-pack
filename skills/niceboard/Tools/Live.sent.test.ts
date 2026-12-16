@@ -1,6 +1,7 @@
 // What was sent from a reply box shows on the board, under that box's stub, from the server's copy of the latest Send:
 // never older than the last Send, a "Title:" first line split into its own copy block, and the session's correction
 // shown in its place with the touches it made.
+import { PLACE_JS } from "./shared/place.ts"
 import { describe, expect, test } from "bun:test"
 import { Window } from "happy-dom"
 import { mkdtempSync, readFileSync, writeFileSync } from "node:fs"
@@ -8,12 +9,18 @@ import { tmpdir } from "node:os"
 import { join } from "node:path"
 import { buildBoard, parseBoard } from "./Board.ts"
 import { correctReply, inject, liveResponse, saveState } from "./Live.ts"
+import { drawerGate, readDrawerSecret, signReply, verifyReply, verifySend } from "./shared/drawer-secret.ts"
+// a test never reads or creates the real secret in the user's state directory (demo#503)
+process.env.NICEBOARD_DRAWER_SECRET_FILE ??= `${process.env.TMPDIR || "/tmp"}/niceboard-test-secret-${process.pid}`
+// These tests exercise the endpoints directly, not the served page that carries the secret (Live.drawer-secret.test.ts covers that).
+drawerGate.enforce = false
 
 const SRC = "# Facts\n\n## The thread\n\n```board-stickies\n- title: A fact\n  kind: fact\n```\n\n## Reply\n\n```board-reply\nto: Ada\nlang: English\n```\n"
 function fixture() {
   const dir = mkdtempSync(join(tmpdir(), "live-sent-"))
   writeFileSync(join(dir, "t.css"), ":root{--bg:#fff}")
-  const html = buildBoard(parseBoard(SRC), { out: join(dir, "f.html"), source: "f.md", themeFile: join(dir, "t.css"), noDiagrams: true, noSketch: true })
+  // built with the drawer off; the reply box is the same with it on (Board.replydrawer.test.ts, demo#561)
+  const html = buildBoard(parseBoard(SRC), { out: join(dir, "f.html"), source: "f.md", themeFile: join(dir, "t.css"), noDiagrams: true, noSketch: true, drawer: false })
   writeFileSync(join(dir, "f.html"), html)
   return { dir, html }
 }
@@ -26,7 +33,7 @@ function open(html: string) {
   const w = new Window({ url: "http://localhost/f.html" }) as any
   w.document.write(html.replace(/<script[\s\S]*?<\/script>/g, ""))
   w.BRAINSTORM_KEY = "brainstorm:f.html"
-  new Function(...GLOBALS, runtime)(...GLOBALS.map((k) => (k === "window" ? w : w[k])))
+  new Function(...GLOBALS, PLACE_JS + "\n" + runtime)(...GLOBALS.map((k) => (k === "window" ? w : w[k])))
   return w
 }
 
@@ -97,14 +104,46 @@ describe("the board shows it", () => {
     w.brainstormSent({ "1": { to: "", text: "Hi the", correctedAt: "2026-11-09T23:20:00.000Z", touches: "teh → the" } })
     expect(d.querySelector(".reply-sent[data-r='1'] .rs-head").textContent).toMatch(/^corrected \d\d:\d\d: teh → the$/)
   })
+  test("the Copy button of a sent or corrected zone puts the reply text on the clipboard, never the button", async () => {
+    const { html } = fixture()
+    const w = open(html), d = w.document
+    const copied: unknown[] = []
+    Object.defineProperty(w, "isSecureContext", { value: true, configurable: true })
+    Object.defineProperty(w.navigator, "clipboard", { value: { writeText: (t: unknown) => { copied.push(t); return Promise.resolve() } }, configurable: true })
+    w.brainstormSent({ "1": { at: "2026-11-09T23:17:00.000Z", to: "Ada", text: "Title: The README is up\n\nBody line one.\nBody line two." } })
+    const [titleBtn, bodyBtn] = [...d.querySelectorAll(".reply-sent[data-r='1'] button.rs-copy")] as any[]
+    titleBtn.click()
+    bodyBtn.click()
+    w.brainstormSent({ "1": { at: "2026-11-09T23:17:00.000Z", to: "Ada", text: "Hi the", correctedAt: "2026-11-09T23:20:00.000Z", touches: "teh → the" } })
+    ;(d.querySelector(".reply-sent[data-r='1'] button.rs-copy") as any).click()
+    expect(copied.map((t) => (typeof t === "string" ? t : String(t)))).toEqual(["The README is up", "Body line one.\nBody line two.", "Hi the"])
+  })
   test("the page lists its reply boxes for the live layer, and the live layer posts them after a Send and polls them back", () => {
     const { html } = fixture()
     const w = open(html), ta = w.document.querySelector(".reply-box")
     ta.value = "my words"; ta.dispatchEvent(new w.Event("input"))
-    expect(w.brainstormReplies()).toEqual({ "1": { to: "Ada", text: "my words" } })
+    expect(w.brainstormReplies()).toEqual({ "1": { to: "Ada", text: "my words", atts: [] } })
     const out = inject(html, "/d/f.html", "1")
     expect(out).toContain("/live/sent?f=")
     expect(out).toContain("brainstormReplies")
     expect(out).toContain("brainstormSent")
+  })
+})
+
+describe("a Send is logged with the signature BoardReplyGate checks", () => {
+  test("the SEND event carries the folder and a signature that verifies as the sender's, and only for these words", async () => {
+    const { dir } = fixture()
+    await post(dir, "/live/send", "### Décisions\n\n- G3: Par projet")
+    const ev = readFileSync(join(dir, ".live", "events.log"), "utf8").trim().split("\n").map((l) => JSON.parse(l)).find((e) => e.kind === "SEND")
+    expect(ev.board).toBe("f.html")
+    const secret = readDrawerSecret()!
+    const where = { folder: ev.folder, board: "f.html" }
+    expect(verifySend(ev, secret, where)).toBe(true)
+    expect(verifySend({ ...ev, text: "- G3: Par urgence" }, secret, where)).toBe(false)
+    expect(verifySend(ev, secret, { ...where, board: "g.html" })).toBe(false)
+    // under its own prefix: it is no chat line's signature, and a chat line's signature is no Send's
+    const rec = { kind: "chat", at: ev.sent, who: "you", text: ev.text, board: ev.board, folder: ev.folder, sig: ev.sig }
+    expect(verifyReply(rec, secret, where)).toBe(false)
+    expect(verifySend({ ...ev, sig: signReply({ at: ev.sent, who: "you", text: ev.text, board: ev.board, folder: ev.folder }, secret) }, secret, where)).toBe(false)
   })
 })

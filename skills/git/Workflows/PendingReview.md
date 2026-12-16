@@ -33,6 +33,7 @@ query($o:String!,$r:String!,$n:Int!){ repository(owner:$o,name:$r){ pullRequest(
 ```
 
 **A pending review found without a body is fixed the moment it is found, before anything else on that PR** (Step 4: replace it with one carrying the body and every comment). A body-less review made before the 2026-11-02 rule is still a missing body: on one PR the reviewer opened a morning review that evening, saw no body, and had to say so twice in one night. When a session starts on a repo's review queue, sweep every open PR for its owner's pending reviews and list each `bodylen=0` one on the board first.
+The same sweep lists the owner's submitted reviews whose commit is no longer the head, with the count of commits since, and each gets a re-review that answers its earlier points first (`PRReview.md` Step 0c).
 
 `gh pr view --json reviews` is not enough: it reports the review as `PENDING` and carries none of the comment bodies. Reading your own pending comments requires GraphQL.
 
@@ -87,6 +88,10 @@ mutation($id:ID!,$b:String!){ updatePullRequestReviewComment(input:{pullRequestR
 
 The body is also kept in `.local/<domain>/pr{N}-review-body.md` (an existing `.local/` subfolder that fits it; when none does, ask the user which domain, never create an ad-hoc folder) and in the PR board's summary box, so the reviewer can read it before submitting. The summary box gets the body **without** the disclosure line: the board adds the repository's disclosure itself on export, so a body that carries it shows it twice in the copied answer (measured on one PR, 2026-11-02).
 
+**The body is at most about 450 words.** It holds one paragraph, a checks table of at most six rows, the points to settle (one or two lines each under the sections below), a pointer to the line comments, and the decisions; every detail, every excerpt and every reproduction lives in the line comment it belongs to.
+Count before posting (`wc -w`), and when the draft runs over, move detail into line comments rather than dropping a section.
+Missed on 2026-11-15: a review body ran to 2260 words and was cut to 449.
+
 Shape, which is `PRReview.md` Step 7 rearranged for a forge audience:
 
 ```markdown
@@ -99,6 +104,8 @@ Shape, which is `PRReview.md` Step 7 rearranged for a forge audience:
 | Check | Result |
 |---|---|
 | {command actually run} | {numbers} |
+
+Detail of each point: the {N} line comments.
 
 ### Blocking
 1. **{claim}** {evidence, and what makes it blocking rather than a preference}
@@ -123,6 +130,8 @@ Every number in the table must be reproducible by the author without asking, and
 2. **Re-check the head SHA.** If it moved since the comments were written, every line anchor and every measurement is against a base that no longer exists.
 3. **Audit for scope words** the user has ruled out for this PR. Grep the bodies rather than trusting memory.
 4. **Hand over, do not submit.** the user submits and the user merges. A session does neither, whatever the review concluded.
+5. **Whoever submits, the review ends on a status.** Approve or Request Changes as the verdict says; COMMENT only for a review with no verdict, never as a placeholder while a run finishes (`PRReview.md` Step 7).
+6. **In the same pass as the submission, every earlier thread of the reviewer gets its outcome**: resolved when the review found it answered at the head, otherwise one short reply saying why it stays open, then the state read back (`PRReview.md` Step 6b).
 
 ---
 

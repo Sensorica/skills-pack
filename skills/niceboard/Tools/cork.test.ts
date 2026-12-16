@@ -14,6 +14,12 @@ function graph(n: number, m: number, seed: number): CorkEdge[] {
   return out
 }
 
+// Two of the sweeps below run the under-note probe on 400 boards (about 1.2 s of CPU on a quiet machine, almost all of it the
+// probe: layout itself is a fraction of a millisecond a board), and bun's default 5 s timeout is spent in a few seconds on a
+// loaded one (a verify running many suites at once: #494, 2026-11-16; 6 of 16 parallel copies timed out). The third sweep gets
+// the same budget for symmetry. The layout is seeded and pure, so a failure here is the clock, never a seed.
+const SWEEP_MS = 120_000
+
 describe("corkboard layout", () => {
   test("no two notes overlap and no string passes under a note, on 400 random boards up to 40 notes", () => {
     for (let seed = 1; seed <= 400; seed++) {
@@ -21,7 +27,7 @@ describe("corkboard layout", () => {
       expect({ seed, n, overlaps: overlaps(l) }).toEqual({ seed, n, overlaps: [] })
       expect({ seed, n, under: underNotes(l) }).toEqual({ seed, n, under: [] })
     }
-  })
+  }, SWEEP_MS)
   test("every string and its label stay inside the cork, on 400 random boards", () => {
     for (let seed = 1; seed <= 400; seed++) {
       const n = 2 + (seed % 39), l = layout(n, graph(n, Math.min(3 * n, 80), seed))
@@ -29,7 +35,7 @@ describe("corkboard layout", () => {
       const out = l.paths.filter((p) => p.pts.some(([x, y]) => x < 0 || y < 0 || x > l.width || y > l.height) || p.label[1] - 12 < 0)
       expect({ seed, out: out.length }).toEqual({ seed, out: 0 })
     }
-  })
+  }, SWEEP_MS)
   test("wherever the reader drags the notes, no overlap and no string under a note: 400 random arrangements", () => {
     for (let seed = 1; seed <= 400; seed++) {
       const n = 2 + (seed % 39), r = rng(seed * 7 + 3), cols = colsFor(n)
@@ -39,7 +45,7 @@ describe("corkboard layout", () => {
       const l = layout(n, graph(n, Math.min(3 * n, 80), seed), slots)
       expect({ seed, overlaps: overlaps(l), under: underNotes(l).length }).toEqual({ seed, overlaps: [], under: 0 })
     }
-  })
+  }, SWEEP_MS)
   test("a point of the cork maps to the slot under it, and the grid stops one empty row below the last", () => {
     const l = layout(10, [])
     const c = l.cells[7]!

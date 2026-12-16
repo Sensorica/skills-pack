@@ -14,10 +14,16 @@
  * behaves the same. Colours come from the page's own tokens (`--bg --panel --ink --dim --line
  * --accent`); a page can restyle `.dv-btn` to match its own buttons.
  */
+import { type Lang, chromeFor } from "../shared/chrome.ts"
 
 export const VIEWER_CSS = `
 [data-zoom]{cursor:zoom-in}
 [data-zoom]:focus-visible{outline:2px dashed var(--accent);outline-offset:3px}
+.md-img{display:inline-block;max-width:100%;vertical-align:top;cursor:zoom-in}
+.md-img:focus-visible{outline:2px dashed var(--accent);outline-offset:3px}
+.md-img img{display:block;max-width:100%;height:auto;border:1px solid var(--line);border-radius:6px;background:var(--panel)}
+td .md-img,th .md-img{max-width:22rem}
+.md-img-refused{border-bottom:1px dashed currentColor;cursor:help}
 .dv{position:fixed;inset:0;z-index:300;background:var(--bg);display:none;color:var(--ink)}
 .dv.on{display:block}
 .dv-stage{position:absolute;inset:0;overflow:hidden;cursor:grab;touch-action:none;outline:none;
@@ -34,20 +40,21 @@ export const VIEWER_CSS = `
 .dv-pct{right:1.2rem}
 .dv-help{left:1.2rem}
 body.dv-open{overflow:hidden}
-body.dv-open .panel:not([hidden]){position:fixed;z-index:310;top:1rem;right:1rem;bottom:auto;left:auto;width:min(32rem,calc(100vw - 2rem));height:calc(100vh - 2rem);max-height:calc(100vh - 2rem);overflow:auto;box-shadow:0 8px 32px rgba(0,0,0,.35)}
+body.dv-open .panel[data-nb-panel]:not([hidden]){position:fixed;z-index:310;top:1rem;right:1rem;bottom:auto;left:auto;width:min(32rem,calc(100vw - 2rem));height:calc(100vh - 2rem);max-height:calc(100vh - 2rem);overflow:auto;box-shadow:0 8px 32px rgba(0,0,0,.35)}
 .dv-cap{position:absolute;top:1rem;left:1.2rem;max-width:calc(100% - 24rem);z-index:5;padding:.45rem .7rem;background:var(--panel);color:var(--ink);border:1px solid var(--line);border-radius:6px;font-size:.9rem;line-height:1.35}
 .dv-cap[hidden]{display:none}
 .dv-cap .fn{font:600 .8rem/1 var(--mono,ui-monospace,monospace);color:var(--accent);margin-right:.5rem}
 @media (max-width:40rem){.dv-cap{top:3.4rem;max-width:calc(100% - 2.4rem)}}`
 
 /** The overlay, once per page. `btn` is extra classes for the buttons, so a board keeps its own look. */
-export function viewerHtml(btn = ""): string {
+export function viewerHtml(btn = "", lang: Lang = "en"): string {
+  const t = chromeFor(lang)
   const b = (id: string, label: string, title: string) =>
     `<button type="button" class="dv-btn${btn ? " " + btn : ""}" data-dv="${id}" title="${title}">${label}</button>`
-  return `<div class="dv" id="dv" role="dialog" aria-modal="true" aria-label="diagram viewer">` +
-    `<div class="dv-stage" role="application" tabindex="0" aria-label="diagram canvas: drag or arrow keys to pan, wheel or + and − to zoom"><div class="dv-cam"></div></div>` +
-    `<div class="dv-ctl">${b("in", "+", "zoom in (+)")}${b("out", "−", "zoom out (−)")}${b("fit", "fit", "fit to screen (0)")}${b("one", "1:1", "actual size")}${b("close", "✕ close", "close (Esc)")}</div>` +
-    `<div class="dv-cap" hidden></div><div class="dv-help">wheel to zoom · drag or arrows to pan · Esc to close</div><div class="dv-pct"></div></div>`
+  return `<div class="dv" id="dv" role="dialog" aria-modal="true" aria-label="${t("dv.viewer")}">` +
+    `<div class="dv-stage" role="application" tabindex="0" aria-label="${t("dv.canvas")}"><div class="dv-cam"></div></div>` +
+    `<div class="dv-ctl">${b("in", "+", t("dv.in"))}${b("out", "−", t("dv.out"))}${b("fit", t("dv.fitLabel"), t("dv.fit"))}${b("one", "1:1", t("dv.one"))}${b("close", t("dv.closeLabel"), t("dv.close"))}</div>` +
+    `<div class="dv-cap" hidden></div><div class="dv-help">${t("dv.help")}</div><div class="dv-pct"></div></div>`
 }
 
 /** Plain script, no imports, safe to inline in a classic or a module script. */
@@ -66,7 +73,8 @@ export const VIEWER_SCRIPT = `(function () {
   function caption(fig) {
     var f = fig.closest("figure"), fc = null;
     if (f) for (var i = 0; i < f.children.length; i++) if (f.children[i].tagName === "FIGCAPTION") fc = f.children[i];
-    if (!cap) return; cap.innerHTML = fc ? fc.innerHTML : ""; cap.hidden = !fc;
+    if (!cap) return; var dc = fig.getAttribute("data-caption");
+    if (fc) { cap.innerHTML = fc.innerHTML; cap.hidden = false } else if (dc) { cap.textContent = dc; cap.hidden = false } else { cap.innerHTML = ""; cap.hidden = true }
   }
   function zoomAt(f, cx, cy) { var ns = Math.min(12, Math.max(.1, z.s * f)); z.x = cx - (cx - z.x) * ns / z.s; z.y = cy - (cy - z.y) * ns / z.s; z.s = ns; apply() }
   function mid() { return [stage.clientWidth / 2, stage.clientHeight / 2] }
@@ -81,6 +89,10 @@ export const VIEWER_SCRIPT = `(function () {
       var vb = svg.viewBox && svg.viewBox.baseVal; c = svg.cloneNode(true); r = svg.getBoundingClientRect();
       z.w = vb && vb.width ? vb.width : r.width; z.h = vb && vb.height ? vb.height : r.height;
       c.removeAttribute("style"); c.setAttribute("width", z.w); c.setAttribute("height", z.h);
+    } else if (html.tagName === "IMG" && html.naturalWidth) {
+      // a picture opens at its own size: the camera fits it to the screen and 1:1 shows every pixel
+      c = html.cloneNode(true); r = html.getBoundingClientRect(); c.removeAttribute("loading");
+      z.w = html.naturalWidth; z.h = html.naturalHeight || r.height || 1; c.style.width = z.w + "px"; c.style.height = z.h + "px"; c.style.maxWidth = "none";
     } else {
       // HTML reflows, so the copy gets room the board's column could not give it, then is measured as laid out
       r = html.getBoundingClientRect(); c = html.cloneNode(true);
@@ -90,7 +102,7 @@ export const VIEWER_SCRIPT = `(function () {
     cam.innerHTML = ""; cam.appendChild(c); caption(fig);
     // the viewer is shown before the copy is measured: hidden, it has no height, and the board's taller column would be used instead
     lb.classList.add("on"); document.body.classList.add("dv-open");
-    if (!svg) { cam.style.transform = "none"; z.h = Math.max(1, c.getBoundingClientRect().height || r.height) }
+    if (!svg && !(html.tagName === "IMG" && html.naturalWidth)) { cam.style.transform = "none"; z.h = Math.max(1, c.getBoundingClientRect().height || r.height) }
     // the page's own scripts (a board's comment pins) find the figure behind the copy here, and hear it open and close
     back = fig; lb.dvFigure = fig; lb.dvSource = svg || html; fit(); btn("close").focus();
     lb.dispatchEvent(new CustomEvent("dv:open", { detail: { figure: fig } }));
@@ -98,13 +110,28 @@ export const VIEWER_SCRIPT = `(function () {
   function close() { lb.classList.remove("on"); cam.innerHTML = ""; if (cap) { cap.innerHTML = ""; cap.hidden = true } document.body.classList.remove("dv-open"); lb.dvFigure = lb.dvSource = null; lb.dispatchEvent(new CustomEvent("dv:close")); if (back) back.focus(); back = null }
   // a figure drawn after load (an image in the board's chat drawer) opens through the viewer itself
   lb.dvOpen = open;
-  Array.prototype.slice.call(document.querySelectorAll("[data-zoom]")).forEach(function (f, i) {
+  var armed = 0;
+  function arm(f) {
+    // once each; a picture inside a link is the link's: it follows on a click and on Enter, and takes no second role or stop of its own;
+    // the copy the viewer shows is the viewer's, never a figure of the page
+    if (f.dvArmed || f.closest("a") || lb.contains(f)) return;
+    f.dvArmed = true; armed++;
     f.setAttribute("role", "button"); f.setAttribute("tabindex", "0");
-    if (!f.getAttribute("aria-label")) f.setAttribute("aria-label", "zoom diagram " + (i + 1));
+    if (!f.getAttribute("aria-label")) f.setAttribute("aria-label", "zoom diagram " + armed);
     // a link inside a zoomable compare still follows its link
     f.addEventListener("click", function (e) { if (lb.dvForwarding || (e.target && e.target.closest && e.target.closest("a"))) return; open(f) });
     f.addEventListener("keydown", function (e) { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); open(f) } });
-  });
+  }
+  Array.prototype.slice.call(document.querySelectorAll("[data-zoom]")).forEach(arm);
+  // a figure drawn after load (a step body in a side panel, a thread, a reply in the drawer) is armed as it lands, so a picture
+  // zooms the same on every template however its page draws it
+  if (window.MutationObserver) new window.MutationObserver(function (ms) {
+    ms.forEach(function (m) { Array.prototype.forEach.call(m.addedNodes, function (n) {
+      if (n.nodeType !== 1) return;
+      if (n.hasAttribute("data-zoom")) arm(n);
+      Array.prototype.slice.call(n.querySelectorAll("[data-zoom]")).forEach(arm);
+    }) });
+  }).observe(document.body, { childList: true, subtree: true });
   stage.addEventListener("wheel", function (e) { e.preventDefault(); var r = stage.getBoundingClientRect(); zoomAt(Math.exp(-e.deltaY * .0015), e.clientX - r.left, e.clientY - r.top) }, { passive: false });
   // preventDefault on pointerdown is what stops the browser starting a text selection under the drag
   stage.addEventListener("pointerdown", function (e) {
@@ -138,6 +165,8 @@ export const VIEWER_SCRIPT = `(function () {
   stage.addEventListener("click", function (e) {
     if (lb.dvMoved) return;
     var t = e.target && cam.contains(e.target) && e.target !== cam ? e.target : (document.elementFromPoint ? document.elementFromPoint(e.clientX, e.clientY) : null);
+    // a figure that opts in (data-zoom-outside: a corkboard note, a panel of text) closes on a click beside what it shows
+    if (lb.dvFigure && lb.dvFigure.hasAttribute("data-zoom-outside") && (!t || !cam.contains(t) || t === cam || t === cam.firstElementChild)) { close(); return }
     if (!t || !cam.contains(t)) return;
     var o = original(t); if (!o) return;
     e.stopPropagation();
@@ -146,7 +175,7 @@ export const VIEWER_SCRIPT = `(function () {
     try { o.dispatchEvent(new W.MouseEvent("click", { bubbles: true, cancelable: true })) } finally { lb.dvForwarding = false }
   });
   // Esc closes a side panel open above the viewer first (the panel's own Esc does it), the viewer after
-  document.addEventListener("keydown", function (e) { if (e.key === "Escape" && lb.classList.contains("on") && document.querySelector(".panel:not([hidden])")) e.dvKept = true }, true);
+  document.addEventListener("keydown", function (e) { if (e.key === "Escape" && lb.classList.contains("on") && document.querySelector(".panel[data-nb-panel]:not([hidden])")) e.dvKept = true }, true);
   stage.addEventListener("pointercancel", end);
   stage.addEventListener("selectstart", function (e) { e.preventDefault() });
   btn("in").onclick = function () { var m = mid(); zoomAt(1.4, m[0], m[1]) };

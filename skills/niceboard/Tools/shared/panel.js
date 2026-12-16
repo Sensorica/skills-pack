@@ -9,6 +9,9 @@
   "use strict"
   function panel(cfg) {
     var el = cfg.el, wrap = cfg.wrap, bar = cfg.bar, doc = el.ownerDocument, win = doc.defaultView
+    // the zoom viewer floats this panel above itself and lets its Esc close it first (render/DiagramViewer.ts); a panel that
+    // is part of the layout and never closes on Esc (the PR board's review panel) carries no mark, so it never holds the viewer open
+    el.setAttribute("data-nb-panel", "")
     function barHeight() { doc.documentElement.style.setProperty("--bar-h", (bar ? bar.offsetHeight : 64) + "px") }
     barHeight(); win.addEventListener("resize", barHeight)
     if (win.ResizeObserver && bar) new win.ResizeObserver(barHeight).observe(bar)

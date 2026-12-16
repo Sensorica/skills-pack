@@ -64,6 +64,6 @@ Sensorica is a **historical precursor** and **living help destination**, not the
 
 See `Examples.md` for: bootstrap a reference OVN; create a product venture; diagnose an existing network; collaborative entrepreneurship (stack + patterns).
 
-## Context files
+## Context Files
 
 `Principles.md`, `Language.md`, `CriticalPath.md`, `InfrastructureFeatures.md`, `GovernanceLevels.md`, `ToolSelection.md`, `SourceAuthority.md`, `HumanEscalation.md`, `HelpHumans.md`, `WorkPackagePlanning.md`, `EvaluationFramework.md`, `CollaborativeEntrepreneurship.md`, `BusinessModelPatterns.md`, `Examples.md`, `Knowledge/`.

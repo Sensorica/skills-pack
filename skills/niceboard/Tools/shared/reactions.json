@@ -1,0 +1,7 @@
+[
+  { "emoji": "✅", "label": "Go", "meaning": { "fr": "j'approuve ce que le message propose", "en": "approves what the message proposes" }, "duty": "Execute what the message proposed, and record it as the reader's decision, quoting the message's time and excerpt.", "owed": true },
+  { "emoji": "👍", "label": "Vu", "meaning": { "fr": "lu, rien à faire", "en": "read, nothing to do" }, "duty": "No reply needed.", "owed": false },
+  { "emoji": "✋", "label": "Stop", "meaning": { "fr": "mets en pause ce qu'il annonce", "en": "pause what it announces" }, "duty": "Stop what the message announced, and say on the board what was stopped.", "owed": true },
+  { "emoji": "❓", "label": "Pas clair", "meaning": { "fr": "réexplique, plus court", "en": "re-explain, shorter" }, "duty": "Answer that message again, shorter, on the board.", "owed": true },
+  { "emoji": "🔁", "label": "Pas ça", "meaning": { "fr": "pas ce que je veux, refais", "en": "not what I want, redo" }, "duty": "Retract it, and ask in one line on the board what is wrong.", "owed": true }
+]

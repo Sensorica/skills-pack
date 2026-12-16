@@ -98,7 +98,7 @@ describe("once built, every ref on a lifecycle board opens the editor of its rep
     const { html, dir } = await buildIde(repo, "HEAD", { index: false })
     expect(dir).toBe(ideDir(repo, sha))
     const page = await Bun.file(html).text()
-    expect(page).toContain('<body class="prb view-author ide-only">')
+    expect(page).toMatch(/<body(?: data-lang="\w+")? class="prb view-author ide-only">/)
     expect(page).toContain('<span class="pr-id">IDE</span>')
     expect(page).not.toContain('id="publishGo"')
     expect(/<nav class="bar">[\s\S]*?<\/nav>/.exec(page)![0]).not.toMatch(/GitHub ↗|CI \d|no CI|data-view-as/)
@@ -212,5 +212,30 @@ describe("served, the editor opens each ref at its lines and leads back to the b
     expect(u.searchParams.get("from")).toBe("http://127.0.0.1:9/r.board.html#trace")
     expect(u.searchParams.get("label")).toBe("R · R1")
     expect(u.hash).toBe("#r=src/store.ts:3")
+  })
+
+  // the user, 2026-11-15 20:20 (#476): a code ref opens in a new tab, and still carries its way back to the board
+  test("every IDE link opens in a new tab, and the click still adds the way back before the tab opens", () => {
+    const tags = [archAt(ARCH), reqAt(REQ(["src/store.ts:3"])), codeLinkHtml("src/store.ts:3", opts)].flatMap((h) => [...h.matchAll(/<a class="(?:sref )?idelink"[^>]*>/g)].map((m) => m[0]))
+    expect(tags.length).toBeGreaterThanOrEqual(3)
+    for (const t of tags) { expect(t).toContain('target="_blank"'); expect(t).toContain('rel="noopener"') }
+    // the links the runtimes draw after load, in the requirements, interfaces and CodeExplain boards
+    for (const f of ["../requirements/requirements.js", "../interfaces/interfaces.js", "../codeexplain/codeexplain.js"]) {
+      const js = readFileSync(join(import.meta.dir, f), "utf8")
+      const drawn = [...js.matchAll(/<a class="(?:sref )?idelink" href="[^\n]*?data-from-label/g)].map((m) => m[0])
+      expect(drawn.length).toBeGreaterThan(0)
+      for (const d of drawn) expect(d).toContain('target="_blank" rel="noopener"')
+    }
+    const w = new Window({ url: "http://127.0.0.1:9/a.board.html" }) as any
+    w.document.body.innerHTML = `<a class="idelink" href="${base}#r=src/store.ts:3" target="_blank" rel="noopener" data-from="c-store" data-from-label="Store"><code>x</code></a>`
+    w.document.title = "A"
+    new Function("window", readFileSync(join(import.meta.dir, "page.js"), "utf8").replace("typeof window !== \"undefined\" ? window : this", "window"))(w)
+    const a = w.document.querySelector("a")
+    let seen = ""
+    // a listener on the link itself runs after the page's capture-phase handler and before the browser follows the link
+    a.addEventListener("click", (e: any) => { seen = a.href; e.preventDefault() })
+    a.dispatchEvent(new w.MouseEvent("click", { bubbles: true, cancelable: true }))
+    expect(new URL(seen).searchParams.get("from")).toBe("http://127.0.0.1:9/a.board.html#c-store")
+    expect(a.getAttribute("target")).toBe("_blank")
   })
 })

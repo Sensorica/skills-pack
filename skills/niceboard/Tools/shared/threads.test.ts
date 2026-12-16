@@ -3,9 +3,12 @@ import { readFileSync } from "node:fs"
 import { join } from "node:path"
 import { Window } from "happy-dom"
 import { parseThreadAnswers, ThreadsError } from "./threads.ts"
+import { CHROME_SCRIPT } from "./chrome.ts"
 
-const SHARED = readFileSync(join(import.meta.dir, "page.js"), "utf8")
+// the shared page helpers, then NB.t with its dictionary: the chrome words every script asks for by key
+const SHARED = readFileSync(join(import.meta.dir, "page.js"), "utf8") + "\n" + CHROME_SCRIPT + "\n" + readFileSync(join(import.meta.dir, "i18n.js"), "utf8")
 const THREADS = readFileSync(join(import.meta.dir, "threads.js"), "utf8")
+const MDLIVE = readFileSync(join(import.meta.dir, "mdlive.js"), "utf8")
 
 /** A page holding one mount point, the shared scripts run against it, and a thread set wired to a plain state. */
 function setup(opts: { answers?: Record<string, { id: string; to: string; html: string }[]>; actions?: { intent: string; label: string; heading: string }[] } = {}) {
@@ -615,5 +618,39 @@ describe("threads for a template that keeps more per thread (#264 A)", () => {
     expect(Object.keys(th).sort()).toEqual(["cleared", "draft", "entries"])
     expect(th.draft).toBe("a draft")
     expect(Object.keys(th.entries[0]).sort()).toEqual(["action", "at", "id", "intent", "text"])
+  })
+})
+
+// The side panel's thread box is the live markdown box (mdlive.js). Its Ctrl+Enter reached nothing: the live box hands the
+// page's keys to the textarea behind it as a copy that does not bubble, and the thread listened on the mount, bubbling
+//.
+describe("threads: the keyboard shortcut works in the live markdown box", () => {
+  async function live() {
+    const t = setup()
+    new Function("window", "document", MDLIVE)(t.w, t.w.document)
+    t.w.NB.mdLive.attach(t.box(), {})
+    await new Promise((r) => setTimeout(r, 0))
+    const ta = t.box(), box = ta.__mdlive.box
+    box.textContent = "Does this cover zome calls?"
+    box.dispatchEvent(new t.w.Event("input", { bubbles: true }))
+    return { ...t, ta, live: box }
+  }
+  const key = (t: any, init: Record<string, unknown>) => t.live.dispatchEvent(new t.w.KeyboardEvent("keydown", { key: "Enter", code: "Enter", bubbles: true, cancelable: true, ...init }))
+
+  test("Ctrl+Enter in the live box sends the thread message, and Cmd+Enter too", async () => {
+    for (const init of [{ ctrlKey: true }, { metaKey: true }]) {
+      const t = await live()
+      expect(t.ta.value).toBe("Does this cover zome calls?")
+      key(t, init)
+      expect(t.sent, JSON.stringify(init)).toHaveLength(1)
+      expect(t.sent[0]).toMatchObject({ anchor: "r:P1", text: "Does this cover zome calls?" })
+    }
+  })
+
+  test("Enter and Shift+Enter send nothing: they are a new line", async () => {
+    const t = await live()
+    key(t, {})
+    key(t, { shiftKey: true })
+    expect(t.sent).toHaveLength(0)
   })
 })

@@ -52,7 +52,7 @@ describe("lifecycleOf reads the stage and its siblings from the frontmatter", ()
     expect(lifecycleOf({ lifecycle: "project-management" }, at(d))!.next).toEqual({ name: "implementation", label: "Implementation", href: null })
     const fr = lifecycleOf({ lifecycle: "interfaces", lang: "fr" }, at(d))!
     expect(fr.stages.map((s) => s.label)).toEqual(["Remue-méninges", "Exigences", "Architecture", "Interfaces", "Gestion de projet", "Implémentation", "Preuves", "Déploiements"])
-    expect(lifecycleHtml(fr)).toContain(">Suivant: Gestion de projet →</button>")
+    expect(lifecycleHtml(fr)).toContain(">Suivant : Gestion de projet →</button>")
   })
 
   test("the implementation plan is the implementation board's first step: its old words still read for one release (pm#116)", () => {

@@ -18,14 +18,16 @@ Provide clear, educational explanations of code, concepts, and system behavior. 
 
 ## Workflow Routing
 
-Route to the appropriate workflow based on the request.
+Every explanation is a CodeExplain niceboard, built and served through `Workflows/Board.md`, never a terminal-only answer.
+The terminal gets one line: the served board's address.
+The other workflows say how a page or a trace is written on that board for each kind of question.
 
-| Trigger | Workflow | Description |
+| Trigger | Workflow | What it writes on the board |
 |---------|----------|-------------|
-| Explain specific code, file, function | `Workflows/Code.md` | Code-level explanation with structure breakdown |
-| Explain concept, pattern, principle | `Workflows/Concept.md` | Concept and pattern explanation |
-| Explain framework, library, tool | `Workflows/Framework.md` | Framework-specific explanation with Context7 |
-| Explain a codebase across more than one level of structure, map it, trace a behaviour through it | `Workflows/Board.md` | The CodeExplain niceboard: C4 maps, DeepWiki pages and CodeMap traces at a sha |
+| Every explanation: a file, a function, a codebase, a concept, a framework | `Workflows/Board.md` | The CodeExplain niceboard: C4 maps, DeepWiki pages, CodeMap traces and concepts at a sha; one file is one component with its page and one trace |
+| Explain specific code, file, function | `Workflows/Code.md` | The page and the trace for that code: structure, control flow, behaviour, at the reader's level |
+| Explain concept, pattern, principle | `Workflows/Concept.md` | A page on the concept as this code implements it, its `concepts:` declared, and a trace through one place it lives |
+| Explain framework, library, tool | `Workflows/Framework.md` | Pages on how this repository uses the framework, checked against its documentation through Context7 |
 
 ## Examples
 

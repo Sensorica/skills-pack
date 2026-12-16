@@ -18,13 +18,13 @@ Match the verb in the request to a workflow. When unsure, Scaffold for a new ISA
 
 | Verb / Intent | Workflow | File |
 |---------------|----------|------|
-| "scaffold", "create", "write an ISA for this", "extract feature as ephemeral" | **Scaffold** | `Workflows/Scaffold.md` |
-| "interview me", "fill in the ISA", "deepen", "ask me questions" | **Interview** | `Workflows/Interview.md` |
-| "check", "audit", "is it complete?" | **CheckCompleteness** | `Workflows/CheckCompleteness.md` |
-| "reconcile", "merge the feature file back" | **Reconcile** | `Workflows/Reconcile.md` |
-| "bubble up", "propagate verification to the parent ISA" | **BubbleUp** | `Workflows/Reconcile.md` (with `direction: up`) |
-| "seed", "draft an ISA from this repo" | **Seed** | `Workflows/Seed.md` |
-| "append decision", "append changelog", "append verification" | **Append** | `Workflows/Append.md` |
+| "scaffold", "create", "write an ISA for this", "extract feature as ephemeral" | **Scaffold** | `Intents/Scaffold.md` |
+| "interview me", "fill in the ISA", "deepen", "ask me questions" | **Interview** | `Intents/Interview.md` |
+| "check", "audit", "is it complete?" | **CheckCompleteness** | `Intents/CheckCompleteness.md` |
+| "reconcile", "merge the feature file back" | **Reconcile** | `Intents/Reconcile.md` |
+| "bubble up", "propagate verification to the parent ISA" | **BubbleUp** | `Intents/Reconcile.md` (with `direction: up`) |
+| "seed", "draft an ISA from this repo" | **Seed** | `Intents/Seed.md` |
+| "append decision", "append changelog", "append verification" | **Append** | `Intents/Append.md` |
 
 When a workflow starts, say so in one line: `Running the **WorkflowName** workflow in the **ISA** skill...`
 
@@ -54,7 +54,7 @@ started: <ISO-8601>
 updated: <ISO-8601>
 isa-id: <kebab-slug>        # optional: stable, never changed; how a parent ISA refers to this one
 level: task | branch | project   # optional
-parent-isa: <path>          # optional: the ISA this one rolls up into
+parent: <path>          # optional: the ISA this one rolls up into
 ---
 ```
 
@@ -133,7 +133,7 @@ When one feature is worked in a separate context (another agent, another session
 
 ## ISAs that roll up
 
-ISAs nest: a task or branch ISA can name a project ISA as its `parent-isa`. Scaffold copies the parent's Principles and Constraints into the child's Constraints, marked `inherited:`; the child may add its own but not remove those. When the child's work lands (its branch merges, for instance), Reconcile's BubbleUp mode marks the parent's matching criteria and copies the evidence up.
+ISAs nest: a task or branch ISA can name a project ISA as its `parent`. Scaffold copies the parent's Principles and Constraints into the child's Constraints, marked `inherited:`; the child may add its own but not remove those. When the child's work lands (its branch merges, for instance), Reconcile's BubbleUp mode marks the parent's matching criteria and copies the evidence up.
 
 ## Gotchas
 

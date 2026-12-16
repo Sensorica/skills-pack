@@ -1,0 +1,45 @@
+/* The hover card on a link to a pull request, a merge request, an issue or a GitHub milestone (shared/linkpreview.js), in the board's own
+   tokens so it follows the project theme in light and dark. Above the Live drawer (410) and its skills list (420),
+   under the context menu (430). The state badges mix their colour toward the ink: Board.linkpreview.test.ts holds every
+   text here to 4.5:1 against the card in every theme of themes/ and the default palette. */
+.nblp { position: fixed; z-index: 425; left: 0; top: 0; box-sizing: border-box; width: min(26rem, calc(100vw - 16px)); padding: 10px 12px 10px; background: var(--panel, var(--bg, #fff)); color: var(--ink, #1a1a18); border: 1px solid var(--line, #c8c8c2); border-radius: 8px; box-shadow: 0 10px 28px rgba(0, 0, 0, .28); font: 13px/1.45 system-ui, -apple-system, "Segoe UI", sans-serif; text-align: left; opacity: 0; transform: translateY(2px); transition: opacity var(--m-fast, 120ms) var(--m-ease, ease), transform var(--m-fast, 120ms) var(--m-ease, ease); pointer-events: auto }
+/* a bridge over the gap to the link, on both sides, so the pointer crosses into the card (to scroll it) without it closing */
+.nblp::before { content: ""; position: absolute; left: 0; right: 0; top: -10px; height: 10px }
+.nblp::after { content: ""; position: absolute; left: 0; right: 0; bottom: -10px; height: 10px }
+.nblp[hidden] { display: none }
+.nblp.on { opacity: 1; transform: none }
+.nblp-head { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; margin-bottom: 4px }
+.nblp-state { display: inline-block; padding: 1px 8px; border-radius: 999px; font-size: 11.5px; font-weight: 650; letter-spacing: .01em; border: 1px solid transparent }
+.nblp-state.s-open { color: color-mix(in srgb, var(--ok, #2e7d44) 45%, var(--ink, #1a1a18)); background: color-mix(in srgb, var(--ok, #2e7d44) 14%, var(--panel, #fff)); border-color: color-mix(in srgb, var(--ok, #2e7d44) 45%, var(--panel, #fff)) }
+.nblp-state.s-draft { color: color-mix(in srgb, var(--dim, #6b6b66) 55%, var(--ink, #1a1a18)); background: color-mix(in srgb, var(--dim, #6b6b66) 14%, var(--panel, #fff)); border-color: color-mix(in srgb, var(--dim, #6b6b66) 45%, var(--panel, #fff)) }
+.nblp-state.s-merged { color: color-mix(in srgb, var(--accent, #2f5d8a) 50%, var(--ink, #1a1a18)); background: color-mix(in srgb, var(--accent, #2f5d8a) 14%, var(--panel, #fff)); border-color: color-mix(in srgb, var(--accent, #2f5d8a) 45%, var(--panel, #fff)) }
+.nblp-state.s-closed { color: color-mix(in srgb, var(--bad, #a33) 50%, var(--ink, #1a1a18)); background: color-mix(in srgb, var(--bad, #a33) 14%, var(--panel, #fff)); border-color: color-mix(in srgb, var(--bad, #a33) 45%, var(--panel, #fff)) }
+.nblp-where { font-size: 12px; color: color-mix(in srgb, var(--dim, #6b6b66) 70%, var(--ink, #1a1a18)); overflow-wrap: anywhere }
+.nblp-title { font-size: 14.5px; font-weight: 650; line-height: 1.3; margin: 2px 0 2px; overflow-wrap: anywhere }
+.nblp-by { font-size: 12px; color: color-mix(in srgb, var(--dim, #6b6b66) 70%, var(--ink, #1a1a18)); margin-bottom: 6px }
+.nblp-due { font-size: 12px; color: color-mix(in srgb, var(--dim, #6b6b66) 70%, var(--ink, #1a1a18)); margin-bottom: 4px }
+.nblp-counts { font-size: 12px; color: color-mix(in srgb, var(--dim, #6b6b66) 70%, var(--ink, #1a1a18)); margin-bottom: 6px }
+.nblp-bar { height: 8px; border-radius: 999px; overflow: hidden; margin: 4px 0 3px; background: color-mix(in srgb, var(--ink, #1a1a18) 8%, var(--panel, #fff)) }
+.nblp-fill { height: 100%; border-radius: 999px; background: color-mix(in srgb, var(--ok, #2e7d44) 55%, var(--ink, #1a1a18)) }
+.nblp-body { position: relative; max-height: min(26em, 55vh); overflow-y: auto; overflow-x: hidden; overscroll-behavior: contain; scrollbar-width: thin; border-top: 1px solid var(--line, #c8c8c2); padding-top: 6px; padding-right: 4px; overflow-wrap: anywhere }
+.nblp-body:focus-visible { outline: 2px solid var(--accent, #2f5d8a); outline-offset: 2px }
+.nblp-body h1, .nblp-body h2, .nblp-body h3, .nblp-body h4, .nblp-body h5, .nblp-body h6 { font-size: 13px; font-weight: 650; line-height: 1.35; margin: 8px 0 4px }
+.nblp-body > :first-child { margin-top: 0 }
+.nblp-body ol { margin: 0 0 6px; padding-left: 1.4em }
+.nblp-body a { color: color-mix(in srgb, var(--accent, #2f5d8a) 60%, var(--ink, #1a1a18)); text-decoration: underline }
+.nblp-body code { font: 12px/1.4 var(--mono, ui-monospace, monospace); background: color-mix(in srgb, var(--ink, #1a1a18) 6%, var(--panel, #fff)); padding: 0 3px; border-radius: 3px }
+.nblp-body pre code { background: none; padding: 0 }
+.nblp-body .copy { display: none }
+.nblp-body table { border-collapse: collapse; font-size: 12px; margin: 0 0 6px; display: block; overflow-x: auto }
+.nblp-body th, .nblp-body td { border: 1px solid var(--line, #c8c8c2); padding: 2px 6px }
+.nblp-body summary { cursor: pointer }
+.nblp-body hr { border: 0; border-top: 1px solid var(--line, #c8c8c2); margin: 8px 0 }
+.nblp-body p, .nblp-body ul, .nblp-body pre, .nblp-body blockquote { margin: 0 0 6px }
+.nblp-body ul { padding-left: 1.2em }
+.nblp-body li { margin: 0 0 2px }
+.nblp-body .nblp-h { font-weight: 650 }
+.nblp-body blockquote { padding-left: 8px; border-left: 3px solid var(--line, #c8c8c2); color: color-mix(in srgb, var(--dim, #6b6b66) 70%, var(--ink, #1a1a18)) }
+.nblp-body pre { font: 12px/1.4 var(--mono, ui-monospace, monospace); white-space: pre-wrap; background: color-mix(in srgb, var(--ink, #1a1a18) 6%, var(--panel, #fff)); padding: 4px 6px; border-radius: 4px }
+.nblp-body .nblp-empty { font-style: italic; color: color-mix(in srgb, var(--dim, #6b6b66) 70%, var(--ink, #1a1a18)) }
+@media (prefers-reduced-motion: reduce) { .nblp { transition: none; transform: none } }
+@media print { .nblp { display: none !important } }

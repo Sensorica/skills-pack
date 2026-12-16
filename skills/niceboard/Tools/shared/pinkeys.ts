@@ -6,6 +6,7 @@
  */
 import { readFileSync } from "node:fs"
 import { join } from "node:path"
+import type { Lang } from "./chrome.ts"
 import { PINS_CSS, PINS_JS, pinButtonHtml, pinPopHtml, pinsLayerHtml } from "./pins.ts"
 
 /** The adapter, ready to inline in a `<script>`. */
@@ -18,7 +19,7 @@ export function pinsOn(frontmatter: Record<string, unknown>): boolean {
 }
 
 /** What a template emits for pins, or empty strings when they are off. */
-export function pinsMarkup(on: boolean): { css: string; button: string; body: string; js: string } {
+export function pinsMarkup(on: boolean, lang: Lang = "en"): { css: string; button: string; body: string; js: string } {
   if (!on) return { css: "", button: "", body: "", js: "window.NB_PINS_OFF=true;" }
-  return { css: PINS_CSS, button: pinButtonHtml(), body: pinsLayerHtml() + "\n" + pinPopHtml(), js: PINS_JS + "\n" + PINKEYS_JS }
+  return { css: PINS_CSS, button: pinButtonHtml(lang), body: pinsLayerHtml() + "\n" + pinPopHtml(lang), js: PINS_JS + "\n" + PINKEYS_JS }
 }

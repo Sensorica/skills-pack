@@ -14,6 +14,7 @@ h2{font-size:1.3rem;margin:2.4rem 0 .6rem;padding-bottom:.3rem;border-bottom:1px
 .panel .req{display:inline-block;font:600 .72rem var(--mono);padding:.05rem .4rem;margin:0 .2rem .2rem 0;border:1px solid var(--accent);border-radius:4px;color:var(--accent)}
 .snip{margin:.35rem 0 .7rem}
 .snip pre{margin:.3rem 0 0;padding:.4rem 0;max-width:100%;background:var(--bg);border:1px solid var(--line);border-radius:6px;overflow:auto;font:.76rem/1.5 var(--mono);color:var(--ink)}
+:not(pre)>code,.spec{overflow-wrap:anywhere}
 .snip pre code{display:block;padding:0;background:none;font:inherit}
 .snip .ln{display:block;padding:0 .6rem 0 0;white-space:pre}
 .snip .ln i{display:inline-block;width:3.2em;padding-right:.7em;text-align:right;color:var(--dim);font-style:normal;user-select:none}
@@ -115,3 +116,30 @@ body.picking #arch *,body.picking #trace *{cursor:crosshair}
 .bar #pinMode kbd{margin-left:.3rem;color:inherit}
 /* over a full-page map (300) the pins stay above it, the panel (310) and the box (320) above them */
 body.map-full .pins{z-index:305}
+
+/* a Mermaid figure in a prose section is baked twice, one SVG per theme; the page marks dark with html.dark (shared/page.js, the
+   same switch the requirements template reads), so exactly one of the two shows */
+.mermaid-dark{display:none}html.dark .mermaid-dark{display:block}html.dark .mermaid-light{display:none}
+/* the Specification by phase (architecture.js): grouped under the phase that brings each component, each at the phase shown */
+.phbar.specbar{margin:.2rem 0 1rem}
+#specification.phsorted{display:flex;flex-direction:column}
+#specification.phsorted>*{order:-1}
+#specification>.phhead{margin:1.6rem 0 .4rem;padding:.2rem 0 .2rem .7rem;border-left:3px solid var(--line);font-size:1rem;color:var(--dim)}
+#specification>.phhead.phfocus{border-left-color:var(--accent);color:var(--ink)}
+#specification>.phhead[hidden]{display:none}
+.spec .phstate{margin:.1rem 0 .5rem;font-size:.85rem;color:var(--dim)}
+.spec .phstate[data-state="focus"]{color:var(--ink);font-weight:700}
+.spec.ph-off{opacity:.55}
+.spec .iface.ph-off{display:none}
+
+/* decisions settled in the source (`picked`): folded into an archive at the foot of the Decisions section, one line each, unfolding to the card with the pick marked */
+.adr-archive{margin-top:1.2rem;border-top:1px solid var(--line);padding-top:.6rem}
+.adr-archive>summary{cursor:pointer;font-weight:600}
+.adr.adr-done{padding:.3rem .8rem;margin:.4rem 0}
+.adr-done>summary.adr-head{display:list-item;list-style-position:inside;cursor:pointer;padding:.2rem 0}
+.adr-done[open]>summary.adr-head{margin-bottom:.3rem}
+.adr .opts-done{margin:.3rem 0;padding-left:1.1rem}
+.adr .opts-done li{margin:.15rem 0}
+.adr .opts-done li.picked{font-weight:600;color:var(--ok)}
+.adr .opts-done .eff{font-weight:400;font-size:.84rem;color:var(--dim)}
+.adr .chip.decided{font:600 .64rem system-ui,sans-serif;text-transform:uppercase;letter-spacing:.05em;padding:.05rem .4rem;border-radius:4px;border:1px solid var(--ok);color:var(--ok);white-space:nowrap}

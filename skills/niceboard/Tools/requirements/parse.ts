@@ -8,13 +8,15 @@
  *   ```board-requirements    one row per requirement: id, statement, falsifier, source, priority (the
  *                            lean), kind (functional or non-functional), quality (an ISO/IEC 25010
  *                            characteristic, non-functional only), why, detail, code (path:line), checks, status
- *   ```board-questions       the open questions: id, q, context, options, lean, why
+ *   ```board-questions       the open questions: id, q, context, options, lean, why; picked and answer once settled
  *
  * `board-tally` and `mermaid` work as on any board. The other board blocks are refused here: a
  * requirement is not a sticky or a decision card (PM, 2026-10-26: its own block, never a reused one).
  */
 import { parseYaml } from "../Board.ts"
 import { parseThreadAnswers, ThreadsError, type ThreadAnswers } from "../shared/threads.ts"
+import { fieldLine, pickedIndex } from "../shared/questionfields.ts"
+import { langOf } from "../shared/chrome.ts"
 
 export const PRIORITIES = ["must", "should", "could", "wont"] as const
 export type Priority = (typeof PRIORITIES)[number]
@@ -43,7 +45,8 @@ export type Requirement = {
   /** an agreed wording from a board-threads answer: shown as the statement, marked revised */
   revised?: string
 }
-export type Question = { id: string; group: string; q: string; context?: string; options: string[]; lean?: number; why?: string }
+/** `picked` is the option the user chose and `answer` the user's words or the decision as recorded, once folded into the source (the same two fields as issues/parse.ts): a question with either is settled. */
+export type Question = { id: string; group: string; q: string; context?: string; options: string[]; lean?: number; why?: string; picked?: number; answer?: string }
 export type Part = { kind: "markdown"; text: string } | { kind: "mermaid"; source: string } | { kind: "tally"; items: { n: string | number; label: string; pct?: number }[] } | { kind: "requirements"; ids: string[] } | { kind: "questions"; ids: string[] }
 export type Group = { id: string; title: string; parts: Part[] }
 export type RequirementsDoc = { frontmatter: Record<string, string>; title: string; lang: "en" | "fr"; intro: Part[]; groups: Group[]; requirements: Requirement[]; questions: Question[]; threads: ThreadAnswers }
@@ -51,7 +54,7 @@ export type RequirementsDoc = { frontmatter: Record<string, string>; title: stri
 export class RequirementsError extends Error {}
 
 const REQ_FIELDS = ["id", "statement", "falsifier", "source", "priority", "kind", "quality", "why", "detail", "code", "checks", "status"]
-const Q_FIELDS = ["id", "q", "context", "options", "lean", "why"]
+const Q_FIELDS = ["id", "q", "context", "options", "lean", "why", "picked", "answer"]
 const REFUSED = ["stickies", "decisions", "compare", "idea", "sketch", "reply", "index"]
 const ANCHOR = { requirement: (id: string) => `r:${id}`, question: (id: string) => `q:${id}` }
 
@@ -206,7 +209,9 @@ export function parseRequirements(src: string): RequirementsDoc {
         if (options.length < 2) fail(block, line, `${id}: options needs at least two`)
         const lean = o.lean === undefined ? undefined : Number(o.lean)
         if (lean !== undefined && !(Number.isInteger(lean) && lean >= 0 && lean < options.length)) fail(block, line, `${id}: lean must be an option index, 0 to ${options.length - 1}`)
-        questions.push({ id, group: groupTitle, q: text(o, "q", block, line, id, true)!, context: text(o, "context", block, line, id, false), options, lean, why: text(o, "why", block, line, id, false) })
+        const picked = pickedIndex(o.picked, options.length)
+        if (picked === null) fail(block, fieldLine(yaml, line, id, "picked"), `${id}: picked must be an option index, 0 to ${options.length - 1}`)
+        questions.push({ id, group: groupTitle, q: text(o, "q", block, line, id, true)!, context: text(o, "context", block, line, id, false), options, lean, why: text(o, "why", block, line, id, false), picked, answer: text(o, "answer", block, line, id, false) })
         return id
       })
       parts.push({ kind: "questions", ids })
@@ -231,7 +236,7 @@ export function parseRequirements(src: string): RequirementsDoc {
     const revised = (threads[ANCHOR.requirement(r.id)] ?? []).filter((a) => a.revised).at(-1)?.revised
     if (revised) r.revised = revised
   }
-  const lang = frontmatter.lang === "fr" ? "fr" : "en"
+  const lang = langOf(frontmatter.lang)
   return { frontmatter, title: title || "Requirements", lang, intro, groups, requirements, questions, threads }
 }
 

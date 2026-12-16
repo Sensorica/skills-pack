@@ -1,6 +1,6 @@
 # Capture Workflow
 
-Captures conversation content to `.local/{domain}/{slug}.md` in the current working directory, and renders it as a private HTML page beside it unless `--md-only` was passed.
+Captures conversation content to `.local/{domain}/{slug}.md` in the current working directory, and compiles it to a niceboard beside it unless `--md-only` was passed.
 
 ## Steps
 
@@ -9,6 +9,7 @@ Captures conversation content to `.local/{domain}/{slug}.md` in the current work
 From the user's invocation, extract:
 - `--mine` flag: present if user wants their own message captured
 - `--md-only` flag: write the markdown and skip the rendering
+- `--plain` flag: render the old plain reading page through `RenderMarkdown.ts` instead of a niceboard
 - `--html` flag: accepted for old habits and ignored, since rendering is the default
 - Topic/description: all remaining text after removing the flags
 
@@ -97,24 +98,68 @@ Use the `Write` tool to create the file. Content should be the full captured tex
 cleaned of the agent's own output-format headers and status lines
 but preserve substantive content, code blocks, and structure.
 
+**A fact board always ends with its reply panel**.
+A capture is a fact board when it gathers the facts for a message the user will write themselves: an issue, a comment, an email, a review reply.
+Its last zone holds one `board-reply` block per message, each with its `to` naming the recipient and the channel (`niceboard/Format.md` § `board-reply`), so several messages get one tab each.
+Never put a drafted text in it: the build refuses `text`, `seed` and `draft`, and the words are theirs (your own rules file).
+
 ### 7. Render (always, unless `--md-only` was passed)
 
-**Render from the `.md` you just wrote, do not re-author its content in HTML:**
+**Compile from the `.md` you just wrote, do not re-author its content in HTML.**
+The default is a niceboard:
+
+```bash
+bun ../../niceboard/Tools/Board.ts <the .md> --no-sketch --out <the .html>
+```
+
+**Both flags are load-bearing.**
+`--out` is needed because `Board.ts` otherwise writes `<slug>.board.html`, and a plain `<slug>.html` beside it would then be left stale next to a second page.
+`--no-sketch` matters only when the capture holds a flowchart or a sketch segment: it leaves out the Excalidraw bundle (about 8 MB less) and flowcharts lose "edit as sketch".
+A prose capture compiles the same either way.
+`Board.ts` refuses a source with no `# Title` line, which the template in step 6 always writes.
+A capture needs no `board-*` block: the prose is the board, and comments, Send, copy-my-answers and the drawer come with the compiler.
+
+**With `--plain`**, or when the page only records state that has a source on disk and nothing to answer, render the plain page instead:
 
 ```bash
 bun ../../niceboard/Tools/render/RenderMarkdown.ts <the .md> --out <the .html>
 ```
 
-One source, so the page and the capture cannot drift, and mermaid fences come out as real diagrams.
+Either way there is one source, so the page and the capture cannot drift, and mermaid fences come out as real diagrams.
+
+**A niceboard is then served and watched in the turn it is built**.
+`<folder>` is the page's own folder, and `<label>` names this session's watch.
+
+```bash
+bun ../../niceboard/Tools/Live.ts url <folder> <the .html>
+```
+
+When it prints the live address, a server already runs for the folder: reuse it.
+When it answers "not running", start one in the background and read the port back with `url`:
+
+```bash
+bun ../../niceboard/Tools/Live.ts serve <folder>
+```
+
+Then keep a background watch on the tail bound to this page, restarting it whenever it ends while the session lasts:
+
+```bash
+bun ../../niceboard/Tools/Live.ts tail <folder> --board <the .html> --as "<label>"
+```
+
+**The page goes to the user as that live `http://` URL, never as `file://`**, so a Send from the page lands where it is heard.
+A `--plain` page is a file and has nothing to serve or watch.
 
 **The colours are the project's, resolved from the `--out` path, and nothing here needs passing.** The renderer finds the repository the page lands in, uses `<repo>/.local/state/theme.css` when it exists (a link into `niceboard/themes/`), then `niceboard/themes/<repo-name>.css`, derives one there from what the project declares when neither exists, and falls back to the skill's default for a repo that declares nothing. `--theme <file.css>` overrides all of it. The rule and its two derivers are in this skill's `SKILL.md`; if a page comes out wrong, the fix is to edit that repo's theme in `niceboard/themes/` (its `.local/state/theme.css` links there), never to hand-author the page. Hand-authoring the page instead means maintaining a second copy of the same content, which is the divergence the `Dashboard` skill exists to kill.
 
-**Hand-author only when the page needs what markdown cannot say**: kickers, tags, cards, `.arch` band diagrams. Then inline `Assets/page.css` from this skill into a single `<style>` block rather than re-authoring a stylesheet or linking one, since the file has to survive being moved or mailed on its own. The layout is a single reading column either way, because a rendered document is not a dashboard and there the sequence is the content.
+**Hand-author only when the page needs what markdown cannot say** (kickers, tags, cards, `.arch` band diagrams), and say so in the report, since a hand-authored page is not a niceboard. Then inline `Assets/page.css` from this skill into a single `<style>` block rather than re-authoring a stylesheet or linking one, since the file has to survive being moved or mailed on its own. The layout is a single reading column either way, because a rendered document is not a dashboard and there the sequence is the content.
 
-**Then open the page in a real browser and look at it before reporting.** A page nobody looked at is not verified. Two gotchas from the 2026-09-10 capture that made this the default:
+**Then open the page in a real browser, on its live URL with `?ephemeral`, and look at it before reporting.** A page nobody looked at is not verified. Three gotchas, the first and last from the 2026-09-10 capture that made this the default:
 
 - **A wide `flowchart LR` shrinks to fit the reading column.** Ten nodes left to right rendered 765×63 px, too flat to read. Past about five nodes, write `flowchart TD`. A node that is both a source and a destination drags itself below its successors; split it into two nodes.
-- **Screenshots start at the top of the document**, so anything below the fold is out of reach. Serve `.local/` over a loopback `http.server`, then isolate the section under review by hiding its siblings with injected CSS and screenshot that.
+- **A niceboard's default screenshot can come back blank.** A capture rendered from the DOM can return a uniform dark page for a board whose text reads fine. Take a pixel screenshot of the real window instead, open the page with `?ephemeral` so nothing you do is stored, and read the picture before reporting.
+- **Screenshots start at the top of the document**, so anything below the fold is out of reach.
+  Isolate the section under review by hiding its siblings with injected CSS and screenshot that.
 
 **The page is a private local file.** Never publish a capture unasked, whatever the content looks like: captures routinely carry account names and local paths, and publishing distributes them.
 
@@ -125,8 +170,10 @@ The rendered text inherits section 5's sanitization: no em dashes there either.
 Output exactly one line. By default it names both files:
 
 ```
-📝 Saved to .local/{domain}/{slug}.md and .local/{domain}/{slug}.html
+📝 Saved to .local/{domain}/{slug}.md and .local/{domain}/{slug}.html, live at http://127.0.0.1:{port}/{slug}.html
 ```
+
+The `, live at` URL is the one `Live.ts url` printed; a `--plain` capture ends at the `.html` path.
 
 With `--md-only`:
 

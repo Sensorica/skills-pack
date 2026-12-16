@@ -48,6 +48,10 @@ Follow `Reference/PRGuidelines.md` Default Issue Template:
 | **Architectural notes** | Only if design constraints are relevant |
 | **Related** | When cross-references exist |
 
+**An issue born from prior analysis carries that analysis, not a pointer to it.**
+When requirements, architecture, interface or proof work already exists for what the issue asks (a board, an ADR, a design doc), the body writes out what binds the work: the decisions quoted, the requirements in full, the contract (types, signatures, files, data shapes) in code blocks, the tests and what they assert, and how it is proven done.
+A body that restates a requirement in one line and links the analysis is not done; the same rule binds issues filed from a board (`project-management/Workflows/IssuesBoard.md` § A full pass).
+
 ### Infer label
 
 Before creating the issue, derive the label from the issue type determined in "Build issue body":

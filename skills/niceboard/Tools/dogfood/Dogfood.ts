@@ -9,25 +9,34 @@
  *   ---
  *   # Title, then prose
  *
- * A run is data and the board only renders it: build identity and run coordinates, the release answer computed
- * from the verdicts and the findings (never from the source: a `verdict:` key is refused), a tally, the scenario
- * matrix filtered by status, area and driver, then the findings as cards (functional beside the design critique),
- * each with its shots in the shared zoom viewer, its verbatim evidence, its source anchor, its status against the
- * baseline and the lane that found it, and the reviewer's triage pick (file an issue, fix now, not a bug, later). Copy my
- * answers and Live's Send carry the picks as a work order grouped by pick. Pins are the shared module's.
+ * The board is a run's one report (since 2026-11-15; a run from before the one board wrote two pages). A run is data and the board
+ * only renders it: build identity and run coordinates, the release answer computed from the verdicts and the findings
+ * (never from the source: a `verdict:` key is refused), a tally, the triage since the baseline (regressed, new, fixed,
+ * coverage) read from DiffRuns' delta.json, the scenario matrix filtered by status, area and driver, then the findings
+ * as cards (functional beside the design critique), each with its shots in the shared zoom viewer, its verbatim
+ * measurement (a finding without one is refused), its source anchor, its status against the baseline and the lane that
+ * found it, and the reviewer's triage pick (file an issue, fix now, not a bug, later). Then what already works, the
+ * run's own call (promote it as the baseline or keep the current one) and the full screenshot record by scenario. Copy
+ * my answers and Live's Send carry the picks as a work order grouped by pick. Pins are the shared module's.
+ *
+ * `mode: session` in the frontmatter turns the same template into the board of a run people drive by hand (Session.ts).
  *
  * CLI: `bun dogfood/Dogfood.ts <source.md> [--out <html>]`, or through Board.ts.
  */
-import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs"
+import { chantierMeta } from "../chantier.ts"
+import { existsSync, mkdirSync, openSync, readFileSync, readSync, closeSync, writeFileSync } from "node:fs"
 import { basename, dirname, join, relative, resolve } from "node:path"
 import { escapeHtml, inline, render } from "../render/RenderMarkdown.ts"
 import { resolveTheme } from "../render/projectTheme.ts"
 import { iconLink, resolveIcon } from "../projectIcon.ts"
-import { BoardError, SHARED_JS, TALLY_CSS, tallyHtml } from "../Board.ts"
+import { BoardError, MDCLIENT_TAG, SHARED_JS, TALLY_CSS, tallyHtml } from "../Board.ts"
 import { ERRS_HTML, ERRS_SCRIPT } from "../render/ErrorBanner.ts"
 import { VIEWER_CSS, VIEWER_SCRIPT, viewerHtml } from "../render/DiagramViewer.ts"
 import { pinsMarkup, pinsOn } from "../shared/pinkeys.ts"
 import { MOTION_CSS } from "../shared/motion.ts"
+import { previewFlags, writeBoardFile } from "../shared/writeboard.ts"
+import { buildSession, isSessionSource } from "./Session.ts"
+import { langOf } from "../shared/chrome.ts"
 
 const HERE = import.meta.dir
 export class DogfoodError extends Error {}
@@ -43,20 +52,29 @@ export const PICKS = [
   { id: "notbug", label: "Not a bug", effect: "dropped from the critique; the next run will not raise it" },
   { id: "later", label: "Later", effect: "stays open in the ledger, no action tonight" },
 ] as const
+/** The baseline call: Run.md promotes a baseline only when the user accepts a run. */
+export const RUN_PICKS = [
+  { id: "promote", label: "Promote as the baseline", effect: "DiffRuns --promote-baseline: the next run is triaged against this one" },
+  { id: "keep", label: "Keep the current baseline", effect: "the next run is triaged against the same baseline as this one" },
+] as const
 
 type Anchor = { kind?: string; file?: string; symbol?: string; member?: string; note?: string }
-type Shot = { label: string; file: string; width?: number; height?: number; buildTag?: string }
-export type ScenarioRow = { id: string; title: string; verdict: Verdict; elapsedMs: number; area: string; driver: string; anchor: string; assertions: { kind: string; selector?: string; pass: boolean; actual?: string; expected?: string; error?: string }[]; shots: Shot[]; stepError?: { index: number; op: string; message: string }; note?: string; viewport?: { requested: { w: number; h: number }; achieved: { w: number; h: number } | null; exact: boolean } }
+type Shot = { label: string; file: string; kind?: string; selector?: string; width?: number; height?: number; buildTag?: string }
+export type ScenarioRow = { id: string; title: string; verdict: Verdict; elapsedMs: number; area: string; driver: string; anchor: string; expectation: string; assertions: { kind: string; selector?: string; pass: boolean; actual?: string; expected?: string; error?: string }[]; shots: Shot[]; stepError?: { index: number; op: string; message: string }; note?: string; viewport?: { requested: { w: number; h: number }; achieved: { w: number; h: number } | null; exact: boolean } }
 export type FindingCard = { id: string; scenarioId: string; kind: "functional" | "design"; tier: Tier; title: string; mechanism: string; evidence: string; status: Status; firstSeen: string; lastSeen: string; driver: string; anchor: string; shots: Shot[] }
 export type RunModel = {
   runId: string; appName: string; baseUrl: string; startedAt: string; finishedAt: string; harness: string
   identity: { start?: string; end?: string; moved: boolean; assets: Record<string, string> }
   baseline: string | null; diffed: boolean
+  /** The baseline run's report, absolute: its board, else the e2e.html of a run from before the one board; null when it has neither. */
+  baselinePage: string | null
   scenarios: ScenarioRow[]; findings: FindingCard[]; fixed: { id: string; title: string; tier: string }[]
   coverage: { added: string[]; retired: string[] }
+  /** Shots that name a file, and those whose file is not in shots/. */
+  shots: { total: number; missing: number }
 }
 export type DogfoodDoc = { frontmatter: Record<string, string>; title: string; intro: string; run: string; dogfood?: string }
-export type DogfoodOptions = { out: string; source: string; sourcePath?: string; themeFile?: string; iconFile?: string; public?: boolean; drawer?: boolean }
+export type DogfoodOptions = { out: string; source: string; sourcePath?: string; themeFile?: string; iconFile?: string; public?: boolean; drawer?: boolean; plain?: boolean; embed?: boolean }
 
 export function parseDogfood(src: string): DogfoodDoc {
   const frontmatter: Record<string, string> = {}
@@ -81,6 +99,18 @@ function json<T>(path: string, label: string, optional = false): T | null {
   try { return JSON.parse(readFileSync(path, "utf8")) as T } catch (e) { throw new DogfoodError(`${label} is not valid JSON (${(e as Error).message})`) }
 }
 
+/** The image format a capture's bytes start with (PNG, JPEG, WebP, GIF), or null when they are not an image. */
+export function imageKind(bytes: Uint8Array): "png" | "jpeg" | "webp" | "gif" | null {
+  const at = (i: number, sig: number[]) => sig.every((b, k) => bytes[i + k] === b)
+  const ascii = (s: string) => [...s].map((c) => c.charCodeAt(0))
+  if (at(0, [0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a])) return "png"
+  if (at(0, [0xff, 0xd8, 0xff])) return "jpeg"
+  if (at(0, ascii("RIFF")) && at(8, ascii("WEBP"))) return "webp"
+  if (at(0, ascii("GIF87a")) || at(0, ascii("GIF89a"))) return "gif"
+  return null
+}
+const head = (path: string) => { const fd = openSync(path, "r"); try { const b = Buffer.alloc(16); const n = readSync(fd, b, 0, 16, 0); return b.subarray(0, n) } finally { closeSync(fd) } }
+
 const anchorText = (a?: Anchor) => !a ? "" : [a.file ? `${a.file}${a.symbol ? ` › ${a.symbol}${a.member ? `.${a.member}` : ""}` : ""}` : "", a.note ?? ""].filter(Boolean).join(" · ") || (a.kind ?? "")
 
 /** Read a run directory and its dogfood directory into the one model the page renders. */
@@ -95,12 +125,22 @@ export function loadRun(runDir: string, dogfoodDir = resolve(runDir, "..", "..")
   const scenarios: ScenarioRow[] = res.scenarios.map((s: any) => {
     if (!(VERDICTS as readonly string[]).includes(s.verdict)) throw new DogfoodError(`results.json: ${s.id}: verdict must be one of ${VERDICTS.join(", ")} (got ${s.verdict})`)
     const m = meta.get(s.id) ?? {}
-    return { ...s, assertions: s.assertions ?? [], shots: s.shots ?? [], area: m.area ?? m.shape ?? s.id.split(":")[0], driver: m.driver ?? "", anchor: anchorText(m.anchor) }
+    return { ...s, assertions: s.assertions ?? [], shots: (s.shots ?? []).filter((x: Shot) => x.file), area: m.area ?? m.shape ?? s.id.split(":")[0], driver: m.driver ?? "", anchor: anchorText(m.anchor), expectation: m.expectation ?? "" }
   })
   const byScen = new Map(scenarios.map((s) => [s.id, s]))
+  // a finding's shot label is looked up on its own scenario first, then on the one other scenario that carries it
+  // a label found on several other scenarios is refused: two matches would pick a capture by chance
+  const shotFor = (fid: string, own: ScenarioRow | undefined, label: string): Shot => {
+    const mine = own?.shots.find((x) => x.label === label)
+    if (mine) return mine
+    const others = scenarios.filter((s) => s !== own && s.shots.some((x) => x.label === label))
+    if (!others.length) throw new DogfoodError(`finding ${fid}: shot "${label}" names nothing this run captured`)
+    if (others.length > 1) throw new DogfoodError(`finding ${fid}: shot "${label}" is ambiguous: it is not on scenario ${own?.id ?? "?"} and matches ${others.map((s) => s.id).join(", ")}`)
+    return others[0]!.shots.find((x) => x.label === label)!
+  }
   const bodies = new Map<string, any>()
   for (const f of ledger?.findings ?? []) bodies.set(f.id, f)
-  for (const f of crit?.findings ?? []) bodies.set(f.id, f)
+  for (const f of crit?.findings ?? []) bodies.set(f.id, { ...bodies.get(f.id), ...f })  // the critique carries no firstSeen/lastSeen; the ledger does
   const statusOf = new Map<string, Status>()
   if (delta) for (const k of ["new", "regressed", "open", "fixed"] as Status[]) for (const id of delta.findings?.[k] ?? []) statusOf.set(id, k)
   // a run's own critique is what it saw; without a diff every finding reads new and the page says so
@@ -108,14 +148,28 @@ export function loadRun(runDir: string, dogfoodDir = resolve(runDir, "..", "..")
   const findings: FindingCard[] = [...new Set(seen)].filter((id) => bodies.has(id)).map((id) => {
     const f = bodies.get(id), s = byScen.get(f.scenarioId), m = meta.get(f.scenarioId) ?? {}
     if (!(TIERS as readonly string[]).includes(f.tier)) throw new DogfoodError(`finding ${id}: tier must be one of ${TIERS.join(", ")} (got ${f.tier})`)
-    const shots = (f.shots?.length ? s?.shots.filter((x) => f.shots.includes(x.label)) : s?.shots) ?? []
-    return { ...f, status: statusOf.get(id) ?? "new", driver: f.lane ?? f.driver ?? m.driver ?? "", anchor: f.anchor ?? anchorText(m.anchor), shots }
+    // Reports.md: every finding carries a verbatim measurement produced by its own drive, and one without it does not ship
+    if (typeof f.evidence !== "string" || !f.evidence.trim()) throw new DogfoodError(`finding ${id}: no measurement (its evidence is empty); a finding without a verbatim measurement does not ship`)
+    const shots = (f.shots?.length ? (f.shots as string[]).map((l) => shotFor(id, s, l)) : s?.shots) ?? []
+    // a capture the card shows must be on disk and be an image: otherwise the card makes a visual claim with no capture
+    for (const x of shots) {
+      const p = join(runDir, "shots", x.file)
+      if (!existsSync(p)) throw new DogfoodError(`finding ${id}: capture shots/${x.file} is missing (no such file in shots/)`)
+      if (!imageKind(head(p))) throw new DogfoodError(`finding ${id}: capture shots/${x.file} is not an image (its bytes are not PNG, JPEG, WebP or GIF)`)
+    }
+    return { ...f, firstSeen: f.firstSeen ?? res.runId, lastSeen: f.lastSeen ?? res.runId, status: statusOf.get(id) ?? "new", driver: f.lane ?? f.driver ?? m.driver ?? "", anchor: f.anchor ?? anchorText(m.anchor), shots }
   })
   const fixed = (delta?.findings?.fixed ?? []).map((id: string) => ({ id, title: bodies.get(id)?.title ?? id, tier: bodies.get(id)?.tier ?? "" }))
+  const baseline: string | null = delta?.baselineRunId ?? null
+  const baseDir = baseline ? join(dirname(runDir), baseline) : ""
+  // the baseline's own report: its board, else the e2e page a run from before the one board wrote instead
+  const baselinePage = baseline ? ["board.html", "e2e.html"].map((f) => join(baseDir, f)).find((p) => existsSync(p)) ?? null : null // e2e.html: a run from before the one board
+  const files = scenarios.flatMap((s) => s.shots.map((x) => x.file))
   return {
     runId: res.runId, appName: res.appName, baseUrl: res.baseUrl, startedAt: res.startedAt, finishedAt: res.finishedAt, harness: res.harness,
     identity: { start: res.identityStart?.tag, end: res.identityEnd?.tag, moved: !!res.buildMoved, assets: res.identityStart?.assets ?? {} },
-    baseline: delta?.baselineRunId ?? null, diffed: !!delta, scenarios, findings, fixed, coverage: delta?.coverage ?? { added: [], retired: [] },
+    baseline, baselinePage, diffed: !!delta, scenarios, findings, fixed, coverage: delta?.coverage ?? { added: [], retired: [] },
+    shots: { total: files.length, missing: files.filter((f) => !existsSync(join(runDir, "shots", f))).length },
   }
 }
 
@@ -135,6 +189,9 @@ const e = escapeHtml
 const time = (iso: string) => (iso ?? "").slice(0, 16).replace("T", " ")
 
 export function buildDogfood(src: string, opts: DogfoodOptions): string {
+  // `mode: session` is the same template for a run people drive by hand (dogfood/Session.ts)
+  if (isSessionSource(src)) return buildSession(src, opts)
+  if (opts.plain) throw new DogfoodError("a dogfood run board has no plain page; the board is the run's one report (mode: session has one)")
   const doc = parseDogfood(src)
   const base = dirname(resolve(opts.sourcePath ?? opts.out))
   const runDir = resolve(base, doc.run)
@@ -143,7 +200,8 @@ export function buildDogfood(src: string, opts: DogfoodOptions): string {
   const r = readinessOf(m)
   const outDir = dirname(resolve(opts.out))
   const shotSrc = (f: string) => relative(outDir, join(runDir, "shots", f)).split("\\").join("/")
-  const t = resolveTheme(opts.out, { themeFile: opts.themeFile })
+  const baseHref = m.baselinePage ? relative(outDir, m.baselinePage).split("\\").join("/") : null
+  const t = resolveTheme(opts.out, { themeFile: opts.themeFile, lang: doc.frontmatter.lang })
   const theme = opts.public && t.source.startsWith("/") ? { ...t, source: basename(t.source) } : t
   const title = doc.title.replace(/[*_`]/g, "")
   const pins = pinsMarkup(pinsOn(doc.frontmatter))
@@ -156,12 +214,14 @@ export function buildDogfood(src: string, opts: DogfoodOptions): string {
     "Console coverage is post-injection only: anything logged before the shim ran is not seen.",
     m.diffed ? "" : "No diff: DiffRuns has not run on this run, so every finding reads new.",
     m.diffed && !m.baseline ? "No baseline yet: every finding reads new against nothing." : "",
+    m.shots.missing ? `${m.shots.missing} of ${m.shots.total} shots are missing from shots/: those images will not load.` : "",
     ...m.scenarios.filter((s) => s.viewport && !s.viewport.exact).map((s) => `${e(s.id)}: viewport asked ${s.viewport!.requested.w}x${s.viewport!.requested.h}, got ${s.viewport!.achieved ? `${s.viewport!.achieved.w}x${s.viewport!.achieved.h}` : "unknown"}.`),
   ].filter(Boolean)
   const identity = `<section id="identity"><dl>
 <div><dt>run</dt><dd><code>${e(m.runId)}</code></dd></div>
 <div><dt>build</dt><dd><code>${e(m.identity.start ?? "not captured")}</code>${m.identity.moved ? ` → <code>${e(m.identity.end ?? "?")}</code>` : ""}</dd></div>
-<div><dt>baseline</dt><dd>${m.baseline ? `<code>${e(m.baseline)}</code>` : m.diffed ? "none yet" : "no diff"}</dd></div>
+<div><dt>baseline</dt><dd>${m.baseline ? (baseHref ? `<a class="baseline" href="${e(baseHref)}"><code>${e(m.baseline)}</code></a>` : `<code>${e(m.baseline)}</code>`) : m.diffed ? "none yet" : "no diff"}</dd></div>
+<div><dt>screenshots</dt><dd>${m.shots.total} shot${m.shots.total === 1 ? "" : "s"} linked from shots/</dd></div>
 <div><dt>app</dt><dd>${e(m.appName)} · <code>${e(m.baseUrl)}</code></dd></div>
 <div><dt>when</dt><dd>${e(time(m.startedAt))} to ${e(time(m.finishedAt))} UTC</dd></div>
 <div><dt>harness</dt><dd>${e(m.harness)}</dd></div>
@@ -190,14 +250,14 @@ export function buildDogfood(src: string, opts: DogfoodOptions): string {
 ${s.stepError ? `<p class="err">step ${s.stepError.index} <code>${e(s.stepError.op)}</code>: ${e(s.stepError.message)}</p>` : ""}<ul class="asserts">${s.assertions.map((a) => `<li class="${a.pass ? "ok" : "bad"}"><code>${e(a.kind)}${a.selector ? ` ${e(a.selector)}` : ""}</code>: ${e(a.actual ?? a.error ?? "")}${a.pass ? "" : ` <span class="dim">(expected ${e(a.expected ?? "")})</span>`}</li>`).join("")}</ul>${s.note ? `<p>${e(s.note)}</p>` : ""}</details></td>
 <td>${e(s.area)}</td><td>${e(s.driver || "")}</td><td class="num">${(s.elapsedMs / 1000).toFixed(1)}s</td><td class="num">${findingsOf(s.id).map((f) => `<a href="#f-${e(f.id)}" class="chip t-${f.tier}">${f.tier}</a>`).join(" ")}</td></tr>`).join("\n")
 
-  const figure = (s: Shot) => `<figure class="shot"><div class="fig" data-zoom data-zoom-html aria-label="zoom ${e(s.label)}"><img src="${e(shotSrc(s.file))}" alt="${e(s.label)}"${s.width ? ` width="${s.width}" height="${s.height}"` : ""}></div><figcaption>${e(s.label)}${s.buildTag ? ` · <code>${e(s.buildTag)}</code>` : ""}</figcaption></figure>`
+  const figure = (s: Shot) => `<figure class="shot"><div class="fig" data-zoom data-zoom-html aria-label="zoom ${e(s.label)}"><img src="${e(shotSrc(s.file))}" alt="${e(s.label)}"${s.width ? ` width="${s.width}" height="${s.height}"` : ""}></div><figcaption>${e(s.label)}${s.width ? ` · ${s.width}x${s.height}` : ""}${s.kind === "selector" && s.selector ? ` · <code>${e(s.selector)}</code>` : ""}${s.buildTag ? ` · <code>${e(s.buildTag)}</code>` : ""}</figcaption></figure>`
   const card = (f: FindingCard) => `<article class="finding" id="f-${e(f.id)}" data-id="${e(f.id)}" data-tier="${f.tier}" data-status="${f.status}">
 <div class="ftop"><span class="chip t-${f.tier}">${f.tier}</span><span class="chip s-${f.status}">${f.status}</span><span class="driver chip">${e(f.driver || "no lane")}</span><a class="sc" href="#sc-${e(f.scenarioId)}"><code>${e(f.scenarioId)}</code></a></div>
 <h3>${e(f.title)}</h3>
 <p class="mech">${e(f.mechanism)}</p>
 <pre class="evidence"><b>measured</b>${e(f.evidence)}</pre>
 ${f.anchor ? `<p class="anchor">source: <code>${e(f.anchor)}</code></p>` : ""}${f.shots.length ? `<div class="shots">${f.shots.map(figure).join("")}</div>` : ""}
-<div class="picks" role="group" aria-label="triage">${PICKS.map((p) => `<button type="button" class="pick" data-pick="${p.id}" title="${e(p.effect)}">${p.label}</button>`).join("")}</div>
+<div class="picks decision" role="group" aria-label="triage">${PICKS.map((p) => `<button type="button" class="pick" data-pick="${p.id}" title="${e(p.effect)}">${p.label}</button>`).join("")}</div>
 <textarea data-note="${e(f.id)}" data-md rows="1" placeholder="A note on this finding…"></textarea>
 <p class="seen dim">first seen <code>${e(f.firstSeen)}</code> · last seen <code>${e(f.lastSeen)}</code> · <code>${e(f.id)}</code></p>
 </article>`
@@ -205,14 +265,44 @@ ${f.anchor ? `<p class="anchor">source: <code>${e(f.anchor)}</code></p>` : ""}${
   const col = (id: string, head: string, xs: FindingCard[], empty: string) => `<section class="col" id="${id}"><h2>${head} <span class="dim">${xs.length}</span></h2>${xs.length ? order(xs).map(card).join("\n") : `<p class="empty dim">${empty}</p>`}</section>`
   const works = m.scenarios.filter((s) => s.verdict === "pass" && !findingsOf(s.id).length)
 
-  const model = { title, runId: m.runId, findings: m.findings.map((f) => ({ id: f.id, title: f.title, tier: f.tier, kind: f.kind, status: f.status, driver: f.driver, scenarioId: f.scenarioId })), picks: PICKS.map((p) => ({ id: p.id, label: p.label })) }
+  // the triage is DiffRuns' delta.json, never recomputed here
+  const tItem = (f: FindingCard) => `<li><a href="#f-${e(f.id)}"><span class="chip t-${f.tier}">${f.tier}</span> ${e(f.title)}</a> <code class="dim">${e(f.id)}</code></li>`
+  const tGroup = (id: string, head: string, items: string[], empty: string) => `<section class="tgroup" id="${id}"><h3>${head} <span class="dim">${items.length}</span></h3>${items.length ? `<ul>${items.join("")}</ul>` : `<p class="empty dim">${empty}</p>`}</section>`
+  const covItems = [...m.coverage.added.map((id) => `<li>added <code>${e(id)}</code></li>`), ...m.coverage.retired.map((id) => `<li>retired <code>${e(id)}</code></li>`)]
+  const triage = `<section id="triage"><h2>Since the baseline</h2>${!m.diffed
+    ? `<p class="empty dim">No diff: DiffRuns has not run on this run, so nothing reads as a change yet.</p>`
+    : `<p>${m.baseline ? `Compared against run ${baseHref ? `<a href="${e(baseHref)}"><code>${e(m.baseline)}</code></a>` : `<code>${e(m.baseline)}</code>`}, by DiffRuns.` : "No baseline yet: this is the first recorded run, so everything reads as new rather than as a change."}</p>
+<div class="tgroups">
+${tGroup("triage-regressed", "Regressed", m.findings.filter((f) => f.status === "regressed").map(tItem), "Nothing came back.")}
+${tGroup("triage-new", "New", m.findings.filter((f) => f.status === "new").map(tItem), "Nothing new.")}
+${tGroup("triage-fixed", "Fixed since the baseline", m.fixed.map((f) => `<li><span class="chip t-${e(f.tier)}">${e(f.tier || "?")}</span> ${e(f.title)} <code class="dim">${e(f.id)}</code></li>`), "Nothing fixed against the baseline.")}
+${tGroup("triage-coverage", "Coverage delta", covItems, "No scenario added or retired.")}
+</div><p class="dim">Still open from before: ${m.findings.filter((f) => f.status === "open").length}.</p>`}</section>`
+
+  // the baseline call, with a lean computed from the release answer
+  const lean = r.ready ? "promote" : "keep"
+  const decisions = `<section id="decisions"><h2>Your calls</h2><p class="dim">Each finding's pick sits on its card. The run's own call is here.</p>
+<article class="dec decision" id="decide-baseline" data-decision="baseline"><h3>Promote run <code>${e(m.runId)}</code> as the baseline?</h3>
+<p class="ctx">Current baseline: ${m.baseline ? `<code>${e(m.baseline)}</code>` : "none yet"}. This run is ${r.ready ? "ready" : "not ready"}, with ${m.findings.filter((f) => f.status === "new").length} new and ${m.findings.filter((f) => f.status === "regressed").length} regressed finding(s).</p>
+<div class="opts" role="group" aria-label="baseline">${RUN_PICKS.map((p) => `<button type="button" class="pick${p.id === lean ? " lean" : ""}" data-run-pick="${p.id}" title="${e(p.effect)}">${p.id === lean ? "★ " : ""}${p.label}</button>`).join("")}</div>
+<p class="why-lean dim">★ computed lean: the run is ${r.ready ? "ready" : "not ready"}.</p>
+</article></section>`
+
+  const record = m.scenarios.filter((s) => s.shots.length)
+  const recordHtml = `<section id="shot-record"><h2>Screenshot record <span class="dim">${m.shots.total}</span></h2>${record.length ? record.map((s) => `<div class="rec" id="rec-${e(s.id)}" data-rec="${e(s.id)}"><h3><a href="#sc-${e(s.id)}">${e(s.title)}</a> <span class="chip v-${s.verdict}">${s.verdict}</span></h3>${s.expectation ? `<p class="dim">${e(s.expectation)}</p>` : ""}<div class="shots">${s.shots.map(figure).join("")}</div></div>`).join("\n") : `<p class="empty dim">No screenshots captured.</p>`}</section>`
+
+  const dogfoodDir = doc.dogfood ? resolve(base, doc.dogfood) : resolve(runDir, "..", "..")
+  const model = {
+    title, runId: m.runId, findings: m.findings.map((f) => ({ id: f.id, title: f.title, tier: f.tier, kind: f.kind, status: f.status, driver: f.driver, scenarioId: f.scenarioId })), picks: PICKS.map((p) => ({ id: p.id, label: p.label })),
+    run: { baseline: m.baseline, dir: opts.public ? "<dogfood>" : dogfoodDir, picks: RUN_PICKS.map((p) => ({ id: p.id, label: p.label })) },
+  }
   const css = [read("../shared/tokens.css"), read("../shared/spec.css"), TALLY_CSS, VIEWER_CSS, pins.css, read("dogfood.css")].join("\n")
   const nb = (f: string) => read(f).replaceAll("</script", "\\x3C/script")
   return `<!doctype html>
-<html lang="en">
+<html lang="${langOf(doc.frontmatter.lang)}">
 <head>
 <meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="viewport" content="width=device-width, initial-scale=1">${chantierMeta(src)}
 <title>${e(title)}</title>
 <!-- template: dogfood · theme: ${e(theme.source)} · source: ${e(opts.source)} · run: ${e(m.runId)} -->
 ${iconLink(resolveIcon(opts.out, { iconFile: opts.iconFile }), opts.public)}
@@ -222,13 +312,14 @@ ${MOTION_CSS}
 ${css}
 </style>
 </head>
-<body class="dogfood">
+<body class="dogfood" data-lang="${langOf(doc.frontmatter.lang)}">
 <nav class="bar"><a class="name" href="#top" data-top>${e(title)}</a><span class="sp"></span><span id="saved"></span>${pins.button}<button class="btn" id="reset" type="button">reset</button><button class="btn" id="copyAll" type="button" title="Ctrl+Shift+Enter">copy my answers</button></nav>
 <main id="top">
 <header><div class="kicker">Dogfooding · ${e(m.appName)}</div><h1>${inline(doc.title)}</h1>${doc.intro ? `<div class="prose">${render(doc.intro)}</div>` : ""}</header>
 ${answer}
 ${identity}
 <section id="tally"><h2>Tally</h2>${tally}</section>
+${triage}
 <section id="matrix"><h2>Scenario matrix <span class="dim">${m.scenarios.length}</span></h2><div class="filters">${facets("verdict")}${facets("area")}${facets("driver")}<button type="button" class="btn" id="clearFilters">all</button></div>
 <div class="tablewrap"><table><thead><tr><th>status</th><th>scenario</th><th>area</th><th>driver</th><th>time</th><th>findings</th></tr></thead><tbody>
 ${rows}
@@ -237,8 +328,9 @@ ${rows}
 ${col("functional", "Functional findings", m.findings.filter((f) => f.kind !== "design"), "No functional finding this run.")}
 ${col("design", "Design critique", m.findings.filter((f) => f.kind === "design"), "No design finding this run.")}
 </div>
-<section id="fixed"><h2>Fixed since the baseline <span class="dim">${m.fixed.length}</span></h2>${m.fixed.length ? `<ul>${m.fixed.map((f) => `<li><span class="chip t-${e(f.tier)}">${e(f.tier || "?")}</span> ${e(f.title)} <code class="dim">${e(f.id)}</code></li>`).join("")}</ul>` : `<p class="empty dim">${m.diffed ? "Nothing fixed against the baseline." : "No diff computed."}</p>`}</section>
-<section id="works"><h2>What already works <span class="dim">${works.length}</span></h2>${works.length ? `<ul>${works.map((s) => `<li><a href="#sc-${e(s.id)}">${e(s.title)}</a> <code class="dim">${e(s.id)}</code></li>`).join("")}</ul>` : `<p class="empty dim">Nothing passed cleanly in this run.</p>`}</section>
+<section id="works"><h2>What already works <span class="dim">${works.length}</span></h2>${works.length ? `<ul>${works.map((s) => `<li><a href="#sc-${e(s.id)}">${e(s.title)}</a> <code class="dim">${e(s.id)}</code>${s.expectation ? `<span class="dim">: ${e(s.expectation)}</span>` : ""}</li>`).join("")}</ul>` : `<p class="empty dim">Nothing passed cleanly in this run.</p>`}</section>
+${decisions}
+${recordHtml}
 <h2 id="anything-else">Anything else</h2>
 <textarea id="comment" data-md rows="3" placeholder="General comments on this run…"></textarea>
 <p class="src">Source: <code>${e(opts.source)}</code> · run: <code>${e(doc.run)}</code> · theme: ${e(theme.source)}</p>
@@ -248,7 +340,7 @@ ${viewerHtml()}
 ${pins.body}
 ${ERRS_HTML}
 <script>${ERRS_SCRIPT}window.BRAINSTORM_KEY=${scriptJson(`brainstorm:${basename(opts.out)}`)};window.DOGFOOD_MODEL=${scriptJson(model)};${opts.drawer === false ? "window.BRAINSTORM_DRAWER=false;" : ""}</script>
-<script>
+${MDCLIENT_TAG}<script>
 ${SHARED_JS}
 ${pins.js}
 </script>
@@ -273,7 +365,7 @@ if (import.meta.main) {
   const out = resolve(at("--out") ?? src.replace(/\.md$/, ".html"))
   try {
     mkdirSync(dirname(out), { recursive: true })
-    writeFileSync(out, buildDogfood(readFileSync(src, "utf8"), { out, source: basename(src), sourcePath: resolve(src), themeFile: at("--theme"), iconFile: at("--icon"), public: argv.includes("--public"), drawer: argv.includes("--no-drawer") ? false : undefined }))
+    writeBoardFile(out, buildDogfood(readFileSync(src, "utf8"), { out, source: basename(src), sourcePath: resolve(src), themeFile: at("--theme"), iconFile: at("--icon"), public: argv.includes("--public"), drawer: argv.includes("--no-drawer") ? false : undefined }), previewFlags(argv))
     console.log(out)
   } catch (err) {
     console.error(err instanceof DogfoodError || err instanceof BoardError ? `Board: ${err.message}` : err)
