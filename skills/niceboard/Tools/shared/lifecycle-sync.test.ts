@@ -3,13 +3,18 @@
  * name it back, and every crumb on every page opens its board, from disk and with each folder served by its own
  * server. Three siblings in three folders, built through the Board.ts CLI as a session builds them.
  */
-import { afterAll, describe, expect, test } from "bun:test"
+import { afterAll, describe, expect, setDefaultTimeout, test } from "bun:test"
 import { execFileSync, spawnSync } from "node:child_process"
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs"
 import { tmpdir } from "node:os"
 import { dirname, join, resolve } from "node:path"
 import { Window } from "happy-dom"
 import { frontmatterOf } from "./lifecycle.ts"
+
+// every test spawns Board.ts builds (about 1.1 s each on an idle machine, and a build rewrites its siblings' pages,
+// so one test runs 3 to 6 of them): measured 2.3 to 6.7 s a test under load 8, past bun's default 5 s. The suite runs
+// beside builders and gates, so the cap leaves about 9x room over the slowest measured test; a real hang still fails.
+setDefaultTimeout(60_000)
 
 const BOARD = join(import.meta.dir, "..", "Board.ts")
 const repo = mkdtempSync(join(tmpdir(), "lc-sync-"))

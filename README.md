@@ -1,8 +1,25 @@
 # Agent Skills
 
-11 skills, packaged for **agentskills**.
+12 skills, packaged for **agentskills**.
 
 Sensorica contributors: affiliates of the Sensorica open value network, and anyone working on its ventures (Nondominium, hREA, the Holochain and Valueflows stack). Public, Cursor first, readable by any agent that follows the agentskills.io standard.
+
+## Skills
+
+| Skill | What it does |
+|---|---|
+| [`brainstorm`](skills/brainstorm/SKILL.md) | Runs a brainstorm whose deliverable is a visual sketch board compiled from one markdown source. |
+| [`code-explain`](skills/code-explain/SKILL.md) | Provide clear explanations of code, concepts, and system behavior with educational clarity. |
+| [`git`](skills/git/SKILL.md) | Git operations with intelligent commit messages and workflow optimization for GitHub repos. |
+| [`isa`](skills/isa/SKILL.md) | Owns the Ideal State Artifact (ISA). |
+| [`niceboard`](skills/niceboard/SKILL.md) | The board compiler behind Brainstorm boards and the PR Niceboard: one markdown source compiled into an interactive, offline, project-themed page. |
+| [`ovn`](skills/ovn/SKILL.md) | Open Value Network contribution tracking. |
+| [`ovn-builder`](skills/ovn-builder/SKILL.md) | Design, stand up, operate and diagnose Open Value Networks. |
+| [`pr-review`](skills/pr-review/SKILL.md) | Review a pull request for code quality, review-guideline compliance, CI/CD status, and merge readiness; on a branch with no PR yet, run the pre-open review. |
+| [`project-management`](skills/project-management/SKILL.md) | GitHub project management. |
+| [`put-it-down`](skills/put-it-down/SKILL.md) | Capture content from the conversation to a .local/ markdown file in the current directory, rendered beside it as a live niceboard by default (`--plain` keeps the old plain page). |
+| [`valueflows`](skills/valueflows/SKILL.md) | ValueFlows 1.0 ontology mapping and reference. |
+| [`writing-papers`](skills/writing-papers/SKILL.md) | Write an article, blog post or technical paper through an evidence-first, multi-role pipeline (Research, Outline, Draft, Review, FactCheck, Edit, HumanInput), where every claim traces to a research log, every human intervention is logged, and the piece ships with a record of what the human did and what the AI did. |
 
 ## Install
 

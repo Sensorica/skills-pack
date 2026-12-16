@@ -7,6 +7,11 @@ import { join } from "node:path"
 import { ATTACH_MAX, filesIn, sayImage } from "./attach.ts"
 import { drain, inject, listBoards, serve } from "./Live.ts"
 import { runPage } from "./shared/pintest.ts"
+import { drawerGate } from "./shared/drawer-secret.ts"
+// a test never reads or creates the real secret in the user's state directory (demo#503)
+process.env.NICEBOARD_DRAWER_SECRET_FILE ??= `${process.env.TMPDIR || "/tmp"}/niceboard-test-secret-${process.pid}`
+// These tests exercise the endpoints directly, not the served page that carries the secret (Live.drawer-secret.test.ts covers that).
+drawerGate.enforce = false
 
 const BOARD = '<!doctype html><html><head></head><body><div class="zone"></div><script>window.BRAINSTORM_KEY="brainstorm:x.html"</script></body></html>'
 function fixture() {
@@ -14,6 +19,8 @@ function fixture() {
   writeFileSync(join(dir, "x.html"), BOARD)
   return dir
 }
+// the shared module the drawer script mounts on (shared/attachments.js): the page carries it in its own script
+const ATTACHMENTS = readFileSync(join(import.meta.dir, "shared/attachments.js"), "utf8")
 const PNG = new Uint8Array([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 0, 0, 0, 0])
 
 describe("files in the drawer", () => {
@@ -93,7 +100,7 @@ describe("files in the drawer", () => {
     m.textContent = '[image: a" onerror="window.hit=1" x=".png](attachments/x-a-2026-11-10-0000.png)'
     w.document.getElementById("liveMsgs").appendChild(m)
     const script = /<script>\(function\(F\)\{\n([\s\S]*?)\n\}\)\("x\.html"\)<\/script>/.exec(out)![1]!
-    new Function("F", "window", "document", "fetch", script)("x.html", w, w.document, () => Promise.reject(new Error("no")))
+    new Function("window", "document", ATTACHMENTS)(w, w.document); new Function("F", "window", "document", "fetch", script)("x.html", w, w.document, () => Promise.reject(new Error("no")))
     const img = w.document.querySelector("#liveMsgs .att-img img")
     expect(img).not.toBeNull()
     expect(img.getAttribute("onerror")).toBeNull()
@@ -163,12 +170,93 @@ describe("files in the drawer", () => {
     const w = new Window() as any
     w.document.write(out.replace(/<script[\s\S]*?<\/script>/g, ""))
     const script = /<script>\(function\(F\)\{\n([\s\S]*?)\n\}\)\("x\.html"\)<\/script>/.exec(out)![1]!
-    new Function("F", "window", "document", "fetch", script)("x.html", w, w.document, () => Promise.reject(new Error("no")))
+    new Function("window", "document", ATTACHMENTS)(w, w.document); new Function("F", "window", "document", "fetch", script)("x.html", w, w.document, () => Promise.reject(new Error("no")))
     expect(w.document.querySelector("#liveChat").firstChild.tagName).toBe("TEXTAREA")
     expect(w.document.getElementById("liveFiles").nextElementSibling.id).toBe("liveChat")
     expect(out).toContain('id="dv"')
     expect(out.match(/id="dv"/g)!.length).toBe(1)
     const withViewer = inject(BOARD.replace('<div class="zone">', '<div class="dv" id="dv"></div><div class="zone">'), "/d/x.html", "1")
     expect(withViewer.match(/id="dv"/g)!.length).toBe(1)
+  })
+
+  test("a reply box's Send carries its attachments: the tail names each file, the sent copy keeps them, and a path outside the folder is dropped", async () => {
+    const dir = fixture(), s = serve(dir, 0), base = `http://127.0.0.1:${s.port}`
+    try {
+      const j = await (await fetch(`${base}/live/attach?f=x.html&name=shot.png`, { method: "POST", headers: { "content-type": "image/png" }, body: PNG })).json()
+      drain(dir)
+      const text = `## My answers: x\n\n### My reply to Alex\n\nLook\n\n${j.marker}\n`
+      expect((await fetch(`${base}/live/send?f=x.html`, { method: "POST", body: text })).ok).toBe(true)
+      const told = drain(dir)
+      expect(told[0]).toMatch(/^SEND .* x\.html \d+ lines$/)
+      expect(told.filter((l) => l.startsWith("FILE "))).toEqual([`FILE ${join(dir, "attachments", j.file)}`])
+      const atts = [{ name: "shot.png", type: "image/png", src: `attachments/${j.file}`, marker: j.marker }, { name: "evil", type: "x", src: "../../etc/passwd" }]
+      const kept = await (await fetch(`${base}/live/sent?f=x.html`, { method: "POST", body: JSON.stringify({ at: new Date().toISOString(), replies: { "1": { to: "Alex", text: "Look", atts } } }) })).json()
+      expect(kept["1"].atts).toHaveLength(1)
+      expect(kept["1"].atts[0].src).toBe(`attachments/${j.file}`)
+      // a reply of images alone is kept too
+      const only = await (await fetch(`${base}/live/sent?f=x.html`, { method: "POST", body: JSON.stringify({ at: new Date().toISOString(), replies: { "2": { to: "Ada", text: "", atts: atts.slice(0, 1) } } }) })).json()
+      expect(only["2"].atts).toHaveLength(1)
+    } finally { s.stop(true); rmSync(dir, { recursive: true, force: true }) }
+  })
+
+  test("a `<` in a file's name never reaches a marker, so the reply box and the drawer both keep the file", async () => {
+    const dir = fixture(), s = serve(dir, 0), base = `http://127.0.0.1:${s.port}`
+    try {
+      const j = await (await fetch(`${base}/live/attach?f=x.html&name=${encodeURIComponent("a<b.png")}`, { method: "POST", headers: { "content-type": "image/png" }, body: PNG })).json()
+      expect(j.marker).not.toContain("<")
+      expect(j.marker).toMatch(/^\[image: a b\.png\]\(attachments\/x-.*\.png\)$/)
+      // the server reads it back as a file, and the client module accepts the very item it would build from it
+      expect(filesIn(dir, `hello\n\n${j.marker}\n`)).toHaveLength(1)
+      const mod = require("./shared/attachments.js")
+      expect(mod.good({ name: "a<b.png", type: "image/png", src: `attachments/${j.file}`, marker: j.marker })).toBe(true)
+    } finally { s.stop(true); rmSync(dir, { recursive: true, force: true }) }
+  })
+
+  test("a file pasted into the drawer chat is uploaded and shows as a chip; a Send while it is still going up is held back", async () => {
+    const out = inject(BOARD, "/d/x.html", "1")
+    const { Window } = require("happy-dom")
+    const w = new Window() as any
+    w.document.write(out.replace(/<script[\s\S]*?<\/script>/g, ""))
+    const script = /<script>\(function\(F\)\{\n([\s\S]*?)\n\}\)\("x\.html"\)<\/script>/.exec(out)![1]!
+    const real = globalThis.fetch, calls: string[] = []
+    let land: (v: unknown) => void = () => {}
+    globalThis.fetch = ((url: string) => { calls.push(String(url)); return new Promise((r) => { land = r }) }) as any
+    try {
+      new Function("window", "document", ATTACHMENTS)(w, w.document)
+      new Function("F", "window", "document", "fetch", script)("x.html", w, w.document, () => Promise.reject(new Error("no")))
+      const form = w.document.getElementById("liveChat")
+      let reached = 0
+      form.addEventListener("submit", () => { reached++ })
+      const e = new w.Event("paste", { bubbles: true, cancelable: true })
+      Object.defineProperty(e, "clipboardData", { value: { files: [new w.File([PNG], "shot.png", { type: "image/png" })] } })
+      form.querySelector("textarea").dispatchEvent(e)
+      expect(e.defaultPrevented).toBe(true)
+      await new Promise((r) => setTimeout(r, 80))
+      expect(calls[0]).toContain("/live/attach?f=x.html&name=shot.png")
+      // still uploading: the chat's own submit never fires
+      form.dispatchEvent(new w.Event("submit", { bubbles: true, cancelable: true }))
+      expect(reached).toBe(0)
+      land({ ok: true, json: async () => ({ ok: true, file: "x-shot-2026-11-19-2040.png", size: 12, marker: "[image: shot.png](attachments/x-shot-2026-11-19-2040.png)" }) })
+      await new Promise((r) => setTimeout(r, 80))
+      const chips = w.document.getElementById("liveFiles")
+      expect(chips.hidden).toBe(false)
+      expect(chips.querySelector(".att-chip").textContent).toContain("shot.png")
+      expect(w.NB.attachments.busy()).toBe(0)
+      // with the chip in place the Send goes
+      form.dispatchEvent(new w.Event("submit", { bubbles: true, cancelable: true }))
+      expect(reached).toBe(1)
+      expect(form.querySelector("textarea").value).toContain("[image: shot.png](attachments/x-shot-2026-11-19-2040.png)")
+    } finally { globalThis.fetch = real }
+  })
+
+  test("one implementation: the drawer uploads and takes paste and drop through NB.attachments, and the page carries the module once", () => {
+    const client = readFileSync(join(import.meta.dir, "attach-client.js"), "utf8")
+    expect(client).not.toContain("/live/attach")
+    expect(client).not.toContain('addEventListener("paste"')
+    expect(client).toContain("NB.attachments.upload(")
+    expect(client).toContain("NB.attachments.bind(")
+    const out = inject(BOARD, "/d/x.html", "1")
+    expect(out.match(/\/\* nb-attachments \*\//g)!.length).toBe(1)
+    expect(out).toContain('fetch("/live/attach?f="')
   })
 })

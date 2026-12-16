@@ -1,0 +1,64 @@
+/* The Source / Preview toggle of a fenced markdown block, and the preview itself (shared/mdpreview.js, render/MarkdownPreview.ts).
+   Everything is painted from the page's own variables, so both themes follow. */
+.mdb{margin:.6rem 0 1rem}
+.mdb-bar{display:flex;gap:.25rem;margin:0 0 .45rem}
+.mdb-bar[hidden],.mdb-preview[hidden],.mdb-src[hidden]{display:none}
+.mdb-tab{min-height:2.75rem;min-width:5rem;padding:.4rem .9rem;font:600 .85rem/1.2 system-ui,-apple-system,"Segoe UI",sans-serif;
+  color:var(--ink);background:transparent;border:1.5px solid var(--line);border-radius:8px;cursor:pointer}
+.mdb-tab:hover{border-color:var(--accent)}
+.mdb-tab[aria-selected="true"]{background:var(--panel,var(--bg));border-color:var(--accent);border-bottom-width:4px;cursor:default}
+.mdb-tab:focus-visible{outline:3px solid var(--accent);outline-offset:2px}
+.mdb .code{margin:0}
+.mdb .mdb-preview{padding:.9rem 1.1rem;background:var(--panel,var(--bg));color:var(--ink);border:1.5px solid var(--line);border-radius:10px;
+  font:1rem/1.6 system-ui,-apple-system,"Segoe UI",sans-serif;overflow-wrap:anywhere;overflow-x:auto}
+.mdb .mdb-preview:focus-visible{outline:3px solid var(--accent);outline-offset:2px}
+.mdb .mdb-preview>:first-child{margin-top:0}
+.mdb .mdb-preview>:last-child{margin-bottom:0}
+.mdb .mdb-preview *{font-family:inherit}
+.mdb .mdb-preview h1,.mdb .mdb-preview h2,.mdb .mdb-preview h3,.mdb .mdb-preview h4,.mdb .mdb-preview h5,.mdb .mdb-preview h6{margin:1.2rem 0 .5rem;padding:0;border:0;color:var(--ink);line-height:1.3}
+.mdb .mdb-preview h1{font-size:1.4rem}
+.mdb .mdb-preview h2{font-size:1.2rem}
+.mdb .mdb-preview h3{font-size:1.05rem}
+.mdb .mdb-preview h4,.mdb .mdb-preview h5,.mdb .mdb-preview h6{font-size:1rem}
+.mdb .mdb-preview p,.mdb .mdb-preview ul,.mdb .mdb-preview ol{margin:0 0 .8rem}
+.mdb .mdb-preview ul,.mdb .mdb-preview ol{padding-left:1.5rem}
+.mdb .mdb-preview li{margin:.25rem 0}
+.mdb .mdb-preview li.task{list-style:none;margin-left:-1.5rem}
+.mdb .mdb-preview li.task>input{margin:0 .5rem 0 0;vertical-align:middle;accent-color:var(--accent)}
+.mdb .mdb-preview a{color:var(--accent);text-decoration:underline;text-underline-offset:.15em}
+.mdb .mdb-preview a:focus-visible,.mdb .mdb-preview summary:focus-visible{outline:2px solid var(--accent);outline-offset:2px;border-radius:3px}
+.mdb .mdb-preview code,.mdb .mdb-preview pre{font-family:var(--mono,ui-monospace,monospace)}
+.mdb .mdb-preview code{font-size:.88em;padding:.1rem .3rem;border-radius:4px;background:color-mix(in srgb,var(--ink) 10%,transparent)}
+.mdb .mdb-preview pre{margin:0 0 .8rem;padding:.7rem .9rem;white-space:pre-wrap;border:1px solid var(--line);border-radius:8px;background:var(--bg);overflow-x:auto}
+.mdb .mdb-preview pre code{padding:0;background:none}
+.mdb .mdb-preview .code{position:relative;margin:0 0 .8rem}
+.mdb .mdb-preview .code pre{margin:0;padding-right:5rem}
+.mdb .mdb-preview .copy{position:absolute;top:.5rem;right:.5rem;font:600 .75rem/1 system-ui,sans-serif;padding:.4rem .65rem;border:1.5px solid var(--line);border-radius:6px;background:var(--bg);color:var(--dim);cursor:pointer}
+.mdb .mdb-preview .copy:hover,.mdb .mdb-preview .copy:focus-visible{color:var(--accent);border-color:var(--accent)}
+.mdb .mdb-preview blockquote{margin:.2rem 0 .8rem;padding:.1rem 0 .1rem 1rem;border:0;border-left:4px solid var(--accent);color:var(--dim);font:inherit;font-style:normal}
+.mdb .mdb-preview blockquote p::before{content:none}
+.mdb .mdb-preview blockquote p{margin:0 0 .5rem}
+.mdb .mdb-preview blockquote>:last-child{margin-bottom:0}
+.mdb .mdb-preview details{margin:.5rem 0 .8rem;padding:0 .9rem;border:1px solid var(--line);border-radius:8px;background:var(--bg)}
+.mdb .mdb-preview details[open]{padding-bottom:.6rem}
+.mdb .mdb-preview summary{display:list-item;list-style-position:inside;padding:.6rem 0;cursor:pointer;font-weight:600}
+.mdb .mdb-preview details[open]>summary{margin:0 -.9rem .6rem;padding:.6rem .9rem;border-bottom:1px solid var(--line)}
+.mdb .mdb-preview details>:last-child{margin-bottom:0}
+.mdb .mdb-preview table{border-collapse:collapse;margin:0 0 .8rem}
+.mdb .mdb-preview th,.mdb .mdb-preview td{padding:.35rem .7rem;border:1px solid var(--line);text-align:left;vertical-align:top}
+/* a table keeps whole words and its natural width (the panel's overflow-wrap:anywhere squeezed it to a letter a line), scrolls
+   sideways in its own box, and keeps the alignment its divider row asked for */
+.mdb .mdb-preview .mdb-tbl{overflow-x:auto;max-width:100%;margin:0 0 .8rem}
+.mdb .mdb-preview .mdb-tbl table{width:max-content;min-width:100%;margin:0}
+.mdb .mdb-preview th,.mdb .mdb-preview td{overflow-wrap:normal}
+.mdb .mdb-preview th[align=right],.mdb .mdb-preview td[align=right]{text-align:right}
+.mdb .mdb-preview th[align=center],.mdb .mdb-preview td[align=center]{text-align:center}
+.mdb .mdb-preview hr{border:0;border-top:1px solid var(--line);margin:1rem 0}
+@media (prefers-reduced-motion:no-preference){.mdb-tab{transition:border-color .12s}}
+/* the reply box of a board: its Source panel is the box, and the pair fills the drawer like the box alone did (Board.css .reply) */
+.reply .mdb-reply{display:flex;flex-direction:column;flex:1 1 0;min-height:0;margin:0}
+.reply .mdb-reply .mdb-src{display:flex;flex-direction:column;flex:1 1 0;min-height:0}
+.reply .mdb-reply .mdb-src[hidden],.reply .mdb-reply .mdb-preview[hidden]{display:none}
+.reply .mdb-reply .mdb-preview{flex:1 1 0;min-height:12rem;overflow-y:auto}
+/* Short windows (a 2x desktop scale leaves about 420px of height): the Source and Preview tabs give their height back to the text. */
+@media(max-height:40rem){.mdb-tab{min-height:2rem;padding:.2rem .7rem}}

@@ -25,13 +25,14 @@
  * says `template: architecture` (or `--template architecture`). It speaks the Live contract of every board
  * (`.bar`, `#copyAll`, `#saved`, BRAINSTORM_KEY, window.brainstormAnswers).
  */
+import { chantierIn, chantierMeta } from "../chantier.ts"
 import { readFileSync } from "node:fs"
 import { basename, dirname, isAbsolute, join, resolve } from "node:path"
 import { escapeHtml, inline, render } from "../render/RenderMarkdown.ts"
 import { VIEWER_CSS, VIEWER_SCRIPT, viewerHtml } from "../render/DiagramViewer.ts"
 import { resolveTheme } from "../render/projectTheme.ts"
 import { iconLink, resolveIcon } from "../projectIcon.ts"
-import { SHARED_JS, diagram, linkCodePaths, linkContext, relinkSource } from "../Board.ts"
+import { MDCLIENT_TAG, SHARED_JS, diagram, linkCodePaths, linkContext, relinkSource } from "../Board.ts"
 import { ERRS_HTML, ERRS_SCRIPT } from "../render/ErrorBanner.ts"
 import { codeSnippet } from "../requirements/Requirements.ts"
 import { CODELINK_CSS } from "../shared/codelink.ts"
@@ -43,8 +44,10 @@ import { Stamps, stampHtml } from "../shared/newmarks.ts"
 import type { Manifest } from "../Board.ts"
 import { gitRoot, readRepoFile, repoPath } from "../shared/repoRead.ts"
 import { parseRequirements, type Requirement } from "../requirements/parse.ts"
-import { type Adr, type ArchitectureDoc, type Change, type Component, type Interface, ANCHOR, ArchitectureError, LANGS, LEVELS, parseArchitecture } from "./parse.ts"
+import { type Adr, type ArchitectureDoc, type Change, type ChangeLabels, type Component, type Interface, type Link, ANCHOR, ArchitectureError, LANGS, LEVELS, changeLabelsOf, parseArchitecture } from "./parse.ts"
+import { changeName } from "./diagrams.ts"
 import { drawMaps } from "./maps.ts"
+import { langOf } from "../shared/chrome.ts"
 
 const HERE = import.meta.dir
 
@@ -56,6 +59,20 @@ const scriptJson = (v: unknown) => JSON.stringify(v).replaceAll("<", "\\u003c")
 // what this build shows, for the "new" badges (shared/newmarks.ts): a component, a relation, a decision, an interface
 let stamps = new Stamps()
 
+
+export type SectionKey = "context" | "decisions" | "specification" | "prose"
+const SECTION_KEYS: SectionKey[] = ["context", "decisions", "specification", "prose"]
+
+/** The page's section order from the frontmatter `order:` (`context, prose, decisions, specification`). Absent, it is the
+ * fixed order; a part the key leaves out follows in that fixed order; an unknown or repeated part fails the build. */
+export function sectionOrder(value: string | undefined): SectionKey[] {
+  if (value === undefined || value.trim() === "") return [...SECTION_KEYS]
+  const named = value.split(/[,\s]+/).filter(Boolean).map((w) => w.toLowerCase())
+  for (const w of named) if (!SECTION_KEYS.includes(w as SectionKey)) throw new ArchitectureError(`frontmatter order: \`${w}\` is not a section; use ${SECTION_KEYS.join(", ")}`)
+  const dup = named.find((w, i) => named.indexOf(w) !== i)
+  if (dup) throw new ArchitectureError(`frontmatter order: \`${dup}\` is named twice`)
+  return [...(named as SectionKey[]), ...SECTION_KEYS.filter((k) => !named.includes(k))]
+}
 
 /** The requirements the frontmatter names, read from the source's own repository only: a repo-relative
  * `.md`, resolved through symlinks, never outside the git root, never on a public build. */
@@ -97,11 +114,37 @@ function annexeHtml(doc: ArchitectureDoc, opts: ArchitectureOptions): string {
 
 /** What the design does to a part, in words: a chip, its sentence in the title. */
 const CHANGE_WORDS: Record<Change, string> = { existing: "there today, unchanged", new: "new: this design adds it", modified: "modified: this design changes it", removed: "removed: this design takes it out" }
-const changeChip = (ch?: Change) => (ch ? ` <span class="chg ch-${ch}" title="${CHANGE_WORDS[ch]}">${ch}</span>` : "")
+/** A board that renames a status (`change-new: planified`) shows its word in the chip and the sentence: "planified: this design adds it". */
+const changeWords = (ch: Change, labels: ChangeLabels) => (ch !== "existing" && labels[ch] ? `${labels[ch]}: ${CHANGE_WORDS[ch].replace(/^[a-z]+: /, "")}` : CHANGE_WORDS[ch])
+const changeChip = (ch: Change | undefined, labels: ChangeLabels) => (ch ? ` <span class="chg ch-${ch}" title="${escapeHtml(changeWords(ch, labels))}">${escapeHtml(changeName(ch, labels))}</span>` : "")
 /** A thread's mount, filled by architecture.js; hidden until the reader opens it or it holds something. */
 const threadMount = (anchor: string, what: string) => `<div class="thrbox"><button type="button" class="cm" data-thr-open="${escapeHtml(anchor)}" title="discuss ${escapeHtml(what)} with Claude">💬 thread</button><div class="thr-mount" data-anchor="${escapeHtml(anchor)}" hidden></div></div>`
 
 const link = (id: string, label: string) => `<a href="#c-${escapeHtml(id)}" data-open="${escapeHtml(id)}">${escapeHtml(label)}</a>`
+
+/** A decision settled in the source (`picked`): folded to one line, the pick marked among the options when it opens, never an open question. */
+function adrDoneCard(a: Adr, doc: ArchitectureDoc, known: Map<string, Requirement> | null, board: string | undefined, fr: boolean): string {
+  const byId = new Map(doc.components.map((c) => [c.id, c]))
+  const word = fr ? "décidé" : "decided"
+  return `<details class="adr decided adr-done" id="${escapeHtml(a.id)}" data-adr="${escapeHtml(a.id)}"${stamps.attr("adr", a.id, a)}>
+<summary class="adr-head"><span class="rid">${escapeHtml(a.id)}</span> <b>${inline(a.title)}</b> → <b>${inline(a.options[a.picked!]!.pick)}</b> <span class="chip decided">✓ ${word}</span></summary>
+${a.context ? `<div class="adr-ctx">${render(a.context)}</div>` : ""}
+<ul class="opts-done">${a.options.map((o, i) => `<li${i === a.picked ? ' class="picked"' : ""}>${i === a.picked ? "✓ " : ""}${inline(o.pick)}${o.effect ? ` <span class="eff">${inline(o.effect)}</span>` : ""}</li>`).join("")}</ul>
+${a.why ? `<p class="why"><b>My lean${a.lean !== undefined ? `, ${escapeHtml(a.options[a.lean]!.pick)}` : ""}:</b> ${inline(a.why)}</p>` : ""}
+${a.consequences ? `<p class="cons"><b>Consequences:</b> ${inline(a.consequences)}</p>` : ""}
+<p class="meta">${a.touches.length ? `<button type="button" class="btn ring" data-ring="${escapeHtml(a.touches.join(","))}" title="ring the components this decision touches on the diagrams">⊙ show on the diagrams</button> touches ${a.touches.map((t) => link(t, byId.get(t)?.name ?? t)).join(", ")}` : ""}</p>
+${a.satisfies.length ? `<div class="carries"><b>Carries</b>${reqLines(a.satisfies, known, board)}</div>` : ""}
+${threadMount(ANCHOR.adr(a.id), a.id)}
+</details>`
+}
+
+/** The Decisions section's cards: the open ones as full cards, then the decided ones folded one line each (open by default, so the lines show; each card inside is folded). */
+function adrCards(doc: ArchitectureDoc, known: Map<string, Requirement> | null, board?: string): string {
+  const fr = doc.lang === "fr"
+  const open = doc.adrs.filter((a) => a.picked === undefined), done = doc.adrs.filter((a) => a.picked !== undefined)
+  const archive = done.length ? `<details class="adr-archive" open><summary>${fr ? "Tranchées" : "Decided"} <b>${done.length}</b></summary>${done.map((a) => adrDoneCard(a, doc, known, board, fr)).join("\n")}</details>` : ""
+  return open.map((a) => adrCard(a, doc, known, board)).join("\n") + archive
+}
 
 function adrCard(a: Adr, doc: ArchitectureDoc, known: Map<string, Requirement> | null, board?: string): string {
   const byId = new Map(doc.components.map((c) => [c.id, c]))
@@ -135,43 +178,69 @@ function matrixHtml(doc: ArchitectureDoc, reqs: { path: string; requirements: Re
 <div class="mwrap"><table class="matrix"><thead><tr><th></th>${cols.map((c) => `<th scope="col" class="${c.adr ? "adrcol" : ""}"><a href="#${c.adr ? escapeHtml(c.id) : `c-${escapeHtml(c.id)}`}"${c.adr ? "" : ` data-open="${escapeHtml(c.id)}"`} title="${escapeHtml(c.title)}">${escapeHtml(c.label)}</a></th>`).join("")}</tr></thead><tbody>${rows}</tbody></table></div>`
 }
 
+/** architecture.js with its entry points block (between its two markers) kept, or cut out whole with the line it opens. */
+export function entryRuntime(js: string, keep: boolean): string {
+  return keep ? js : js.replace(/^[ \t]*\/\* entry points: \*\/\n[\s\S]*?^[ \t]*\/\* :entry points \*\/\n/m, "")
+}
+
+/** The pages that explain an item, as one list of links that open beside the board. */
+const linksHtml = (links: Link[] | undefined, cls = "links") => (links?.length ? `<ul class="${cls}">${links.map((l) => `<li><a href="${escapeHtml(l.url)}" target="_blank" rel="noopener">${escapeHtml(l.label)}</a></li>`).join("")}</ul>` : "")
+
+/** A code ref's page on GitHub at the board's commit, when the frontmatter names the repository (`repo:` and `sha:`). */
+export function githubHref(ref: string, fm: Record<string, string>): string | undefined {
+  if (!fm.repo || !fm.sha) return undefined
+  const m = /^([^:\s]+):(\d+)(?:-(\d+))?$/.exec(ref)
+  if (!m) return undefined
+  const path = m[1]!.split("/").map(encodeURIComponent).join("/")
+  return `https://github.com/${fm.repo}/blob/${fm.sha}/${path}#L${m[2]}${m[3] ? `-L${m[3]}` : ""}`
+}
+
 /** One component's spec, the same HTML the page's Specification shows and the panel opens. */
 function specHtml(c: Component, doc: ArchitectureDoc, opts: ArchitectureOptions, known: Map<string, Requirement> | null, board?: string): string {
+  const labels = changeLabelsOf(doc.frontmatter)
   const byId = new Map(doc.components.map((x) => [x.id, x]))
   const kids = doc.components.filter((x) => x.parent === c.id)
   const out = doc.relations.filter((r) => r.from === c.id), inn = doc.relations.filter((r) => r.to === c.id)
   // a relation is drawn under both its ends, and both are the same change
-  const rel = (r: (typeof doc.relations)[number], other: string) => `<li${stamps.attr("relation", `${r.from}->${r.to}`, r)}>${link(other, byId.get(other)!.name)}${r.says ? `: ${inline(r.says)}` : ""}${r.via ? ` <span class="dim">(${escapeHtml(r.via)})</span>` : ""}${changeChip(r.change)}</li>`
+  const rel = (r: (typeof doc.relations)[number], other: string) => `<li${stamps.attr("relation", `${r.from}->${r.to}`, r)}>${link(other, byId.get(other)!.name)}${r.says ? `: ${inline(r.says)}` : ""}${r.via ? ` <span class="dim">(${escapeHtml(r.via)})</span>` : ""}${changeChip(r.change, labels)}${linksHtml(r.links, "links rlinks")}</li>`
   const decided = doc.adrs.filter((a) => a.touches.includes(c.id))
   const snips = opts.public ? [] : c.code.map((r) => codeSnippet(r, { ...opts, sha: doc.frontmatter.sha }))
   const snippet = (s: ReturnType<typeof codeSnippet>) => {
     // the ref opens in the IDE (shared/codelink.ts); one it cannot open carries the reason, never a dead link
     const pending = "pending" in s && s.pending
     const note = s.note ? `<span class="idenote${pending ? " soft" : ""}">${escapeHtml(s.note)}</span>` : ""
-    const head = s.href ? `<a class="sref idelink" href="${escapeHtml(s.href)}" data-from="c-${escapeHtml(c.id)}" data-from-label="${escapeHtml(c.name)}"><code>${escapeHtml(s.ref)}</code></a>${note}` : `<span class="sref idelink ${pending ? "pending" : "missing"}"${pending ? ` title="${escapeHtml(`${s.note}: ${s.hint}`)}"` : ""}><code>${escapeHtml(s.ref)}</code></span>${note}`
+    const gh = githubHref(s.ref, doc.frontmatter)
+    const ghLink = gh ? ` <a class="ghlink" href="${escapeHtml(gh)}" target="_blank" rel="noopener">GitHub</a>` : ""
+    const head = (s.href ? `<a class="sref idelink" href="${escapeHtml(s.href)}" target="_blank" rel="noopener" data-from="c-${escapeHtml(c.id)}" data-from-label="${escapeHtml(c.name)}"><code>${escapeHtml(s.ref)}</code></a>${note}` : `<span class="sref idelink ${pending ? "pending" : "missing"}"${pending ? ` title="${escapeHtml(`${s.note}: ${s.hint}`)}"` : ""}><code>${escapeHtml(s.ref)}</code></span>${note}`) + ghLink
     if ("missing" in s) return `<div class="snip">${head}${s.note ? "" : ` <span class="unc">not found in the repository</span>`}</div>`
     return `<div class="snip">${head}<pre><code>${s.lines.map((l, i) => { const n = s.from + i; return `<span class="ln${n >= s.hit[0] && n <= s.hit[1] ? " hit" : ""}"><i>${n}</i>${l || " "}</span>` }).join("")}</code></pre></div>`
   }
-  return `<h3>${escapeHtml(c.name)} <span class="dim">${escapeHtml(c.level)} · ${escapeHtml(c.kind)}</span>${changeChip(c.change)}</h3><dl>
-${c.change ? `<dt>Change</dt><dd class="chgline">${CHANGE_WORDS[c.change]}</dd>` : ""}
+  return `<h3>${escapeHtml(c.name)} <span class="dim">${escapeHtml(c.level)} · ${escapeHtml(c.kind)}</span>${changeChip(c.change, labels)}</h3><dl>
+${c.change ? `<dt>Change</dt><dd class="chgline">${escapeHtml(changeWords(c.change, labels))}</dd>` : ""}${c.entry ? `<dt>Entry point</dt><dd class="entryline">▶ the system is entered here${c.entry === true ? "" : `: ${inline(c.entry)}`}</dd>` : ""}
 ${c.tech ? `<dt>Technology</dt><dd>${inline(c.tech)}</dd>` : ""}
 ${c.does ? `<dt>Does</dt><dd>${render(c.does)}</dd>` : ""}
-<dt>Carries</dt><dd>${reqLines(c.satisfies, known, board)}</dd>
+${c.satisfies.length || doc.frontmatter.requirements ? `<dt>Carries</dt><dd>${reqLines(c.satisfies, known, board)}</dd>` : ""}
 ${decided.length ? `<dt>Decided by</dt><dd>${decided.map((a) => `<a href="#${escapeHtml(a.id)}">${escapeHtml(a.id)}</a> ${inline(a.title)}`).join("<br>")}</dd>` : ""}
 ${c.parent ? `<dt>Part of</dt><dd>${link(c.parent, byId.get(c.parent)!.name)}</dd>` : ""}
 ${kids.length ? `<dt>Holds</dt><dd><ul>${kids.map((k) => `<li>${link(k.id, k.name)} <span class="dim">${k.level}</span></li>`).join("")}</ul></dd>` : ""}
 ${out.length ? `<dt>Talks to</dt><dd><ul>${out.map((r) => rel(r, r.to)).join("")}</ul></dd>` : ""}
 ${inn.length ? `<dt>Called by</dt><dd><ul>${inn.map((r) => rel(r, r.from)).join("")}</ul></dd>` : ""}
-${doc.interfaces.some((i) => i.component === c.id) ? `<dt>Interfaces</dt><dd>${doc.interfaces.filter((i) => i.component === c.id).map((i) => ifaceHtml(i, known, board)).join("")}</dd>` : ""}
+${doc.interfaces.some((i) => i.component === c.id) ? `<dt>Interfaces</dt><dd>${doc.interfaces.filter((i) => i.component === c.id).map((i) => ifaceHtml(i, known, board, doc)).join("")}</dd>` : ""}
 <dt>Thread</dt><dd>${threadMount(ANCHOR.component(c.id), c.name)}</dd>
-${c.code.length ? `<dt>Code</dt><dd>${snips.length ? snips.map(snippet).join("") : `<ul>${c.code.map((x) => `<li><code>${escapeHtml(x)}</code></li>`).join("")}</ul>`}</dd>` : ""}
-</dl>`
+${c.code.length ? `<dt>Code</dt><dd>${snips.length ? snips.map(snippet).join("") : `<ul>${c.code.map((x) => { const gh = githubHref(x, doc.frontmatter); return `<li>${gh ? `<a class="ghlink" href="${escapeHtml(gh)}" target="_blank" rel="noopener"><code>${escapeHtml(x)}</code></a>` : `<code>${escapeHtml(x)}</code>`}</li>` }).join("")}</ul>`}</dd>` : ""}
+${c.links?.length ? `<dt>Links</dt><dd>${linksHtml(c.links)}</dd>\n` : ""}</dl>`
+}
+
+/** A component's or an interface's phase, as the page's runtime reads it (maps.ts markPhases): the index of its phase
+ * in the frontmatter's order and what it does then. Nothing on a page that declares no phases. */
+function phaseAttrs(x: { phase?: string; change?: Change }, doc: ArchitectureDoc): string {
+  return doc.phases.length && x.phase ? ` data-ph="${doc.phases.indexOf(x.phase)}" data-pc="${x.change ?? "new"}"` : ""
 }
 
 /** An interface: its signature highlighted in its language, its contract, what it satisfies spelled out. */
-function ifaceHtml(i: Interface, known: Map<string, Requirement> | null, board?: string): string {
+function ifaceHtml(i: Interface, known: Map<string, Requirement> | null, board?: string, doc?: ArchitectureDoc): string {
   const lines = highlightLines(i.signature, `signature.${LANGS[i.lang]}`)
-  return `<div class="iface" data-iface="${escapeHtml(i.id)}"${stamps.attr("iface", i.id, i)}><div class="ihead"><span class="rid">${escapeHtml(i.id)}</span> <span class="ikind">${escapeHtml(i.kind)}</span> <span class="ilang">${escapeHtml(i.lang)}</span></div><pre class="isig"><code>${lines.join("\n")}</code></pre>${i.contract ? `<div class="icontract"><b>Contract:</b> ${render(i.contract)}</div>` : ""}${i.satisfies.length ? `<div class="carries"><b>Satisfies</b>${reqLines(i.satisfies, known, board)}</div>` : ""}${threadMount(ANCHOR.iface(i.id), i.id)}</div>`
+  return `<div class="iface" data-iface="${escapeHtml(i.id)}"${doc ? phaseAttrs(i, doc) : ""}${stamps.attr("iface", i.id, i)}><div class="ihead"><span class="rid">${escapeHtml(i.id)}</span> <span class="ikind">${escapeHtml(i.kind)}</span> <span class="ilang">${escapeHtml(i.lang)}</span></div><pre class="isig"><code>${lines.join("\n")}</code></pre>${i.contract ? `<div class="icontract"><b>Contract:</b> ${render(i.contract)}</div>` : ""}${i.satisfies.length ? `<div class="carries"><b>Satisfies</b>${reqLines(i.satisfies, known, board)}</div>` : ""}${i.links?.length ? `<div class="ilinks"><b>Links</b>${linksHtml(i.links)}</div>` : ""}${threadMount(ANCHOR.iface(i.id), i.id)}</div>`
 }
 
 /** Components in reading order: each system, then its containers, each followed by its components. */
@@ -203,17 +272,18 @@ export function buildArchitectureWith(src: string, opts: ArchitectureOptions): {
   const board = reqs && /^https?:\/\/(127\.0\.0\.1|localhost)(:\d+)?\//.test(doc.frontmatter["requirements-board"] ?? "") ? doc.frontmatter["requirements-board"] : undefined
   // a requirement id the requirements source does not have is a typo the matrix would hide
   if (known) for (const x of [...doc.components, ...doc.adrs, ...doc.interfaces]) for (const r of x.satisfies) if (!known.has(r)) throw new ArchitectureError(`${x.id}: satisfies ${r}, which is not in ${reqs!.path}`)
-  const t = resolveTheme(opts.out, { themeFile: opts.themeFile })
+  const t = resolveTheme(opts.out, { themeFile: opts.themeFile, lang: doc.lang })
   const theme = opts.public && isAbsolute(t.source) ? { ...t, source: basename(t.source) } : t
   const key = `brainstorm:${basename(opts.out)}`
   const title = doc.title.replace(/[*_`]/g, "")
   // a thread answer is drawn by threads.js from the model, so its stamp rides in the model, not in an attribute
   const keyed = Object.entries(doc.threads).map(([anchor, list]) => [anchor, list.map((x) => ({ ...x, nk: stamps.key("thread", `${anchor}/${x.id}`, x) }))] as const)
-  const model = { title, adrs: doc.adrs.map((a) => ({ id: a.id, title: a.title, options: a.options.map((o) => o.pick), lean: a.lean, picked: a.picked })), components: doc.components.map((c) => ({ id: c.id, name: c.name, level: c.level, parent: c.parent })), interfaces: doc.interfaces.map((i) => ({ id: i.id, component: i.component, kind: i.kind })), answers: {} as Record<string, unknown> }
+  const model = { title, adrs: doc.adrs.map((a) => ({ id: a.id, title: a.title, options: a.options.map((o) => o.pick), lean: a.lean, picked: a.picked })), components: doc.components.map((c) => ({ id: c.id, name: c.name, level: c.level, parent: c.parent, kind: c.kind, tech: c.tech })), interfaces: doc.interfaces.map((i) => ({ id: i.id, component: i.component, kind: i.kind })), relations: doc.relations.map((r) => ({ from: r.from, to: r.to, says: r.says })), answers: {} as Record<string, unknown> }
   // comments pinned on any part of the page, on unless the source says `pins: off` (#232)
   const pins = pinsMarkup(pinsOn(doc.frontmatter))
-  const css = readFileSync(join(HERE, "../shared/tokens.css"), "utf8") + readFileSync(join(HERE, "../shared/spec.css"), "utf8") + readFileSync(join(HERE, "../shared/lifecycle.css"), "utf8") + readFileSync(join(HERE, "../shared/threads.css"), "utf8") + readFileSync(join(HERE, "maps.css"), "utf8") + pins.css + readFileSync(join(HERE, "architecture.css"), "utf8") + readFileSync(join(HERE, "../shared/newmarks.css"), "utf8")
-  const js = readFileSync(join(HERE, "architecture.js"), "utf8")
+  const css = readFileSync(join(HERE, "../shared/tokens.css"), "utf8") + readFileSync(join(HERE, "../shared/spec.css"), "utf8") + readFileSync(join(HERE, "../shared/lifecycle.css"), "utf8") + readFileSync(join(HERE, "../shared/threads.css"), "utf8") + readFileSync(join(HERE, "maps.css"), "utf8") + pins.css + readFileSync(join(HERE, "architecture.css"), "utf8") + readFileSync(join(HERE, "../shared/newmarks.css"), "utf8") + readFileSync(join(HERE, "../shared/picker.css"), "utf8")
+  // the entry points' runtime ships only with a page that marks one, so a page without stays as it was
+  const js = entryRuntime(readFileSync(join(HERE, "architecture.js"), "utf8"), doc.components.some((c) => c.entry))
   const panelJs = readFileSync(join(HERE, "../shared/panel.js"), "utf8")
   const mapsJs = readFileSync(join(HERE, "maps.js"), "utf8")
   const threadsJs = readFileSync(join(HERE, "../shared/threads.js"), "utf8")
@@ -222,42 +292,56 @@ export function buildArchitectureWith(src: string, opts: ArchitectureOptions): {
   const lc = lifecycleOf(doc.frontmatter, { sourcePath: opts.sourcePath, out: opts.out })
   // a diagram sits where it explains: the context opens the page, the containers
   // open the Specification, each container's components open its own section
-  const { context, containerFigs, componentFig, fig } = drawMaps(doc, opts.noDiagrams ?? false)
+  const { context, containerFigs, componentFig, fig, store, bar } = drawMaps({ ...doc, changeLabels: changeLabelsOf(doc.frontmatter) }, opts.noDiagrams ?? false, { lang: doc.lang })
   const prose = doc.sections.filter((s) => s.parts.some((p) => p.kind === "markdown" || p.kind === "mermaid"))
   const sectionProse = (s: (typeof doc.sections)[number]) => s.parts.map((p) => (p.kind === "markdown" ? `<div class="prose">${render(p.text)}</div>` : p.kind === "mermaid" ? `<div class="prose">${render("```mermaid\n" + p.source + "\n```")}</div>` : "")).join("")
+  // a board with no decision to settle shows no Decisions part, and one with nothing to trace shows no Traceability tab
+  // (a named requirements source keeps it): a board that explores an app has neither to offer
+  const hasAdrs = doc.adrs.length > 0
+  const hasTrace = hasAdrs || !!doc.frontmatter.requirements
   // the rail counts progress, not what is left (pm#90): ok once every decision is decided, warn while any is open
   const decided = doc.adrs.filter((a) => a.picked !== undefined).length
   const progress = doc.adrs.length ? ` <b class="prog ${decided === doc.adrs.length ? "ok" : "warn"}" id="adrProg"><span id="decN">${decided}</span>/${doc.adrs.length} ${doc.lang === "fr" ? "tranchées" : "decided"}</b>` : ""
   const gaps = reqs ? reqs.requirements.filter((r) => r.status !== "rejected" && ![...doc.components, ...doc.adrs].some((x) => x.satisfies.includes(r.id))).length : null
-  const toc = [
-    { id: "context", label: "Context" },
-    { id: "decisions", label: `Decisions${progress}` },
-    { id: "specification", label: `Specification <b>${doc.components.length}</b>` },
-    ...containerFigs.map((d) => ({ id: `map-${d.id}`, label: d.title, sub: true })),
-    ...[...componentFig.values()].map((d) => ({ id: `map-${d.id}`, label: d.title, sub: true })),
-    ...prose.map((s) => ({ id: s.id, label: inline(s.title) })),
-    { id: "anything-else", label: "Anything else" },
-  ]
-  const traceLink = `<a href="#trace" data-view-link="trace" class="tracelink">Traceability${gaps === null ? "" : ` <b>${gaps} gap${gaps === 1 ? "" : "s"}</b>`}</a>`
+  // `order:` in the frontmatter sets the section order; without it the order is the fixed one (context, decisions,
+  // specification, then every prose section). A part the key leaves out follows, in that fixed order.
+  const order = sectionOrder(doc.frontmatter.order)
+  const tocParts: Record<SectionKey, { id: string; label: string; sub?: boolean }[]> = {
+    context: [{ id: "context", label: "Context" }],
+    decisions: hasAdrs ? [{ id: "decisions", label: `Decisions${progress}` }] : [],
+    specification: [
+      { id: "specification", label: `Specification <b>${doc.components.length}</b>` },
+      ...containerFigs.map((d) => ({ id: `map-${d.id}`, label: d.title, sub: true })),
+      ...[...componentFig.values()].map((d) => ({ id: `map-${d.id}`, label: d.title, sub: true })),
+    ],
+    prose: prose.map((s) => ({ id: s.id, label: inline(s.title) })),
+  }
+  const toc = [...order.flatMap((k) => tocParts[k]), { id: "anything-else", label: "Anything else" }]
+  const traceLink = !hasTrace ? "" : `<a href="#trace" data-view-link="trace" class="tracelink">Traceability${gaps === null ? "" : ` <b>${gaps} gap${gaps === 1 ? "" : "s"}</b>`}</a>`
   const intro = doc.intro.map((p) => (p.kind === "markdown" ? `<div class="prose">${render(p.text)}</div>` : "")).join("\n")
+  const blocks: Record<SectionKey, string> = {
+    context: `<section id="context"><h2>Context</h2>${fig(context)}</section>`,
+    decisions: !hasAdrs ? "" : `<section id="decisions"><h2>Decisions</h2><p class="lede">${doc.adrs.length > 0 && doc.adrs.every((a) => a.picked !== undefined) ? (doc.lang === "fr" ? "Toutes les décisions sont tranchées : ouvre-en une pour lire l'option retenue." : "Every decision is settled: open one to read the option chosen.") : "Pick one option per decision; my lean is starred. Nothing below is decided until you pick, and your picks and notes leave with copy my answers or Send."}</p>${doc.adrs.length ? adrCards(doc, known, board) : `<p class="later">No decision in the source.</p>`}</section>`,
+    specification: `<section id="specification"><h2>Specification</h2><p class="lede">Every component, read top to bottom. A box on a diagram or a component's name opens its spec beside the page; ⤢ zoom opens a diagram in the viewer.</p>${bar ? bar.replace('class="phbar"', 'class="phbar specbar"') : ""}${containerFigs.map(fig).join("\n")}${treeOrder(doc).map((c) => `<section class="spec lv-${c.level}" id="c-${escapeHtml(c.id)}" data-spec="${escapeHtml(c.id)}"${phaseAttrs(c, doc)}${stamps.attr("component", c.id, c)}>${specHtml(c, doc, opts, known, board)}${fig(componentFig.get(c.id) ?? null)}</section>`).join("\n")}</section>
+${annexeHtml(doc, opts)}`,
+    prose: `${prose.map((s) => `<section class="sect" id="${s.id}"><h2>${inline(s.title)}</h2>${sectionProse(s)}</section>`).join("\n")}`,
+  }
   const body = `
 <div id="arch">
-<section id="context"><h2>Context</h2>${fig(context)}</section>
-<section id="decisions"><h2>Decisions</h2><p class="lede">Pick one option per decision; my lean is starred. Nothing below is decided until you pick, and your picks and notes leave with copy my answers or Send.</p>${doc.adrs.length ? doc.adrs.map((a) => adrCard(a, doc, known, board)).join("\n") : `<p class="later">No decision in the source.</p>`}</section>
-<section id="specification"><h2>Specification</h2><p class="lede">Every component, read top to bottom. A box on a diagram or a component's name opens its spec beside the page; ⤢ zoom opens a diagram in the viewer.</p>${containerFigs.map(fig).join("\n")}${treeOrder(doc).map((c) => `<section class="spec lv-${c.level}" id="c-${escapeHtml(c.id)}" data-spec="${escapeHtml(c.id)}"${stamps.attr("component", c.id, c)}>${specHtml(c, doc, opts, known, board)}${fig(componentFig.get(c.id) ?? null)}</section>`).join("\n")}</section>
-${annexeHtml(doc, opts)}
-${prose.map((s) => `<section class="sect" id="${s.id}"><h2>${inline(s.title)}</h2>${sectionProse(s)}</section>`).join("\n")}
+${order.map((k) => blocks[k]).join("\n")}
 </div>
-<section id="trace" hidden><h2>Traceability</h2>${matrixHtml(doc, reqs)}</section>`
+${hasTrace ? `<section id="trace" hidden><h2>Traceability</h2>${matrixHtml(doc, reqs)}</section>` : ""}`
   const stats = `${LEVELS.map((l) => `<div class="row"><span>${l}s</span><b>${doc.components.filter((c) => c.level === l).length}</b></div>`).join("")}<div class="row"><span>relations</span><b>${doc.relations.length}</b></div>`
-  const manifest = stamps.diff(opts.since)
+  // the `chantier` rides in the manifest as it does for every board (`chantier.ts`)
+  const chantier = chantierIn(src)
+  const manifest = { ...stamps.diff(opts.since, doc.lang), ...(chantier ? { chantier } : {}) }
   const fresh = new Set(manifest.stamped)
   model.answers = Object.fromEntries(keyed.map(([anchor, list]) => [anchor, list.map((x) => (fresh.has(x.nk) ? { ...x, nv: manifest.elements[x.nk] } : x))]))
   return { manifest, html: stampHtml(`<!doctype html>
 <html lang="${doc.lang}">
 <head>
 <meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="viewport" content="width=device-width, initial-scale=1">${chantierMeta(src)}
 <title>${escapeHtml(title)}</title>
 <!-- template: architecture · theme: ${escapeHtml(theme.source)} · source: ${escapeHtml(opts.source)} -->
 ${iconLink(resolveIcon(opts.out, { iconFile: opts.iconFile }), opts.public)}
@@ -269,10 +353,10 @@ ${VIEWER_CSS}
 ${CODELINK_CSS}
 </style>
 </head>
-<body class="architecture">
-<nav class="bar"><button type="button" class="name" data-top title="back to the top">${escapeHtml(title)}</button><span class="views" role="tablist"><button type="button" class="on" data-view="arch" title="context, decisions and the specification (t)">Architecture</button><button type="button" data-view="trace" title="what carries each requirement (g)">Traceability</button></span><span class="sp"></span><span id="saved"></span>${pins.button}<button class="btn" id="reset" type="button">reset</button><button class="btn" id="copyAll" type="button" title="Ctrl+Shift+Enter">copy my answers</button></nav>
+<body class="architecture" data-lang="${doc.lang}">
+<nav class="bar"><button type="button" class="name" data-top title="back to the top">${escapeHtml(title)}</button><button class="btn" id="find" type="button" title="find a component, an interface or a relation, and go to it on the map (Ctrl+P; Ctrl+K too where there is no Claude drawer)" aria-label="find on the map">${doc.lang === "fr" ? "chercher" : "find"}<kbd>Ctrl P</kbd></button>${hasTrace ? `<span class="views" role="tablist"><button type="button" class="on" data-view="arch" title="context, decisions and the specification (t)">Architecture</button><button type="button" data-view="trace" title="what carries each requirement (g)">Traceability</button></span>` : ""}<span class="sp"></span><span id="saved"></span>${pins.button}<button class="btn" id="reset" type="button">reset</button><button class="btn" id="copyAll" type="button" title="Ctrl+Shift+Enter">copy my answers</button></nav>
 <div class="rwrap">
-<aside class="rail"><nav>${toc.map((x) => `<a href="#${x.id}"${"sub" in x ? ` class="sub"` : ""}>${x.label}</a>`).join("")}${traceLink}</nav><div class="stats">${stats}</div><p class="hint">Pick on each decision card and add a note; 💬 thread on a decision, a component or an interface discusses it with Claude; the matrix shows what carries each requirement; a component name, a matrix column or a box on the map opens its spec beside the page. <kbd>t</kbd> and <kbd>g</kbd> switch between the architecture and the traceability tab, <kbd>Esc</kbd> closes the panel. <kbd>c</kbd> then a click comments on a decision, a box on a map, a spec field, a signature or a paragraph.</p></aside>
+<aside class="rail"><nav>${toc.map((x) => `<a href="#${x.id}"${"sub" in x ? ` class="sub"` : ""}>${x.label}</a>`).join("")}${traceLink}</nav><div class="stats">${stats}</div>${hasAdrs ? `<p class="hint">Pick on each decision card and add a note; 💬 thread on a decision, a component or an interface discusses it with Claude; the matrix shows what carries each requirement; a component name, a matrix column or a box on the map opens its spec beside the page. <kbd>t</kbd> and <kbd>g</kbd> switch between the architecture and the traceability tab, <kbd>Esc</kbd> closes the panel. <kbd>c</kbd> then a click comments on a decision, a box on a map, a spec field, a signature or a paragraph.</p>` : `<p class="hint">💬 thread on a component or an interface discusses it with Claude;${hasTrace ? " the matrix shows what carries each requirement;" : ""} a component name${hasTrace ? ", a matrix column" : ""} or a box on the map opens its spec beside the page. ${hasTrace ? "<kbd>t</kbd> and <kbd>g</kbd> switch between the architecture and the traceability tab, " : ""}<kbd>Esc</kbd> closes the panel. <kbd>c</kbd> then a click comments on a box on a map, a spec field, a signature or a paragraph.</p>`}</aside>
 <main>
 <header>${lc ? lifecycleHtml(lc) : ""}<div class="kicker">Architecture</div><h1>${inline(doc.title)}</h1>${linked(intro)}</header>
 ${linked(body)}
@@ -282,14 +366,17 @@ ${linked(body)}
 </main>
 <aside class="panel" id="panel" hidden aria-live="polite"></aside>
 </div>
+${store}
 ${viewerHtml("btn")}
 ${pins.body}
 <div class="toast" id="toast"></div>
 ${ERRS_HTML}
 <script>${ERRS_SCRIPT}window.BRAINSTORM_KEY=${scriptJson(key)};window.ARCH_MODEL=${scriptJson(model)};${opts.drawer === false ? "window.BRAINSTORM_DRAWER=false;" : ""}</script>
-<script>
+${MDCLIENT_TAG}<script>
 ${SHARED_JS}
 ${panelJs.replaceAll("</script", "\\x3C/script")}
+${readFileSync(join(HERE, "../shared/fuzzy.js"), "utf8").replaceAll("</script", "\\x3C/script")}
+${readFileSync(join(HERE, "../shared/picker.js"), "utf8").replaceAll("</script", "\\x3C/script")}
 ${lifecycleJs.replaceAll("</script", "\\x3C/script")}
 ${mapsJs.replaceAll("</script", "\\x3C/script")}
 ${threadsJs.replaceAll("</script", "\\x3C/script")}

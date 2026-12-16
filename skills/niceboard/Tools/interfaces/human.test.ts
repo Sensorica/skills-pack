@@ -100,6 +100,15 @@ describe("each file leads with its human view; the code is for agents", () => {
     expect(t.$(".human .hprose strong").textContent).toBe("refuses")
     expect(t.$(".codebox").open).toBe(false)
   })
+  test("every human table scrolls inside its own wrapper, so a wide one never widens the column", () => {
+    const t = open()
+    t.openFile("ui/src/lib/server/enforce.ts")
+    expect(t.$(".human .hprose .tscroll > table")).not.toBeNull()
+    t.openFile("ui/policy.schema.json")
+    expect(t.$(".human .htable .tscroll > table")).not.toBeNull()
+    const css = t.$$("style").map((s: any) => s.textContent).join("\n")
+    expect(css).toMatch(/\.tscroll\s*\{[^}]*overflow-x:\s*auto/)
+  })
   test("a file with no human view shows no human section and its code open", () => {
     const t = open()
     t.openFile("ui/src/lib/server/raw.ts")

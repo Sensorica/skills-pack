@@ -4,7 +4,8 @@ import { tmpdir } from "node:os"
 import { join } from "node:path"
 import { BoardError } from "../Board.ts"
 import { ArchitectureError, buildArchitecture, buildArchitectureWith, isArchitectureSource, parseArchitecture } from "./Architecture.ts"
-import { containerDiagram, contextDiagram, diagramsOf } from "./diagrams.ts"
+import { componentDiagram, containerDiagram, contextDiagram, diagramsOf } from "./diagrams.ts"
+import { drawMaps } from "./maps.ts"
 import { drawnCounts, survivingMermaidColours } from "../shared/mermaidColours.ts"
 
 const FIXTURE = readFileSync(join(import.meta.dir, "fixtures/sample.md"), "utf8")
@@ -98,6 +99,57 @@ describe("the diagrams are generated from the blocks", () => {
     expect(c.boundary).toBe(true)
   })
 
+  // a neighbour drawn outside a boundary is the real box, so it opens what the box holds, not nothing
+  const NEIGHBOURS = src(
+    [
+      SYS,
+      "- id: ext\n  name: Partner\n  level: system\n  kind: external",
+      "- id: partnerapi\n  name: Partner API\n  level: container\n  parent: ext\n  kind: service",
+      "- id: pcore\n  name: Partner core\n  level: component\n  parent: partnerapi\n  kind: module",
+      "- id: web\n  name: Web\n  level: container\n  parent: app\n  kind: service",
+      "- id: relationlib\n  name: relationlib\n  level: container\n  parent: app\n  kind: module",
+      "- id: guard\n  name: Guard\n  level: component\n  parent: web\n  kind: module",
+      "- id: rl1\n  name: Relation store\n  level: component\n  parent: relationlib\n  kind: module",
+      "- id: plain\n  name: Plain\n  level: container\n  parent: app\n  kind: store",
+    ].join("\n"),
+    "- from: guard\n  to: relationlib\n  says: calls\n- from: guard\n  to: plain\n  says: reads\n- from: web\n  to: partnerapi\n  says: sends",
+  )
+
+  test("components: a container drawn outside the boundary opens its own components, one with none stays plain", () => {
+    const n = parseArchitecture(NEIGHBOURS)
+    const c = componentDiagram(n, "web")!
+    expect(c.nodes).toContain("relationlib")
+    expect(c.drill).toEqual({ relationlib: "components-relationlib" })
+    expect(diagramsOf(n).map((x) => x.id)).toContain("components-relationlib")
+    expect(componentDiagram(n, "relationlib")!.nodes).toContain("rl1")
+  })
+
+  test("containers: a system drawn outside the boundary opens its containers", () => {
+    const n = parseArchitecture(NEIGHBOURS)
+    const c = containerDiagram(n, "app")!
+    expect(c.nodes).toContain("ext")
+    expect(c.drill.ext).toBe("containers-ext")
+    expect(c.drill.web).toBe("components-web")
+    expect(diagramsOf(n).map((x) => x.id)).toContain("containers-ext")
+  })
+
+  test("a component that reads its own container does not make that container open the diagram you are on", () => {
+    const n = parseArchitecture(src([SYS, "- id: web\n  name: Web\n  level: container\n  parent: app\n  kind: service", "- id: guard\n  name: Guard\n  level: component\n  parent: web\n  kind: module"].join("\n"), "- from: guard\n  to: web\n  says: reads config"))
+    const c = componentDiagram(n, "web")!
+    expect(c.nodes).toContain("web")
+    expect(c.drill).toEqual({})
+  })
+
+  test("every drill target is a diagram that exists, and going back lands on the structural parent, not on the neighbour that linked to it", () => {
+    const n = parseArchitecture(NEIGHBOURS)
+    const ids = new Set(diagramsOf(n).map((x) => x.id))
+    for (const x of diagramsOf(n)) for (const t of Object.values(x.drill)) expect(ids.has(t)).toBe(true)
+    // each level's slot data rides on its one drawing in the level store, which every map's slots are made from
+    const html = drawMaps(n, true).store
+    expect(html).toMatch(/data-lvl="components-relationlib"[^>]*data-parent="containers-app"/)
+    expect(html).toMatch(/data-lvl="containers-ext"[^>]*data-parent="context"/)
+  })
+
   test("every relation is drawn on some diagram, and every component is either drawn or held by one that is", () => {
     const all = diagramsOf(d)
     const drawn = new Set(all.flatMap((x) => x.nodes))
@@ -122,9 +174,17 @@ async function runPage(html: string, extra: PageOpts | ((w: any) => void) = {}) 
   const w = new Window({ url: o.url ?? "http://localhost/page.html?ephemeral" }) as any
   o.pre?.(w)
   w.document.write(html.replace(/<script[\s\S]*?<\/script>/g, ""))
-  for (const pre of [...w.document.querySelectorAll(".fig pre.m-src")]) {
+  // a map's levels are drawn once, in the level store's templates (maps.ts levelStore), and copied into a map's slot
+  // when it shows them: the stand-in goes where the drawing is, the page's prose figures and every stored level
+  const stored = [...w.document.querySelectorAll("template.lvlsrc")].flatMap((t: any) => [...t.content.querySelectorAll(".fig pre.m-src")])
+  for (const pre of [...w.document.querySelectorAll(".fig pre.m-src"), ...stored]) {
     const ids = [...pre.textContent.matchAll(/^\s+([A-Za-z][A-Za-z0-9_]*)[\[(]/gm)].map((m: any) => m[1])
-    pre.outerHTML = `<div class="m-light"><svg>${ids.map((id: string, i: number) => `<g id="bsvg-1-default-flowchart-${id}-${i}"><rect></rect></g>`).join("")}</svg></div>`
+    // Board.ts draws a figure light and dark, or leaves it as source: never one theme copy alone, which the runtime
+    // would put to sleep on a page of the other theme, taking the stand-in out of the page with it; and under the
+    // ids Board.ts gives them, bsvg-<figure>-<theme>-, which a level copied into a slot rewrites
+    const n = pre.closest(".fig")?.dataset.fig ?? "1"
+    const svg = (t: string) => `<svg>${ids.map((id: string, i: number) => `<g id="bsvg-${n}-${t}-flowchart-${id}-${i}"><rect></rect></g>`).join("")}</svg>`
+    pre.outerHTML = `<div class="m-light">${svg("default")}</div><div class="m-dark">${svg("dark")}</div>`
   }
   const G = ["window", "document", "location", "localStorage", "history", "getComputedStyle", "addEventListener", "navigator", "CSS"]
   for (const code of [...html.matchAll(/<script>\n?([\s\S]*?)<\/script>/g)].map((m) => m[1]!)) new Function(...G, code)(w, w.document, w.location, w.localStorage, w.history, w.getComputedStyle.bind(w), w.addEventListener.bind(w), w.navigator, { escape: (x: string) => x })
@@ -394,6 +454,8 @@ describe("each diagram is a navigable C4 map", () => {
     const w = await page()
     const lg = [...map(w).querySelectorAll('.lvl[data-lvl="context"] .legend .lg:not(.hint)')].map((x: any) => x.textContent.trim())
     expect(lg).toEqual(["Person", "Service"])
+    // a level's slot is filled from the level store when the map first shows it (maps.js fill): walk to it to read it
+    map(w).querySelector('g[id$="-flowchart-app-1"]').dispatchEvent(new w.MouseEvent("dblclick", { bubbles: true }))
     expect(map(w).querySelector('.lvl[data-lvl="containers-app"] .legend').textContent).toContain("Boundary")
   })
 })
@@ -413,6 +475,43 @@ describe("the C4 colours travel inside each SVG (pm#77)", () => {
       expect(svg).toContain(`#${id} g.sel :is(path,rect,circle,polygon,ellipse):not(.drillb *){`)
     }
   }, 60000)
+})
+
+// Reported by the user on 2026-11-16: a highlighted box showed a square frame. The glow of a
+// ringed box was a CSS drop-shadow() on its <g>, and the browser clips a CSS filter on an SVG element to a box a few
+// pixels wider than the element, so the halo ended in a rectangle. An SVG filter states its own region.
+describe("a ringed box glows without a clipped frame", () => {
+  const svgs = () => [...buildArchitecture(FIXTURE, { out: join(tmpdir(), "glow.html"), source: "arch.md" }).matchAll(/<svg id="([^"]+)"[\s\S]*?<\/svg>/g)]
+
+  test("each SVG defines its own glow filter, with a region wider than the glow on every side, and a ringed box uses it", () => {
+    const all = svgs()
+    expect(all.length > 0).toBe(true)
+    for (const [svg, id] of all) {
+      const tag = new RegExp(`<filter id="${id}-glow"([^>]*)>`).exec(svg)
+      expect(tag, `${id} has no glow filter`).not.toBeNull()
+      const pct = (name: string) => parseFloat(new RegExp(`\\s${name}="(-?[\\d.]+)%"`).exec(tag![1]!)![1]!)
+      expect(pct("x")).toBeLessThanOrEqual(-30)
+      expect(pct("y")).toBeLessThanOrEqual(-60)
+      expect(pct("width")).toBeGreaterThanOrEqual(160)
+      expect(pct("height")).toBeGreaterThanOrEqual(220)
+      expect(svg).toContain(`#${id} g.sel{filter:url(#${id}-glow)}`)
+    }
+  }, 60000)
+
+  test("the pulse swaps to a wider filter of the same SVG, so its peak is not clipped either", () => {
+    for (const [svg, id] of svgs()) {
+      expect(svg).toContain(`<filter id="${id}-glowpeak"`)
+      expect(svg).toContain(`@keyframes selpulse-${id}{50%{filter:url(#${id}-glowpeak)}}`)
+      expect(svg).toContain(`#${id} g.sel{animation:selpulse-${id} 1.2s ease-out 2}`)
+    }
+  }, 60000)
+
+  test("the page stylesheet no longer glows a ringed box with a CSS drop-shadow", () => {
+    const css = readFileSync(join(import.meta.dir, "maps.css"), "utf8")
+    expect(/g\.sel\s*\{[^}]*drop-shadow/.test(css), "a g.sel rule still holds a drop-shadow").toBe(false)
+    expect(css.includes("@keyframes selpulse{"), "the global selpulse keyframes are still there").toBe(false)
+    expect(/\.fig svg\{[^}]*overflow:visible/.test(css), "the drawing's SVG clips its own overflow, so a glow near its edge is cut by the viewBox").toBe(true)
+  })
 })
 
 // pm#78, pm#79: the full-page view is the same map, not a copy of its picture
@@ -1114,6 +1213,21 @@ describe("new badges after a rebuild (#225)", () => {
     expect(stamped(buildArchitectureWith(FIXTURE, { ...opts, since: first }).html)).toEqual([])
   })
 
+  // #722: the requirements twin of this test pins its wiring; this one pins `doc.lang` reaching `stamps.diff` here
+  test("a lang-only rebuild with every element reworded stamps nothing, and a later change is stamped again", () => {
+    const en = (s: string) => s.replace("template: architecture", "template: architecture\nlang: en")
+    const fr = (s: string) => s.replace("template: architecture", "template: architecture\nlang: fr")
+    const first = buildArchitectureWith(en(FIXTURE), opts).manifest
+    expect(first.lang).toBe("en")
+    const translated = buildArchitectureWith(fr(CHANGED), { ...opts, since: first })
+    expect(Object.keys(translated.manifest.elements).filter((k) => translated.manifest.elements[k] !== first.elements[k]).length).toBeGreaterThan(0)
+    expect(stamped(translated.html)).toEqual([])
+    expect(translated.manifest.stamped).toEqual([])
+    expect(translated.manifest.lang).toBe("fr")
+    const added = fr(CHANGED).replace("- id: guard\n", "- id: cache\n  name: Cache\n  level: container\n  parent: app\n  kind: store\n- id: guard\n")
+    expect(stamped(buildArchitectureWith(added, { ...opts, since: translated.manifest }).html)).toEqual(["component/cache"])
+  })
+
   test("the page badges each stamped element outside the panel, in its language", async () => {
     const fr = (s: string) => s.replace("template: architecture", "template: architecture\nlang: fr")
     const first = buildArchitectureWith(fr(FIXTURE), opts).manifest
@@ -1203,7 +1317,7 @@ describe("what the design changes, and threads (#235)", () => {
 
   test("the legend names each status a level draws, the filter shows only where a change is drawn, the spec says it in words", () => {
     const html = buildArchitecture(CHANGES, { out: join(tmpdir(), "chg.html"), source: "chg.md", noDiagrams: true })
-    const lvl = /<div class="lvl" data-lvl="containers-app"[\s\S]*?<\/div><\/div>(?=\n|<)/.exec(html)?.[0] ?? html
+    const lvl = /<template class="lvlsrc" data-of="containers-app"[\s\S]*?<\/template>/.exec(html)?.[0] ?? html
     for (const w of ["New in this design", "Modified by this design", "Removed by this design"]) expect(lvl).toContain(w)
     expect(html).toContain('data-show="now"')
     const spec = (id: string) => /<section class="spec[^"]*" id="c-[^"]+" data-spec="([^"]+)"[\s\S]*?<\/section>/g
@@ -1306,5 +1420,238 @@ describe("what the design changes, and threads (#235)", () => {
     const page = w.document.querySelector('#c-cache .thr-mount[data-anchor="c:cache"]')
     expect(page.hidden).toBe(false)
     expect(page.querySelector(".thr-ans").textContent).toContain("five minutes")
+  })
+})
+
+// the user, 2026-11-15 20:10 and 20:12: the architecture diagrams show their entry points, and a button rings them
+describe("entry points", () => {
+  const ENTRY = FIXTURE.replace("  kind: person\n", "  kind: person\n  entry: adoptant\n").replace("  tech: SvelteKit\n", "  tech: SvelteKit\n  entry: true\n")
+  const build = (f: string, name: string) => buildArchitecture(f, { out: join(tmpdir(), name), source: "arch.md", noDiagrams: true })
+
+  test("entry is true or a short text naming who enters there; any other value fails the build with block, line and field", () => {
+    const d = parseArchitecture(ENTRY)
+    expect(Object.fromEntries(d.components.map((c) => [c.id, c.entry ?? null]))).toEqual({ user: "adoptant", app: null, web: true, db: null, guard: null })
+    expect(parseArchitecture(src(SYS + "\n  entry: false")).components[0]!.entry).toBeUndefined()
+    expect(() => parseArchitecture(src(SYS + "\n  entry: 3"))).toThrow(ArchitectureError)
+    expect(() => parseArchitecture(src(SYS + "\n  entry: 3"))).toThrow(/board-components at line \d+: app: entry must be true or a short text naming who enters there/)
+    expect(() => parseArchitecture(src(SYS + "\n  entry: [a]"))).toThrow(/app: entry must be/)
+  })
+
+  test("an entry box carries ▶ before its name on every level that draws it", () => {
+    const d = parseArchitecture(ENTRY)
+    expect(contextDiagram(d).source).toContain(`user(["<b>▶ User</b>`)
+    expect(containerDiagram(d, "app")!.source).toContain(`web["<b>▶ Web server</b>`)
+    expect(containerDiagram(d, "app")!.source).not.toContain("▶ Database")
+  })
+
+  test("the button sits in every map's head beside the change switch, in the page's language, naming every entry point", async () => {
+    const w = await runPage(build(ENTRY, "entry.html"))
+    const maps = [...w.document.querySelectorAll("section[data-map]")]
+    expect(maps.length).toBeGreaterThan(1)
+    for (const m of maps) {
+      const b = m.querySelector(".maphead > [data-entry]")
+      expect(b.textContent).toBe("▶ entry points")
+      expect(b.dataset.entry).toBe("user,web")
+      expect(b.nextElementSibling.classList.contains("mapctl")).toBe(true)
+    }
+    const fr = await runPage(build(ENTRY.replace("template: architecture", "template: architecture\nlang: fr"), "entry-fr.html"))
+    expect(fr.document.querySelector("[data-entry]").textContent).toBe("▶ points d'entrée")
+  })
+
+  test("the spec of an entry point says so, with who enters there when the source names it", () => {
+    const html = build(ENTRY, "entry-spec.html")
+    expect(html).toContain(`<dt>Entry point</dt><dd class="entryline">▶ the system is entered here: adoptant</dd>`)
+    expect(html).toContain(`<dt>Entry point</dt><dd class="entryline">▶ the system is entered here</dd>`)
+    expect(html.match(/<dt>Entry point<\/dt>/g)).toHaveLength(2)
+  })
+
+  test("a click rings every entry point through ⊙, a second clears them, opening a component lets the button go", async () => {
+    const w = await runPage(build(ENTRY, "entry-ring.html"))
+    const sel = () => [...w.document.querySelectorAll("svg g.sel")].map((g: any) => /-flowchart-(\w+)-\d+$/.exec(g.id)![1]).filter((x, i, a) => a.indexOf(x) === i).sort()
+    const btn = () => w.document.querySelector("#context [data-entry]")
+    btn().click()
+    expect(w.document.getElementById("toast").textContent).toMatch(/^Ringed [12] of 2 on /)
+    expect(sel().length).toBeGreaterThan(0)
+    expect(sel().every((x: string) => ["user", "web"].includes(x))).toBe(true)
+    for (const b of w.document.querySelectorAll("[data-entry]")) { expect(b.classList.contains("on")).toBe(true); expect(b.getAttribute("aria-pressed")).toBe("true") }
+    btn().click()
+    expect(sel()).toEqual([])
+    expect(btn().getAttribute("aria-pressed")).toBe("false")
+    btn().click()
+    w.document.querySelector('#AD1 [data-open="db"]').click()
+    expect(btn().getAttribute("aria-pressed")).toBe("false")
+    expect(sel()).toEqual(["db"])
+  })
+
+  test("a page with no entry point draws no button, no marker, no spec line and ships no entry runtime", () => {
+    const html = build(FIXTURE, "no-entry.html")
+    for (const s of ["data-entry", "entry points", "Entry point", "▶ ", "entryOn"]) expect(html).not.toContain(s)
+    for (const d of diagramsOf(parseArchitecture(FIXTURE))) expect(d.source).not.toContain("▶")
+    // the runtime block is cut whole: the code on either side of it stays as it was
+    const { entryRuntime } = require("./Architecture.ts") as typeof import("./Architecture.ts")
+    const js = readFileSync(join(import.meta.dir, "architecture.js"), "utf8")
+    expect(entryRuntime(js, true)).toBe(js)
+    const cut = entryRuntime(js, false)
+    expect(cut).not.toContain("entry points")
+    expect(js.length - cut.length).toBe(/^[ \t]*\/\* entry points: \*\/\n[\s\S]*?^[ \t]*\/\* :entry points \*\/\n/m.exec(js)![0].length)
+  })
+})
+
+describe("a board renames a change status's visible label (change-new, change-modified, change-removed)", () => {
+  const CHANGES = readFileSync(join(import.meta.dir, "fixtures/changes.md"), "utf8")
+  const planned = CHANGES.replace("template: architecture\n", "template: architecture\nchange-new: planified\n")
+  const build = (s: string, name: string) => buildArchitecture(s, { out: join(tmpdir(), name), source: "labels.md", noDiagrams: true })
+
+  test("unset keys: the tag, the legend, the chip and the filter say what they always said", () => {
+    const html = build(CHANGES, "labels-default.html")
+    expect(html).toContain("New in this design")
+    expect(html).toContain("nothing new, no marks")
+    expect(html).toContain('<span class="chg ch-new" title="new: this design adds it">new</span>')
+    expect(html).not.toContain("planified")
+    expect(containerDiagram(parseArchitecture(CHANGES), "app")!.source).toContain("<span class='c4ch'>new</span><br/><b>Query cache</b>")
+  })
+
+  test("change-new: planified reads planified in the box tag, the arrow tag, the legend, the filter, the chip and the Change line", () => {
+    const d = parseArchitecture(planned)
+    const { changeLabelsOf } = require("./parse.ts") as typeof import("./parse.ts")
+    const fig = containerDiagram({ ...d, changeLabels: changeLabelsOf(d.frontmatter) }, "app")!
+    expect(fig.source).toContain("<span class='c4ch'>planified</span><br/><b>Query cache</b>")
+    expect(fig.source).toContain(`web -->|"reads through <span class='c4ch'>planified</span>"| cache`)
+    expect(fig.source).not.toContain("c4ch'>new<")
+    // the stored status never moves: the class and the changes list still say new
+    expect(fig.source).toContain("  class cache ch_new")
+    expect(fig.changes).toEqual(["new", "modified", "removed"])
+    const html = build(planned, "labels-planified.html")
+    expect(html).toContain("Planified</span>")
+    expect(html).not.toContain("New in this design")
+    expect(html).toContain("nothing planified, no marks")
+    expect(html).toContain('<span class="chg ch-new" title="planified: this design adds it">planified</span>')
+    expect(html).toContain('<dt>Change</dt><dd class="chgline">planified: this design adds it</dd>')
+    // the other two statuses keep their words
+    expect(html).toContain("Modified by this design")
+    expect(html).toContain('<span class="chg ch-modified" title="modified: this design changes it">modified</span>')
+  })
+
+  test("the drawn map carries the label inside the box (a build with diagrams)", () => {
+    const html = buildArchitecture(planned, { out: join(tmpdir(), "labels-drawn.html"), source: "labels.md" })
+    expect(html).toMatch(/c4ch[^>]*>planified</)
+    expect(html).not.toMatch(/c4ch[^>]*>new</)
+  }, 60000)
+
+  test("all three keys rename, a blank one is ignored, and the label is escaped", () => {
+    const s = CHANGES.replace("template: architecture\n", 'template: architecture\nchange-new: proposed\nchange-modified: "reworked <b>"\nchange-removed: ""\n')
+    const html = build(s, "labels-three.html")
+    expect(html).toContain("Proposed</span>")
+    expect(html).toContain("Reworked &lt;b&gt;</span>")
+    expect(html).toContain("Removed by this design")
+    expect(html).not.toContain("<b>reworked")
+  })
+
+  test("the CodeExplain maps keep their output when no label is given", () => {
+    const m = parseArchitecture(CHANGES)
+    const a = drawMaps({ components: m.components, relations: m.relations }, true)
+    const b = drawMaps({ components: m.components, relations: m.relations, changeLabels: {} }, true)
+    // the figure counters tick on every draw: they are the only difference between two draws of one model
+    const same = (s: string) => s.replace(/nb-f\d+|data-fig="\d+"|~\d+/g, "#")
+    expect(same(a.fig(a.context))).toBe(same(b.fig(b.context)))
+    // each level and its legend is drawn once, in the level store, not in the map that shows it
+    expect(same(a.store)).toBe(same(b.store))
+    expect(a.store).toContain("New in this design")
+  })
+
+  test("the label reaches the level store and the phase layers: each level's legend and box tag, the map's filter", () => {
+    const phased = readFileSync(join(import.meta.dir, "fixtures/phases.md"), "utf8").replace("template: architecture\n", "template: architecture\nchange-new: planified\n")
+    const d = parseArchitecture(phased)
+    const { changeLabelsOf } = require("./parse.ts") as typeof import("./parse.ts")
+    const m = drawMaps({ ...d, changeLabels: changeLabelsOf(d.frontmatter) }, true)
+    // the phase bar still rides on every map, and the stored status still drives the phase marks
+    expect(m.bar).toContain('class="phbar"')
+    const store = m.store
+    expect(store).toContain('<template class="lvlsrc"')
+    expect(store).toContain("Planified</span>")
+    expect(store).not.toContain("New in this design")
+    expect(m.fig(m.context)).toContain("nothing planified, no marks")
+    expect(containerDiagram({ ...d, changeLabels: changeLabelsOf(d.frontmatter) }, "app")!.source).toContain("<span class='c4ch'>planified</span><br/><b>Query cache</b>")
+    const html = build(phased, "labels-phases.html")
+    expect(html).toMatch(/data-spec="cache" data-ph="1" data-pc="new"/)
+    expect(html).toContain('<span class="chg ch-new" title="planified: this design adds it">planified</span>')
+  })
+
+  test("a drawn phased board carries the label inside the stored boxes, beside their phase marks", () => {
+    const phased = readFileSync(join(import.meta.dir, "fixtures/phases.md"), "utf8").replace("template: architecture\n", "template: architecture\nchange-new: planified\n")
+    const html = buildArchitecture(phased, { out: join(tmpdir(), "labels-phases-drawn.html"), source: "labels.md" })
+    const at = html.indexOf('<div class="lvlstore"')
+    expect(at).toBeGreaterThan(-1)
+    const store = html.slice(at, html.indexOf("</template></div>", at))
+    expect(store).toMatch(/c4ch[^>]*>planified</)
+    expect(store).not.toMatch(/c4ch[^>]*>new</)
+    expect(store).toMatch(/data-ph="\d" data-pc="new"/)
+  }, 60000)
+})
+
+describe("a board with no decision to settle drops the decision furniture", () => {
+  const build = (s: string, name: string) => buildArchitecture(s, { out: join(tmpdir(), name), source: "explore.md", noDiagrams: true })
+  const none = src(SYS)
+  const withAdr = FIXTURE
+
+  test("no board-adrs block: no Decisions rail entry or section, no decision hint, no Traceability tab, link or section", () => {
+    const html = build(none, "explore-none.html")
+    for (const s of ['href="#decisions"', 'id="decisions"', "Pick on each decision card", 'data-view="trace"', 'data-view-link="trace"', 'id="trace"', "switch between the architecture and the traceability tab", "class=\"prog "]) expect(html).not.toContain(s)
+    expect(html).toContain('<p class="hint">💬 thread on a component or an interface')
+    expect(html).toContain('href="#specification"')
+  })
+
+  test("the page still runs: the runtime tolerates a missing traceability section", () => {
+    const js = readFileSync(join(import.meta.dir, "architecture.js"), "utf8")
+    expect(js).toContain('var tr = $("#trace")')
+    expect(js).toContain('if (tr) tr.hidden')
+  })
+
+  test("a named requirements source keeps Traceability, with the matrix hint", () => {
+    const html = build(none.replace("template: architecture\n", "template: architecture\nrequirements: docs/none.md\n"), "explore-reqs.html")
+    expect(html).toContain('data-view="trace"')
+    expect(html).toContain('id="trace"')
+    expect(html).toContain("the matrix shows what carries each requirement")
+    expect(html).not.toContain('id="decisions"')
+    expect(html).not.toContain("Pick on each decision card")
+  })
+
+  test("a board with decisions keeps all of it", () => {
+    const html = build(withAdr, "explore-adr.html")
+    for (const s of ['href="#decisions"', 'id="decisions"', "Pick on each decision card", 'data-view="trace"', 'data-view-link="trace"', 'id="trace"']) expect(html).toContain(s)
+  })
+
+  test("order: naming decisions on a board without any draws no empty part", () => {
+    const html = build(none.replace("template: architecture\n", "template: architecture\norder: decisions, specification\n"), "explore-order.html")
+    expect(html).not.toContain('id="decisions"')
+    expect(html).toContain('id="specification"')
+  })
+})
+
+// the user, 2026-12-03 03:05: a decision settled in the source (`picked`) folds into the archive and is never an open answer
+describe("a decided decision in the runtime", () => {
+  const decided = () => runPage(buildArchitecture(FIXTURE.replace("touches: [db]", "touches: [db]\n  picked: 0"), { out: join(tmpdir(), "decided.html"), source: "arch.md", noDiagrams: true }), { pre: (w: any) => w.localStorage.setItem("brainstorm:decided.html:v1", JSON.stringify({ pick: { AD1: 1 }, note: { AD1: "kept in the browser" } })), url: "http://localhost/decided.html" })
+  test("it never leaves in copy my answers, even with a pick and a note the browser kept from before", async () => {
+    // control: the same browser state on the open card does leave, so the empty export below is the rule and not a missed key
+    const open = await runPage(buildArchitecture(FIXTURE, { out: join(tmpdir(), "decided.html"), source: "arch.md", noDiagrams: true }), { pre: (w: any) => w.localStorage.setItem("brainstorm:decided.html:v1", JSON.stringify({ pick: { AD1: 1 }, note: { AD1: "kept in the browser" } })), url: "http://localhost/decided.html" })
+    expect(open.brainstormAnswers()).toContain("kept in the browser")
+    const w = await decided()
+    expect(w.brainstormAnswers()).toBe("")
+    expect(w.brainstormAnswers(true)).not.toContain("kept in the browser")
+  })
+  test("a click on its line unfolds it, its options stay unpickable, and the rail counts it decided", async () => {
+    const w = await decided()
+    const card = w.document.getElementById("AD1")
+    expect(card.tagName).toBe("DETAILS")
+    expect(card.open).toBe(false)
+    card.open = true
+    expect(card.querySelectorAll("button[data-opt]").length).toBe(0)
+    expect(w.document.getElementById("adrProg").textContent).toBe("1/1 decided")
+  })
+  test("a link to the folded card unfolds it", async () => {
+    const w = await decided()
+    const a = w.document.createElement("a"); a.href = "#AD1"; w.document.body.appendChild(a)
+    a.dispatchEvent(new w.MouseEvent("click", { bubbles: true, cancelable: true }))
+    expect(w.document.getElementById("AD1").open).toBe(true)
   })
 })

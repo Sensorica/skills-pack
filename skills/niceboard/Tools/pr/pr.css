@@ -87,8 +87,6 @@ body.panel-off .panel { opacity: 0; visibility: hidden; overflow: hidden; transi
 .kc:hover { background: var(--hl) }
 .kc.on { background: color-mix(in srgb, var(--k) 22%, transparent); border-color: var(--k); color: var(--ink) }
 .add { color: var(--ok) } .del { color: var(--bad) }
-.badge { padding: 0 .35rem; border-radius: 999px; font: 700 .68rem/1.4 var(--sans); background: var(--line); color: var(--ink) }
-.badge.critical { background: #7a0f1f; color: #fff; box-shadow: 0 0 0 1px var(--bad) } .badge.high { background: var(--bad); color: #fff } .badge.medium { background: var(--warn); color: #000 } .badge.low { background: var(--accent); color: #fff } .badge.nit { background: var(--idle); color: #fff }
 .badge.me { background: none; border: 1px solid var(--accent); color: var(--accent) }
 .tree .changed .fn { color: var(--ink); font-weight: 600 }
 .filter { display: block; width: 100%; margin: 0 0 .4rem; padding: .3rem .5rem; border: 1px solid var(--line); border-radius: 6px; background: var(--bg); color: var(--ink); font: .85rem var(--sans) }
@@ -140,49 +138,19 @@ tr.note:not(.folded) .nfold { float: right; margin: .1rem 0 .2rem .5rem }
 tr.note.folded td { padding: .15rem .8rem }
 table.diff td.code, pre.file { color: var(--ink) }
 
-/* a finding or a comment, inline under its line */
-.ann { max-width: 62rem; border: 1px solid var(--line); border-left: 4px solid var(--accent); border-radius: 6px; background: var(--panel); padding: .45rem .7rem; margin: .1rem 0 }
-.ann + .ann { margin-top: .4rem }
 /* a line comment sits in its threads.js mount (#264): the same gap from the card above and below it */
 .ann + .cmount > .cthr > .ann, .cmount + .ann, .cmount + .cmount > .cthr > .ann { margin-top: .4rem }
-.ann.critical { border-left-color: #7a0f1f; border-left-width: 5px } .ann.high { border-left-color: var(--bad) } .ann.medium { border-left-color: var(--warn) } .ann.low { border-left-color: var(--accent) } .ann.nit { border-left-color: var(--idle) }
-.ann.dismissed { opacity: .55 }
-.ann-h { display: flex; align-items: center; gap: .5rem; flex-wrap: wrap }
-.ann-h b { font-weight: 650 }
-/* a header that wraps moves a chip to the next line whole, never squeezes it until its word breaks (draf/t) */
-.ann-h .chip, .ann-h .state-chip { white-space: nowrap; flex-shrink: 0 }
-.ann-h .cx { flex-shrink: 0; width: 1.5rem; height: 1.5rem; border: 1px solid transparent; border-radius: 5px; background: none; color: var(--dim); font-size: 1rem; line-height: 1; cursor: pointer }
-.ann-h .cx:hover, .ann-h .cx:focus-visible { border-color: var(--line); color: var(--ink) }
-.ann-h .who { font-size: .72rem; text-transform: uppercase; letter-spacing: .06em; color: var(--dim) }
-.ann .body > :first-child { margin-top: .3rem } .ann .body > :last-child { margin-bottom: 0 }
-.ann .body p { margin: .35rem 0 }
-.acts-row { display: flex; gap: .35rem; margin-top: .4rem; flex-wrap: wrap }
-.chip { padding: .1rem .55rem; border: 1px solid var(--line); border-radius: 999px; background: var(--bg); cursor: pointer; font-size: .78rem }
-.chip:hover { border-color: var(--accent) }
-.chip.on { border-color: var(--accent); background: var(--hl); color: var(--ink); font-weight: 600 }
-.ann textarea, .panel textarea, .cbox textarea { display: block; width: 100%; margin-top: .4rem; padding: .4rem .5rem; border: 1px solid var(--line); border-radius: 6px; background: var(--bg); color: var(--ink); font: .88rem/1.45 var(--sans); resize: vertical; min-height: 2.6rem }
-.ann textarea:focus, .panel textarea:focus { outline: 2px solid color-mix(in srgb, var(--accent) 60%, transparent); outline-offset: 0 }
+.panel textarea, .cbox textarea { display: block; width: 100%; margin-top: .4rem; padding: .4rem .5rem; border: 1px solid var(--line); border-radius: 6px; background: var(--bg); color: var(--ink); font: .88rem/1.45 var(--sans); resize: vertical; min-height: 2.6rem }
+.panel textarea:focus { outline: 2px solid color-mix(in srgb, var(--accent) 60%, transparent); outline-offset: 0 }
 .ann.mine { border-left-color: var(--ok) }
 .ann.inreview { border-left-color: var(--ok); background: color-mix(in srgb, var(--ok) 10%, var(--panel)) }
 .badge.rv { background: var(--ok); color: #000 }
-.badge.rev { background: none; border: 1px solid var(--warn); color: color-mix(in srgb, var(--warn) 60%, var(--ink)) }
-.chip.go { font-weight: 600 }
-.chip:disabled { opacity: .5; cursor: default; border-color: var(--line) }
-.cnote { font-size: .75rem; align-self: center }
 /* a thread under a finding or a comment: their words, then my answer, each marked */
 .reply { margin: .45rem 0 0; padding: .35rem .6rem; border-radius: 6px; font-size: .87rem }
 .reply .who { display: block; font-size: .7rem; text-transform: uppercase; letter-spacing: .06em; color: color-mix(in srgb, var(--dim) 55%, var(--ink)) }
 .reply.claude { background: color-mix(in srgb, var(--accent) 12%, var(--bg)); border-left: 3px solid var(--accent) }
 .reply.you { background: color-mix(in srgb, var(--ok) 10%, var(--bg)); border-left: 3px solid var(--ok) }
 .reply .body p { margin: .2rem 0 }
-.state-chip { padding: 0 .45rem; border-radius: 999px; font: 600 .68rem/1.5 var(--sans); border: 1px solid var(--line); color: color-mix(in srgb, var(--dim) 55%, var(--ink)) }
-.state-chip.sent { border-color: var(--accent); color: color-mix(in srgb, var(--accent) 45%, var(--ink)) }
-.state-chip.answered { border-color: var(--accent); background: color-mix(in srgb, var(--accent) 25%, transparent); color: var(--ink) }
-.state-chip.folded, .state-chip.review { border-color: var(--ok); background: color-mix(in srgb, var(--ok) 25%, transparent); color: var(--ink) }
-/* a dismissed finding folds to its title; a click on the title opens it again */
-.ann.dismissed .body, .ann.dismissed textarea, .ann.dismissed .reply, .ann.dismissed .done-note { display: none }
-.ann.dismissed.open .body, .ann.dismissed.open .reply { display: block }
-.ann.dismissed .ann-h b { cursor: pointer }
 .ann .taken { font-size: .75rem; color: var(--ok) }
 
 /* overview */
@@ -218,14 +186,6 @@ ol.stack.compact li { font-size: .84rem }
 .verdict .opt.on { border-color: var(--accent); background: var(--hl); font-weight: 600 }
 .verdict .opt .lean { margin-left: auto; font-size: .72rem; color: var(--accent); font-weight: 600 }
 .verdict .why { font-size: .82rem; color: var(--dim); margin: .2rem 0 0 }
-.flist { list-style: none; margin: 0; padding: 0 }
-.flist li { list-style: none }
-.fitem { display: grid; grid-template-columns: auto 1fr; gap: .1rem .5rem; width: 100%; padding: .45rem .5rem; border: 0; border-radius: 6px; background: none; cursor: pointer; text-align: left }
-.fitem:hover { background: var(--hl) }
-.fitem .badge { align-self: start; margin-top: .15rem }
-.fitem .loc { grid-column: 2; font: .74rem var(--mono); color: var(--dim); overflow: hidden; text-overflow: ellipsis; white-space: nowrap }
-.fitem.dismissed .t { text-decoration: line-through; color: var(--dim) }
-.fitem .state { grid-column: 2; font-size: .72rem; color: var(--accent) }
 .claim { padding: .45rem .5rem; border-radius: 6px; font-size: .86rem }
 .claim .v { font: 700 .68rem var(--sans); text-transform: uppercase; letter-spacing: .05em }
 .claim .v.confirmed { color: var(--ok) } .claim .v.contradicted { color: var(--bad) } .claim .v.unverified { color: var(--warn) }
@@ -268,7 +228,7 @@ pre.file { margin: 0; font: 12.5px/1.55 var(--mono); counter-reset: ln }
 .status { display: flex; gap: 1.2rem; align-items: center; padding: .22rem .8rem; background: var(--panel); border-top: 1px solid var(--line); font-size: .75rem; color: var(--dim); white-space: nowrap; overflow: hidden }
 .toast { position: fixed; left: 50%; bottom: 2.6rem; transform: translateX(-50%) translateY(1rem); opacity: 0; padding: .45rem .9rem; border-radius: 8px; background: var(--ink); color: var(--bg); font-size: .85rem; transition: .2s; pointer-events: none; z-index: 70 }
 .toast.show { opacity: 1; transform: translateX(-50%) }
-.errs { display: none; position: fixed; top: 3rem; left: 1rem; right: 1rem; z-index: 80; padding: .6rem .8rem; background: var(--bad); color: #fff; font: .8rem var(--mono); white-space: pre-wrap; border-radius: 6px }
+.errs { display: none; position: fixed; top: 3rem; bottom: auto; left: 1rem; right: 1rem; max-width: none; z-index: 80; padding: .6rem .8rem; color: #fff; font: .8rem var(--mono); white-space: pre-wrap; border-radius: 6px }
 .errs-x{float:right;margin:0 0 0 1rem;padding:0 .3rem;background:none;border:0;color:inherit;font:inherit;font-size:1rem;line-height:1;cursor:pointer}
 .errs-x:focus-visible{outline:2px solid #fff;outline-offset:2px}
 

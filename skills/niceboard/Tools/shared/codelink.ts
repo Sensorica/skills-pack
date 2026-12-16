@@ -164,7 +164,7 @@ export function codeLinkHtml(text: string, opts: CodeLinkOpts, back: { from?: st
   // an instance not built yet is a step to take, never a struck-out ref: the ref reads as code, the note says what to run
   if (l.state === "unbuilt") return `<span class="idelink pending" title="${escapeHtml(`${l.note}: ${l.hint}`)}">${code}<span class="idenote soft">${escapeHtml(l.note ?? "")}</span></span>`
   if (!l.href) return `<span class="idelink missing" title="${escapeHtml(l.note ?? "")}">${code}<span class="idenote">${escapeHtml(l.note ?? "")}</span></span>`
-  return `<a class="idelink" href="${escapeHtml(l.href)}"${attrs} title="${escapeHtml(`open ${l.ref} in the IDE at ${l.sha!.slice(0, 8)}${l.hint ? `; ${l.hint}` : ""}`)}">${code}</a>`
+  return `<a class="idelink" href="${escapeHtml(l.href)}" target="_blank" rel="noopener"${attrs} title="${escapeHtml(`open ${l.ref} in the IDE at ${l.sha!.slice(0, 8)}${l.hint ? `; ${l.hint}` : ""}`)}">${code}</a>`
 }
 
 /** The look of a code ref and of its note, for every template that draws one. */

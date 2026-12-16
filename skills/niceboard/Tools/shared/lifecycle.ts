@@ -22,7 +22,8 @@ import { escapeHtml } from "../render/RenderMarkdown.ts"
 export const STAGE_LABELS = [
   { id: "brainstorm", en: "Brainstorm", fr: "Remue-méninges" },
   { id: "requirements", en: "Requirements", fr: "Exigences" },
-  { id: "prototype", en: "Prototype", fr: "Prototype" },
+  // the prototype stage keeps its id; its board is the design board (`template: design`, the user 2026-11-29), so the bar says Design
+  { id: "prototype", en: "Design", fr: "Design" },
   { id: "architecture", en: "Architecture", fr: "Architecture" },
   { id: "interfaces", en: "Interfaces", fr: "Interfaces" },
   { id: "project-management", en: "Project Management", fr: "Gestion de projet" },
@@ -275,6 +276,6 @@ export function lifecycleHtml(lc: Lifecycle): string {
   const fr = lc.lang === "fr"
   const crumbs = lc.stages.map((s) => (s.current ? `<span class="stage current" aria-current="step" data-stage="${s.name}">${escapeHtml(s.label)}</span>` : s.href ? `<a class="stage" href="${escapeHtml(s.href)}"${s.live ? ` data-live="${escapeHtml(s.live)}"` : ""} data-stage="${s.name}">${escapeHtml(s.label)}</a>` : `<span class="stage" data-stage="${s.name}">${escapeHtml(s.label)}</span>`)).join(`<span class="sep">›</span>`)
   const word = fr ? "Suivant" : "Next"
-  const next = lc.next ? `<button type="button" class="btn primary" id="nextStage" data-next="${lc.next.name}" data-label="${escapeHtml(lc.next.label)}" data-word="${word}"${lc.next.href ? ` data-href="${escapeHtml(lc.next.href)}"` : ""}${lc.next.live ? ` data-live="${escapeHtml(lc.next.live)}"` : ""} title="${escapeHtml(lc.next.href ? (fr ? `ouvrir le tableau ${lc.next.label}` : `open the ${lc.next.label} board`) : fr ? `demander à la session de commencer le tableau ${lc.next.label} à partir de ce que celui-ci a tranché` : `ask the watching session to start the ${lc.next.label} board from what this one settled`)}">${word}: ${escapeHtml(lc.next.label)} →</button>` : ""
+  const next = lc.next ? `<button type="button" class="btn primary" id="nextStage" data-next="${lc.next.name}" data-label="${escapeHtml(lc.next.label)}" data-word="${word}"${lc.next.href ? ` data-href="${escapeHtml(lc.next.href)}"` : ""}${lc.next.live ? ` data-live="${escapeHtml(lc.next.live)}"` : ""} title="${escapeHtml(lc.next.href ? (fr ? `ouvrir le tableau ${lc.next.label}` : `open the ${lc.next.label} board`) : fr ? `demander à la session de commencer le tableau ${lc.next.label} à partir de ce que celui-ci a tranché` : `ask the watching session to start the ${lc.next.label} board from what this one settled`)}">${word}${fr ? " : " : ": "}${escapeHtml(lc.next.label)} →</button>` : ""
   return `<nav class="lifecycle" data-flow="${lc.flow}" aria-label="${lc.flow === "v" ? (fr ? "cycle de développement" : "development lifecycle") : fr ? "revue par lot" : "batch review"}">${crumbs}${next}</nav>`
 }

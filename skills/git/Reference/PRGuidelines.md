@@ -81,7 +81,7 @@ Used when the project has no `.github/ISSUE_TEMPLATE/`.
 
 ## Merge authorisation
 
-The default never changes: take a PR to ready and stop. The merge is handed over in exactly two ways: `--merge-when-ready` (short form `-mwr`) written in the prompt that opens, reviews or finishes that PR, or a direct instruction in the session that names the PR ("merge #24"). The authorisation lasts for that run only, covers that PR once it is ready (the ready conditions above still apply in full), and is never inferred from a goal like "finish this". Merge through the forge (`gh pr merge {N} --merge`, or `--squash` / `--rebase` when the repository's convention says so), never with `git merge` plus `git push`, then fetch and fast-forward the local base branch. Never force-push, rewrite history or delete a branch on this authorisation.
+The default never changes: take a PR to ready and stop. The merge is handed over by the user's word in plain language, in the session, naming the PR or the repository ("merge #24"); no special syntax is needed. The authorisation lasts for that session only, covers that PR once it is ready (the ready conditions above still apply in full), and is never inferred from a goal like "finish this". Merge through the forge (`gh pr merge {N} --merge`, or `--squash` / `--rebase` when the repository's convention says so), never with `git merge` plus `git push`, then fetch and fast-forward the local base branch. Never force-push, rewrite history or delete a branch on this authorisation.
 
 ## Documentation in PRs
 

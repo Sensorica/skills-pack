@@ -6,7 +6,7 @@
   var M = window.DOGFOOD_MODEL, KEY = window.BRAINSTORM_KEY + ":v1", E = /[?&]ephemeral\b/.test(location.search)
   var $ = function (s, r) { return (r || document).querySelector(s) }
   var $$ = function (s, r) { return Array.prototype.slice.call((r || document).querySelectorAll(s)) }
-  function blank() { return { pick: {}, note: {}, other: "", pins: [], taken: {} } }
+  function blank() { return { pick: {}, note: {}, run: {}, other: "", pins: [], taken: {} } }
   var st = blank()
   if (!E) try { var raw = localStorage.getItem(KEY); if (raw) { var o = JSON.parse(raw); for (var k in st) if (o[k] !== undefined) st[k] = o[k] } } catch (e) {}
   var savedEl = $("#saved"), toastEl = $("#toast"), toastT
@@ -43,7 +43,12 @@
     t.value = st.note[id] || ""; fit(t)
     t.addEventListener("input", function () { if (t.value.trim()) st.note[id] = t.value; else delete st.note[id]; fit(t); save() })
   })
-  paint()
+  // ── the baseline call (promote this board's run or keep the current baseline), one pick, a second click clears it ──
+  function paintRun() { $$("[data-run-pick]").forEach(function (b) { b.classList.toggle("on", st.run.baseline === b.dataset.runPick) }) }
+  $$("[data-run-pick]").forEach(function (b) {
+    b.addEventListener("click", function () { if (st.run.baseline === b.dataset.runPick) delete st.run.baseline; else st.run.baseline = b.dataset.runPick; paintRun(); save() })
+  })
+  paint(); paintRun()
   var other = $("#comment"); other.value = st.other || ""; fit(other)
   other.addEventListener("input", function () { st.other = other.value; fit(other); save() })
 
@@ -58,7 +63,7 @@
       { sel: "#answer", key: function () { return "answer" }, zone: function () { return "Release answer" }, label: function (el) { return el.textContent.slice(0, 60) } },
     ],
     prose: "header .prose",
-    never: ".picks, textarea, .filters",
+    never: ".picks, .opts, textarea, .filters",
     away: function (el) { for (var n = el; n && n.nodeType === 1; n = n.parentNode) if (n.hidden) return true; return false },
   })
   if (PN) window.addEventListener("keydown", function (e) { if (e.key === "Escape" && PN.escape(e)) { e.preventDefault(); e.stopImmediatePropagation() } }, true)
@@ -74,6 +79,9 @@
         return "- **" + f.id + "** (" + f.tier + ", " + f.kind + (f.driver ? ", " + f.driver : "") + "): " + f.title + (n ? "\n  " + n.replace(/\n/g, "\n  ") : "")
       }).join("\n"), "")
     })
+    var R = M.run || {}, rb = st.run && st.run.baseline
+    if (rb === "promote") out.push("## Baseline", "", "- **Promote run " + M.runId + " as the baseline**: `DiffRuns.ts --dir " + R.dir + " --run-id " + M.runId + " --promote-baseline` (step 6 of the Run workflow)", "")
+    else if (rb === "keep") out.push("## Baseline", "", "- **Keep the current baseline** (" + (R.baseline || "none yet") + "): run " + M.runId + " is not promoted", "")
     var notes = M.findings.filter(function (f) { return !st.pick[f.id] && (st.note[f.id] || "").trim() })
     if (notes.length) out.push("## Notes, no pick", "", notes.map(function (f) { return "- **" + f.id + "** " + f.title + ": " + st.note[f.id].trim().replace(/\n/g, "\n  ") }).join("\n"), "")
     var o = String(st.other || "").trim()
@@ -96,11 +104,13 @@
     navigator.clipboard.writeText(t).then(function () { toast("Answers copied") }, function () { toast("The browser blocked the clipboard") })
   }
   $("#copyAll").addEventListener("click", function (e) { copy(e.shiftKey) })
-  document.addEventListener("keydown", function (e) { if (e.key === "Enter" && e.shiftKey && (e.ctrlKey || e.metaKey) && !document.getElementById("liveSend")) { e.preventDefault(); copy() } })
+  document.addEventListener("keydown", function (e) { if ((e.key === "Enter" || e.code === "NumpadEnter") && e.shiftKey && (e.ctrlKey || e.metaKey) && !document.getElementById("liveSend")) { e.preventDefault(); copy() } })
   $("#reset").addEventListener("click", function () {
-    if (!confirm("Clear every pick, note and comment on this board?")) return
-    st = blank(); if (!E) try { localStorage.removeItem(KEY) } catch (e) {}
-    location.reload()
+    window.NB.dialog.confirm({ title: "Clear picks", message: "Clear every pick, note and comment on this board?", confirmLabel: "Clear picks", danger: true }).then(function (ok) {
+      if (!ok) return
+      st = blank(); if (!E) try { localStorage.removeItem(KEY) } catch (e) {}
+      location.reload()
+    })
   })
   if (!E && (Object.keys(st.pick).length || Object.keys(st.note).length)) savedEl.textContent = "kept in this browser"
   if (PN) PN.start()

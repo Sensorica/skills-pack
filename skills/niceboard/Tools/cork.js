@@ -215,13 +215,14 @@
       $$(".kept", b.cork).forEach(function (x) { if (x !== c) x.classList.remove("kept") })
       if (c) c.classList.toggle("kept")
       rest(b)
+      if (c && !e.target.closest(".cpin")) openNote(b, c)
     })
     b.cork.addEventListener("keydown", function (e) {
       var g = e.target.closest && e.target.closest(".cstr.hand")
       if (g && (e.key === "Delete" || e.key === "Backspace")) { e.preventDefault(); var list = st.hand[b.block] || []; list.splice(+g.dataset.h, 1); st.hand[b.block] = list; save(); draw(b); return }
       if (g && e.key === "Enter") { e.preventDefault(); var gr = g.getBoundingClientRect(); editHand(b, +g.dataset.h, gr.left + gr.width / 2, gr.top + gr.height / 2); return }
       var c = e.target.closest && e.target.closest(".cnote, .canchor"); if (!c) return
-      if (e.key === "Enter") { e.preventDefault(); go(c.dataset.for || c.dataset.goto); return }
+      if (e.key === "Enter") { e.preventDefault(); if (c.classList.contains("cnote") && openNote(b, c)) return; go(c.dataset.for || c.dataset.goto); return }
       // Alt+arrow moves the focused note one slot, swapping with the note there
       var dir = { ArrowLeft: [-1, 0], ArrowRight: [1, 0], ArrowUp: [0, -1], ArrowDown: [0, 1] }[e.key]
       if (!dir || !e.altKey) return
@@ -241,6 +242,39 @@
       delete st.slots[b.block]; delete st.hand[b.block]; save(); draw(b)
     })
   })
+
+  // ── a note opens its whole sticky in the board's one viewer: the card as written, then the strings in and out ──
+  // The corkboard clips a note to a few lines; the card is where the whole text is, so the viewer shows a copy of it
+  // (never a second copy of its markdown) with the strings listed under it. Esc, the close button or a click beside it
+  // close it, and the focus goes back to the note.
+  var NT = FR ? { out: "ficelles sortantes", inn: "ficelles entrantes" } : { out: "strings out", inn: "strings in" }
+  function openNote(b, c) {
+    var lb = document.getElementById("dv"), card = document.querySelector('.stickies .sticky[data-k="' + c.dataset.for + '"]')
+    if (!lb || !lb.dvOpen || !card) return false
+    var copy = card.cloneNode(true)
+    ;[copy].concat($$("[id],[data-nk],[data-k]", copy)).forEach(function (x) { ["id", "data-nk", "data-k", "tabindex"].forEach(function (a) { x.removeAttribute(a) }) })
+    var me = +c.dataset.i, edges = b.source.concat(handOf(b)), list = document.createElement("div"); list.className = "nbstr"
+    ;[["out", NT.out, function (e) { return e.from === me ? e.to : -1 }], ["in", NT.inn, function (e) { return e.to === me ? e.from : -1 }]].forEach(function (d) {
+      var rows = edges.map(function (e) { var o = d[2](e); return o < 0 ? null : { rel: e.rel, other: b.cells[o], hand: e.hand } }).filter(Boolean)
+      if (!rows.length) return
+      var h = document.createElement("h3"), ul = document.createElement("ul"); h.textContent = d[1]; ul.className = d[0]
+      rows.forEach(function (r) {
+        var li = document.createElement("li"), tag = document.createElement("span"), name = document.createElement("b")
+        li.style.setProperty("--c", (b.rels[r.rel] || ["#555"])[0])
+        tag.className = "rel"; tag.textContent = (b.rels[r.rel] || [0, r.rel])[1]
+        name.textContent = r.other.dataset.title; li.appendChild(tag); li.appendChild(document.createTextNode(" ")); li.appendChild(name)
+        if (r.hand) li.classList.add("hand")
+        ul.appendChild(li)
+      })
+      list.appendChild(h); list.appendChild(ul)
+    })
+    var wrap = document.createElement("div"); wrap.className = "nbnote"; wrap.appendChild(copy)
+    if (list.children.length) wrap.appendChild(list)
+    var fig = document.createElement("figure"); fig.setAttribute("data-zoom-html", ""); fig.setAttribute("data-zoom-outside", ""); fig.appendChild(wrap)
+    lb.addEventListener("dv:close", function back() { lb.removeEventListener("dv:close", back); c.focus() })
+    lb.dvOpen(fig)
+    return true
+  }
 
   // to a sticky on the board: its block shows its cards, the sticky scrolls into view and flashes
   function go(k) {

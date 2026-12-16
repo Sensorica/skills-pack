@@ -1,0 +1,9 @@
+/* A meeting recorded in parts: the part picker beside the player, and the parts row under the timeline. Only on such a page. */
+.rec-parts{display:flex;gap:.3rem}
+.rec-part{font:600 .72rem/1.4rem var(--mono);color:var(--accent);background:color-mix(in srgb,var(--accent) 12%,transparent);border:0;border-radius:999px;padding:0 .6rem;cursor:pointer}
+.rec-part.on{background:var(--accent);color:var(--bg)}
+.rec-part:disabled{opacity:.45;cursor:not-allowed}
+.seg.gap,.legend i.gap{background:repeating-linear-gradient(-45deg,var(--line) 0 2px,transparent 2px 6px);top:0;bottom:0;opacity:1}
+.track .cut{position:absolute;top:0;bottom:0;width:0;border-left:2px solid var(--ink);opacity:.35}
+.mparts{position:relative;height:1.3rem;font:600 .7rem/1.3rem var(--mono);color:var(--dim)}
+.mparts span{position:absolute;padding-left:.3rem;border-left:2px solid var(--line);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}

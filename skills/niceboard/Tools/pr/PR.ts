@@ -21,18 +21,22 @@
  *
  * Board.ts calls it when the frontmatter says `template: pr` (or `--template pr`).
  */
+import { chantierMeta } from "../chantier.ts"
 import { existsSync, readFileSync } from "node:fs"
 import { basename, dirname, isAbsolute, join, relative, resolve } from "node:path"
 import { escapeHtml, inline, render } from "../render/RenderMarkdown.ts"
 import { resolveTheme } from "../render/projectTheme.ts"
+import { VIEWER_CSS, VIEWER_SCRIPT, viewerHtml } from "../render/DiagramViewer.ts"
 import { ERRS_HTML, ERRS_SCRIPT } from "../render/ErrorBanner.ts"
 import { iconLink, resolveIcon } from "../projectIcon.ts"
 import { lifecycleHtml, lifecycleOf } from "../shared/lifecycle.ts"
 import { MOTION_CSS } from "../shared/motion.ts"
 import { nextOf } from "../batch/next.ts"
 import { pinsMarkup, pinsOn } from "../shared/pinkeys.ts"
+import { type Finding, parseFinding, SEVERITIES } from "../shared/findings.ts"
 import type { PRData } from "./Gather.ts"
 import { PlanError, planOf } from "./Plan.ts"
+import { I18N_JS, langOf } from "../shared/chrome.ts"
 
 const HERE = import.meta.dir
 
@@ -135,8 +139,8 @@ function stackLinksHtml(ib: NonNullable<InBatch>): string {
   return [ib.stack.parent ? one(ib.stack.parent, "parent") : "", ...ib.stack.children.map((c) => one(c, "child"))].join("")
 }
 
-export const SEVERITIES = ["critical", "high", "medium", "low", "nit"] as const
-export type Finding = { id: string; severity: (typeof SEVERITIES)[number]; file: string; line: number; side: "new" | "old"; status: "verified" | "plausible"; title: string; body: string; revised?: string }
+// a finding is read the same way on every board that carries findings (shared/findings.ts)
+export { SEVERITIES, type Finding } from "../shared/findings.ts"
 export type Claim = { id: string; claim: string; verdict: "confirmed" | "contradicted" | "unverified"; evidence: string; file?: string; line?: number }
 /** A comment that is part of the pending review: their words (typos fixed only), on a line or a block. */
 export type ReviewComment = { id: string; file: string; line: number; start?: number; side: "new" | "old"; text: string; severity?: (typeof SEVERITIES)[number]; finding?: string; from?: string }
@@ -257,19 +261,7 @@ export function parsePR(src: string): PRSource {
         return
       }
       if (block === "findings") {
-        const line = Number(o.line)
-        if (!Number.isInteger(line) || line < 1) fail(block, at, `item ${k + 1}: "line" must be a positive integer`)
-        out.findings.push({
-          id: o.id ? str(o.id, block, at, "id") : `f${out.findings.length + 1}`,
-          severity: oneOf(o.severity, SEVERITIES, block, at, `item ${k + 1}.severity`),
-          file: str(o.file, block, at, `item ${k + 1}.file`),
-          line,
-          side: oneOf(o.side, ["new", "old"] as const, block, at, `item ${k + 1}.side`, "new"),
-          status: oneOf(o.status, ["verified", "plausible"] as const, block, at, `item ${k + 1}.status`, "verified"),
-          title: str(o.title, block, at, `item ${k + 1}.title`),
-          body: o.body === undefined ? "" : str(o.body, block, at, `item ${k + 1}.body`),
-          ...(o.revised ? { revised: str(o.revised, block, at, `item ${k + 1}.revised`) } : {}),
-        })
+        out.findings.push(parseFinding(o, k, out.findings.length, (why) => fail(block, at, why)))
       } else {
         out.claims.push({
           id: `c${out.claims.length + 1}`,
@@ -331,7 +323,7 @@ export function buildPR(src: string, opts: PROptions): string {
   // `view:` (or the older `role:`) picks the view the board opens on; a public build has no review in it at all
   const review = !opts.public && d.forge !== "none"
   const view = review && (p.frontmatter.view ?? p.frontmatter.role) !== "author" ? "review" : "author"
-  const t = resolveTheme(opts.out, { themeFile: opts.themeFile })
+  const t = resolveTheme(opts.out, { themeFile: opts.themeFile, lang: p.frontmatter.lang })
   const theme = opts.public && isAbsolute(t.source) ? { ...t, source: basename(t.source) } : t
   const code = p.frontmatter.code && !opts.public ? relative(dirname(resolve(opts.out)), resolve(dirname(opts.sourcePath), p.frontmatter.code)).split("/").map(encodeURIComponent).join("/") : ""
   const hl = d.hl && !opts.public ? relative(dirname(resolve(opts.out)), resolve(dirname(opts.sourcePath), d.hl)).split("/").map(encodeURIComponent).join("/") : ""
@@ -396,8 +388,8 @@ export function buildPR(src: string, opts: PROptions): string {
   const backHtml = backHref ? `<a class="btn" id="backToBatch" href="${escapeHtml(backHref)}" title="back to the batch board">← Batch</a>` : ""
   // comments pinned on the page around the code, on unless the source says `pins: off` (#232); the code view keeps its line comments
   const pins = pinsMarkup(pinsOn(p.frontmatter))
-  const css = readFileSync(join(HERE, "../shared/tokens.css"), "utf8") + readFileSync(join(HERE, "../shared/editor.css"), "utf8") + (lc ? readFileSync(join(HERE, "../shared/lifecycle.css"), "utf8") : "") + readFileSync(join(HERE, "pr.css"), "utf8") + pins.css
-  const js = readFileSync(join(HERE, "../shared/editor.js"), "utf8") + "\n" + readFileSync(join(HERE, "../shared/threads.js"), "utf8") + "\n" + (lc ? readFileSync(join(HERE, "../shared/lifecycle.js"), "utf8") + "\n" : "") + readFileSync(join(HERE, "disclosure.js"), "utf8") + "\n;\n" + readFileSync(join(HERE, "pr.js"), "utf8") + "\n" + readFileSync(join(HERE, "contextmenu.js"), "utf8")
+  const css = readFileSync(join(HERE, "../shared/tokens.css"), "utf8") + readFileSync(join(HERE, "../shared/editor.css"), "utf8") + (lc ? readFileSync(join(HERE, "../shared/lifecycle.css"), "utf8") : "") + readFileSync(join(HERE, "../shared/findings.css"), "utf8") + readFileSync(join(HERE, "pr.css"), "utf8") + pins.css
+  const js = I18N_JS + "\n" + readFileSync(join(HERE, "../shared/fuzzy.js"), "utf8") + "\n" + readFileSync(join(HERE, "../shared/editor.js"), "utf8") + "\n" + readFileSync(join(HERE, "../shared/drafts.js"), "utf8") + "\n" + readFileSync(join(HERE, "../shared/threads.js"), "utf8") + "\n" + (lc ? readFileSync(join(HERE, "../shared/lifecycle.js"), "utf8") + "\n" : "") + readFileSync(join(HERE, "../shared/findings.js"), "utf8") + "\n" + readFileSync(join(HERE, "disclosure.js"), "utf8") + "\n;\n" + readFileSync(join(HERE, "pr.js"), "utf8") + "\n" + readFileSync(join(HERE, "contextmenu.js"), "utf8")
   const checks = d.checks
   const failed = checks.filter((c) => /FAILURE|ERROR|CANCELLED|TIMED_OUT/.test(c.conclusion)).length
   const passed = checks.filter((c) => c.conclusion === "SUCCESS").length
@@ -406,10 +398,10 @@ export function buildPR(src: string, opts: PROptions): string {
   const stateWord = d.state === "MERGED" ? "merged" : d.state === "CLOSED" ? "closed" : [d.draft ? "draft" : "ready", d.decision === "APPROVED" ? "approved" : d.decision === "CHANGES_REQUESTED" ? "changes requested" : ""].filter(Boolean).join(" · ")
   const stateTone = d.state === "MERGED" || d.decision === "APPROVED" ? "ok" : d.state === "CLOSED" || d.decision === "CHANGES_REQUESTED" ? "warn" : ""
   return `<!doctype html>
-<html lang="en">
+<html lang="${langOf(p.frontmatter.lang)}">
 <head>
 <meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="viewport" content="width=device-width, initial-scale=1">${chantierMeta(src, d.chantier)}
 <title>${escapeHtml(ide ? `IDE · ${d.title}` : local ? `Branch · ${d.title}` : `PR #${d.number} · ${d.title}`)}</title>
 <!-- template: pr · view: ${view} · theme: ${escapeHtml(theme.source)} · source: ${escapeHtml(opts.source)} · head: ${d.headSha} -->
 ${iconLink(resolveIcon(opts.out, { iconFile: opts.iconFile }), opts.public)}
@@ -417,9 +409,10 @@ ${iconLink(resolveIcon(opts.out, { iconFile: opts.iconFile }), opts.public)}
 ${theme.css}
 ${MOTION_CSS}
 ${css}
+${VIEWER_CSS}
 </style>
 </head>
-<body class="prb view-${view}${ide ? " ide-only" : ""}">
+<body data-lang="${langOf(p.frontmatter.lang)}" class="prb view-${view}${ide ? " ide-only" : ""}">
 <div class="app">
 <nav class="bar">
 ${ide ? `<span class="pr-id">IDE</span>
@@ -454,6 +447,7 @@ ${listHtml ? `<button type="button" data-view="batch" title="Every PR of the bat
 </div>
 ${listHtml}<footer class="status" id="status"><span>⎇ ${escapeHtml(d.head)} @ <code>${d.headSha.slice(0, 8)}</code></span>${ide ? "" : `<span>base <code>${escapeHtml(d.base)}</code> @ <code>${d.baseSha.slice(0, 8)}</code></span>`}<span id="gathered">gathered ${escapeHtml(d.gatheredAt.slice(0, 16).replace("T", " "))} UTC</span><span class="sp"></span><span id="pos"></span><span class="dim">${ide ? "Ctrl+click a name for its definition and references · s symbols · t the tree" : "drag line numbers to comment · Alt+click a declaration · Ctrl+click a name for its references · s symbols · n / p findings · ] / [ files · r panel"}</span></footer>
 </div>
+${viewerHtml("btn")}
 ${pins.body}
 <div class="toast" id="toast"></div>
 ${ERRS_HTML}
@@ -462,6 +456,9 @@ ${ERRS_HTML}
 <script>
 ${pins.js}
 ${js.replaceAll("</script", "\\x3C/script")}
+</script>
+<script>
+${VIEWER_SCRIPT}
 </script>
 </body>
 </html>

@@ -46,10 +46,12 @@ describe("a folded rewording gives the row back to the source (U25)", () => {
 
 describe("suggest and reword are two named gestures (U25)", () => {
   test("the buttons say whether the statement is kept or replaced, in the board's language", () => {
-    const js = readFileSync(join(import.meta.dir, "requirements.js"), "utf8")
-    expect(js).toContain("Suggest or discuss (keeps the statement)")
-    expect(js).toContain("Replace the whole statement with these words")
-    expect(js).toContain("Suggérer ou discuter (garde l'énoncé)")
-    expect(js).toContain("Remplacer tout l'énoncé par ces mots")
+    // the words live in the shared dictionary (shared/chrome.json); the runtime asks for them by key
+    expect(readFileSync(join(import.meta.dir, "requirements.js"), "utf8")).toContain('L("req.act.discuss")')
+    const words = JSON.parse(readFileSync(join(import.meta.dir, "../shared/chrome.json"), "utf8")) as Record<string, Record<string, string>>
+    expect(words.en!["req.act.discuss"]).toContain("Suggest or discuss (keeps the statement)")
+    expect(words.en!["req.act.reword"]).toContain("Replace the whole statement with these words")
+    expect(words.fr!["req.act.discuss"]).toContain("Suggérer ou discuter (garde l'énoncé)")
+    expect(words.fr!["req.act.reword"]).toContain("Remplacer tout l'énoncé par ces mots")
   })
 })

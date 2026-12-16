@@ -2,6 +2,8 @@
 
 Concept and pattern explanation with practical examples, trade-off analysis, and structured reasoning. Covers design patterns, security concepts, architectural principles, and programming paradigms.
 
+Each explanation is written on the CodeExplain niceboard (`Board.md`): what follows says what its pages hold, with the concept in `concepts:` and a trace through code that implements it, never a terminal answer.
+
 ## Usage
 
 ```

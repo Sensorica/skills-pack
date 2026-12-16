@@ -1,0 +1,19 @@
+/* The reading surface (demo#668, the user 2026-11-21: « C'est un fucking brainstorm inutile de merde ! »): the brainstorm's
+   look (handwritten fonts, dotted paper, wobbly borders, tilted notes) belongs to the brainstorm. A board that is read rather
+   than brainstormed on, a design board first, keeps every block and interaction and drops that look. Every rule hangs under
+   body[data-surface="reading"], so a board without the attribute is byte for byte what it was. Colours stay the theme's. */
+body[data-surface="reading"]{--hand:system-ui,-apple-system,"Segoe UI",Inter,"Noto Sans",sans-serif;--title:var(--hand);--sans:var(--hand);
+  background-image:none;font-size:16px;line-height:1.55}
+body[data-surface="reading"] h1{font-size:2.3rem;line-height:1.15;letter-spacing:-.01em}
+body[data-surface="reading"] .zone{border-radius:10px;border-width:1px}
+body[data-surface="reading"] .zone h2{font-size:1.45rem;line-height:1.25;margin-bottom:.5rem}
+body[data-surface="reading"] .zone h2 .n{transform:none;width:1.8rem;height:1.8rem;line-height:1.7rem;font-size:1rem;border-width:1.5px}
+body[data-surface="reading"] .btn,body[data-surface="reading"] .dv .dv-btn.btn{border-radius:6px;border-width:1px}
+body[data-surface="reading"] .idea{transform:none;border-radius:10px;font-size:1.5rem;font-weight:600}
+body[data-surface="reading"] .sticky{transform:none}
+body[data-surface="reading"] .dec{border-style:solid;border-width:1px;border-color:var(--line);background:var(--panel)}
+body[data-surface="reading"] .dec h3{font-size:1.1rem;line-height:1.3;font-weight:650}
+body[data-surface="reading"] .opt .rec{font-size:.85rem;font-weight:600}
+body[data-surface="reading"] .md blockquote{font-size:1rem;color:var(--ink);border-left:3px solid var(--line);padding-left:.8rem}
+body[data-surface="reading"] .figwrap figcaption{font-size:.95rem}
+body[data-surface="reading"] .stamp{font-size:.9rem;font-weight:600}

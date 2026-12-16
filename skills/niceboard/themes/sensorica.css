@@ -91,7 +91,7 @@ html .figwrap figcaption{font-family:var(--hand);font-size:.9rem;color:var(--dim
 html .figwrap figcaption .fn{border-color:var(--signal);color:var(--signal)}
 
 html .prof{background:var(--card);border:1px solid var(--line)!important;border-radius:8px!important;box-shadow:none}
-html .prof.left{border-top:4px solid var(--ink)!important} html .prof.right{border-top:4px solid var(--signal)!important}
+html .prof.left{border-top:4px solid var(--ink)!important} html .prof.right{border-top:4px solid var(--signal)!important} html .prof.middle{border-top:4px solid var(--info)!important}
 html .prof h3{font-family:var(--title);font-weight:500;font-size:1.15rem;color:var(--ink)!important}
 html .vsmid{font-family:var(--title);font-size:.8rem;letter-spacing:.14em;text-transform:uppercase;color:var(--idle)}
 
@@ -107,15 +107,15 @@ html .stamp{font-family:var(--title);color:var(--ok)}
 html textarea{font-family:var(--hand);background:var(--bg);color:var(--ink);border:1px solid var(--line);border-radius:6px}
 html textarea:focus,html .opt:focus-visible,html .btn:focus-visible{outline:none;box-shadow:0 0 0 3px rgba(234,39,48,.35)}
 
-/* Diagrams always use their light rendering on a white frame, dark mode included: Mermaid's dark
-   rendering draws near-black boxes that vanish on this near-black sheet, and a white figure reads
-   as one of Sensorica's own white sheets. */
-html .fig .m-dark{display:none!important} html .fig .m-light{display:block!important}
-html .figwrap{background:#FFFFFF!important;border-color:var(--line)}
-html .figwrap figcaption{color:#555555}
-html .figwrap .btn{color:#111111;border-color:#111111;background:#FFFFFF}
+/* Diagrams follow the board mode (html.dark, set by the runtime and the switch), like every theme: the light
+   rendering on a white sheet in light, the dark rendering on the dark --fig sheet in dark. Forcing the light
+   rendering on white in dark mode put a white slab in the middle of a dark page, and the C4 maps, whose fills
+   are drawn from the dark tokens, came out as dark boxes on white. */
+html .figwrap{background:var(--fig)!important;border-color:var(--line)}
+html .figwrap figcaption{color:var(--dim)}
+html .figwrap .btn{color:var(--ink);border-color:var(--ink);background:var(--fig)}
 html .figwrap .btn:hover{background:var(--signal);border-color:var(--signal);color:#FFFFFF}
-/* The full-page viewer opens that same light rendering, whose background is transparent, so its
-   stage is a white sheet too; on the dark sheet the light diagram's ink vanished. */
-html .dv{background:#FFFFFF;color:#111111}
-html .dv-pct,html .dv-help{color:#555555}
+/* The full-page viewer opens the rendering on show, whose background is transparent, so its stage is the
+   same sheet as the frame: white in light, --fig in dark. */
+html .dv{background:var(--fig);color:var(--ink)}
+html .dv-pct,html .dv-help{color:var(--dim)}

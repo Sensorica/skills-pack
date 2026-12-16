@@ -1,0 +1,112 @@
+/* board-curriculum: a curriculum map (a column per track, a card per module) and the drawer a module opens in.
+   Inlined only on a board that has the block, so every other board's page stays byte for byte what it was.
+   Colours are the project's tokens; the track hues are fixed for both themes and measured in Board.curriculum.test.ts. */
+:root{--cur-w:400px;--cur-t1:#0b6b63;--cur-t2:#3b4cb8;--cur-t3:#a02c6d;--cur-t4:#8a5300;--cur-t5:#2f6b1f;--cur-t6:#b0302a;--cur-t7:#6a3fa3;--cur-t8:#0c5f99}
+html.dark{--cur-t1:#5fd1c4;--cur-t2:#9fabff;--cur-t3:#f08cc0;--cur-t4:#f0b855;--cur-t5:#8fd67a;--cur-t6:#ff8f86;--cur-t7:#c8a8f7;--cur-t8:#7cbcf2}
+.cur{display:flex;flex-direction:column;gap:1.1rem}
+.cur button,.cur-drawer button{font-family:inherit}
+.cur-levels{display:flex;flex-wrap:wrap;gap:.35rem 1.6rem;margin:0;font-size:.92rem}
+.cur-levels>div{max-width:26rem}
+.cur-levels dt{color:var(--ink);font-weight:700}
+.cur-levels dd{margin:0;color:var(--dim)}
+.cur-filters{display:flex;flex-direction:column;gap:.4rem}
+.cur-facet{display:flex;flex-wrap:wrap;gap:.3rem .4rem;align-items:center}
+.cur-facet>b{font-family:var(--title);font-size:1.15rem;color:var(--dim);font-weight:400;min-width:5.5rem}
+.cur-chip{font-family:var(--hand);font-size:.88rem;color:var(--ink);background:transparent;border:1.5px dashed var(--line);border-radius:999px;padding:.05rem .65rem;cursor:pointer;line-height:1.5}
+.cur-chip:hover{border-color:var(--accent)}
+.cur-chip.on{border-style:solid;border-color:var(--accent);color:var(--accent);background:color-mix(in srgb,var(--accent) 12%,transparent)}
+.cur-map{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,14.5rem),1fr));gap:1rem;align-items:start}
+.cur-col{border-top:5px solid var(--tc);padding-top:.5rem;min-width:0}
+.cur-th{display:flex;gap:.5rem;align-items:baseline;font-family:var(--title);font-size:1.35rem;line-height:1.1;margin:0 0 .6rem;font-weight:700}
+.cur-tid{font-family:var(--mono);font-size:.85rem;color:var(--tc)}
+.cur-list{display:flex;flex-direction:column;gap:.5rem}
+.cur-card{display:flex;flex-direction:column;gap:.2rem;width:100%;text-align:left;color:var(--ink);background:var(--bg);border:1.5px solid var(--line);border-left:4px solid var(--tc);border-radius:10px 4px 10px 4px;padding:.4rem .6rem .45rem;cursor:pointer;font-size:.98rem}
+.cur-card[hidden]{display:none}
+.cur-card:hover{border-color:var(--tc)}
+.cur-card:focus-visible,.cur-goto:focus-visible,.cur-chip:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+.cur-card[aria-pressed=true]{border-color:var(--tc);box-shadow:0 0 0 2px var(--tc)}
+.cur-card.dim{background:transparent;color:var(--dim);border-color:color-mix(in srgb,var(--line) 60%,transparent);border-left-color:color-mix(in srgb,var(--tc) 45%,transparent)}
+.cur-card.dim .cur-id{color:var(--dim)}
+.cur-card[data-status=proposed]{border-style:dashed;border-color:var(--accent);border-left-style:solid;border-left-color:var(--tc)}
+.cur-card[data-status=dropped]{color:var(--dim)}
+.cur-card[data-status=dropped] .cur-name{text-decoration:line-through}
+.cur-top{display:flex;gap:.4rem;align-items:center;flex-wrap:wrap}
+.cur-id{font-family:var(--mono);font-size:.82rem;font-weight:700;color:var(--tc)}
+.cur-lv{font-size:.74rem;line-height:1.4;border:1px solid var(--line);border-radius:999px;padding:0 .42rem;color:var(--dim);white-space:nowrap}
+.cur-top .cur-lv{margin-left:auto}
+.cur-badge{font-size:.72rem;line-height:1.4;border:1px solid var(--dim);border-radius:999px;padding:0 .45rem;color:var(--dim)}
+.cur-card[data-status=proposed] .cur-badge{border-color:var(--accent);color:var(--accent)}
+.cur-card[data-status=proposed] .cur-badge::before{content:"\2726\00a0"}
+.cur-card[data-status=agreed] .cur-badge{border-color:var(--ok,#2e7d32);color:var(--ok,#2e7d32)}
+.cur-dot{width:.62rem;height:.62rem;border-radius:50%;background:var(--accent);flex:none}
+.cur-dot[hidden]{display:none}
+.cur-name{line-height:1.25;overflow-wrap:anywhere}
+.cur-rel{font-size:.78rem;color:var(--dim)}
+.cur-rel:empty{display:none}
+.cur-series h3{font-family:var(--title);font-size:1.5rem;margin:0 0 .5rem;font-weight:700}
+.cur-series-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,16rem),1fr));gap:1rem;align-items:start}
+.cur-series-col{border:1.5px dashed var(--line);border-radius:12px 4px 12px 4px;padding:.6rem .85rem .7rem;min-width:0}
+.cur-series-col h4{font-family:var(--title);font-size:1.3rem;margin:0 0 .3rem;font-weight:700;line-height:1.15}
+.cur-eyebrow{margin:0 0 .15rem;font-size:.74rem;letter-spacing:.06em;text-transform:uppercase;color:var(--dim)}
+.cur-series-col ol{margin:0;padding:0;list-style:none;counter-reset:cs}
+.cur-series-col li{counter-increment:cs;display:flex;gap:.4rem;align-items:baseline}
+.cur-series-col li::before{content:counter(cs) ".";font-family:var(--mono);font-size:.8rem;color:var(--dim);min-width:1.4rem;text-align:right}
+.cur-goto{font-size:.95rem;color:var(--ink);background:none;border:0;padding:.15rem 0;cursor:pointer;text-align:left;line-height:1.3}
+.cur-goto:hover{text-decoration:underline}
+/* the drawer: a fixed panel the script moves to the end of the body, closed until a module is opened */
+.cur-drawer{position:fixed;z-index:60;display:flex;flex-direction:column;gap:.8rem;overflow-y:auto;overscroll-behavior:contain;padding:.8rem 1rem 1rem;color:var(--ink);background:var(--panel,var(--bg));border:2px solid var(--line);visibility:hidden}
+.cur-drawer:focus{outline:none}
+body.cur-open .cur-drawer{visibility:visible}
+.cur-dhead{display:flex;gap:.6rem;align-items:flex-start;flex:none}
+/* the drawer scrolls as one: the module's content, then the verdict and the note at its foot; an inner pane above a
+   fixed verdict area cut the content at the fold on a laptop and left three lines on a phone */
+.cur-body{flex:none;overflow:visible;padding-right:.2rem}
+.cur-title{flex:1;margin:0;font-family:var(--title);font-size:1.55rem;line-height:1.1;font-weight:700}
+.cur-title .cur-id{font-size:1rem;margin-right:.35rem}
+.cur-chips{display:flex;flex-wrap:wrap;gap:.3rem;flex:none}
+.cur-chips:empty{display:none}
+.cur-body h4,.cur-mine h4{font-family:var(--title);font-size:1.15rem;font-weight:400;color:var(--dim);margin:0 0 .15rem}
+.cur-sum p,.cur-proof p{margin:.35rem 0}
+.cur-sum>:first-child,.cur-proof>div>:first-child{margin-top:0}
+.cur-proof{border-left:3px solid var(--tc);padding-left:.7rem;margin-top:.8rem}
+.cur-relblock{margin-top:.8rem}
+.cur-relblock ul{margin:0;padding:0;list-style:none}
+.cur-sess{color:var(--ink);font-size:.95rem}
+.cur-margin{margin:.9rem 0 .2rem;padding:.55rem .75rem;background:var(--k-habit);color:var(--paper-ink);border-radius:4px 14px 4px 14px;transform:rotate(-.6deg);box-shadow:0 2px 5px color-mix(in srgb,#000 22%,transparent)}
+.cur-margin h4{color:var(--paper-ink);opacity:1;font-size:1rem}
+.cur-margin p{margin:.2rem 0}
+.cur-meta{display:flex;flex-wrap:wrap;gap:.2rem 1.4rem;margin:.9rem 0 0;font-size:.88rem}
+.cur-meta dt{display:inline;color:var(--dim)}
+.cur-meta dt::after{content:" :"}
+.cur-meta dd{display:inline;margin:0 0 0 .25rem}
+.cur-mine{flex:none;border-top:1.5px dashed var(--line);padding-top:.6rem}
+.cur-verdicts{display:flex;flex-wrap:wrap;gap:.4rem}
+.cur-v[aria-pressed=true]{border-width:2px;border-color:var(--accent);color:var(--accent);background:color-mix(in srgb,var(--accent) 12%,transparent)}
+.cur-v[data-verdict=keep][aria-pressed=true]{border-color:var(--ok,#2e7d32);color:var(--ok,#2e7d32);background:color-mix(in srgb,var(--ok,#2e7d32) 12%,transparent)}
+.cur-v[data-verdict=drop][aria-pressed=true]{border-color:var(--bad,#b3261e);color:var(--bad,#b3261e);background:color-mix(in srgb,var(--bad,#b3261e) 12%,transparent)}
+.cur-hint{margin:.25rem 0 .45rem;font-size:.8rem;color:var(--dim)}
+.cur-notelabel{display:flex;flex-direction:column;gap:.25rem;font-size:.9rem;color:var(--dim)}
+.cur-note{width:100%;min-height:4.2rem;max-height:14rem;resize:vertical;font:inherit;font-size:.98rem;color:var(--ink);background:var(--bg);border:2px solid var(--line);border-radius:12px 4px 12px 4px;padding:.45rem .65rem}
+.cur-note:focus{outline:none;border-color:var(--accent)}
+/* wide: the drawer docks right and the page gives up exactly its width, so the map reflows into fewer columns and is never covered */
+@media(min-width:900px){
+.cur-drawer{top:0;right:0;bottom:0;width:var(--cur-w);border-width:0 0 0 2px;box-shadow:-10px 0 30px color-mix(in srgb,#000 18%,transparent);transform:translateX(100%)}
+body.cur-open{padding-right:var(--cur-w)}
+body.cur-open .cur-drawer{transform:none}
+body.cur-open #liveTab{right:calc(var(--cur-w) + 16px)}
+body.cur-open #liveSay.open{width:var(--cur-w)}
+}
+/* narrow: a bottom sheet of at most 55vh, and the page keeps room below its last column so every column scrolls above it.
+   Like the docked drawer it scrolls as one, and its end leaves room for the floating the agent tab, which otherwise
+   sits over the note box. */
+@media(max-width:899.98px){
+.cur-drawer{left:0;right:0;bottom:0;max-height:55vh;border-width:2px 0 0;box-shadow:0 -8px 24px color-mix(in srgb,#000 18%,transparent);transform:translateY(100%);padding-bottom:calc(1rem + 4.5rem)}
+body.cur-open{padding-bottom:var(--cur-pad,55vh)}
+body.cur-open .cur-drawer{transform:none}
+}
+@media(prefers-reduced-motion:no-preference){
+.cur-drawer{transition:transform .22s var(--m-ease,ease),visibility 0s linear .22s}
+body.cur-open .cur-drawer{transition:transform .22s var(--m-ease,ease),visibility 0s}
+body{transition:padding .22s var(--m-ease,ease)}
+.cur-card{transition:opacity .15s,background-color .15s,border-color .15s,box-shadow .15s}
+}

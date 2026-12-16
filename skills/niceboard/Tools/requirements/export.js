@@ -48,7 +48,8 @@
       return "- **" + r.id + "** " + r.statement + "\n  " + bits.join(" · ")
     })
     if (rows.length) out.push("## Requirements", "", rows.join("\n"), "")
-    var qs = model.questions.filter(function (q) { return st.pick && st.pick[q.id] !== undefined }).map(function (q) {
+    // a question settled in the source (`picked` or `answer`) is never an open answer, whatever the browser still holds for it
+    var qs = model.questions.filter(function (q) { return q.picked === undefined && q.answer === undefined && st.pick && st.pick[q.id] !== undefined }).map(function (q) {
       var i = st.pick[q.id]
       return "- **" + q.id + "** " + q.q + "\n  pick: " + q.options[i] + (q.lean !== undefined && q.lean !== i ? " (my lean was " + q.options[q.lean] + ")" : "")
     })
@@ -87,6 +88,10 @@
       out.push("## Open questions", "")
       model.questions.forEach(function (q) {
         var i = st.pick ? st.pick[q.id] : undefined
+        if (q.picked !== undefined || q.answer !== undefined) {
+          out.push("- **" + q.id + "** " + q.q + " **Decided:** " + (q.picked !== undefined ? q.options[q.picked] + "." : "") + (q.picked !== undefined && q.answer ? " " : "") + (q.answer ? q.answer.replace(/\s*\n\s*/g, " ") : ""))
+          return
+        }
         out.push("- **" + q.id + "** " + q.q + (i !== undefined ? " **Picked:** " + q.options[i] + "." : " *Open.*"))
       })
       out.push("")

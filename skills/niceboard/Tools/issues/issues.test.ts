@@ -36,7 +36,21 @@ describe("parse", () => {
     expect(d.epics[0]!.replaces).toEqual([7])
   })
 
+  test("reads the assignees of an issue as logins, dropping a leading @, and none when absent", () => {
+    const d = parseIssues(src(issue("I1", "  assignees: [Alice, \"@bob\"]\n", "E1") + issue("I2", "", "E2")))
+    expect(d.issues[0]!.assignees).toEqual(["Alice", "bob"])
+    expect(d.issues[1]!.assignees).toEqual([])
+  })
+
+  test("removes a duplicate login, case-insensitively, keeping the first", () => {
+    const d = parseIssues(src(issue("I1", "  assignees: [Alice, \"@alice\", bob, ALICE]\n", "E1") + issue("I2", "", "E2")))
+    expect(d.issues[0]!.assignees).toEqual(["Alice", "bob"])
+  })
+
   const refuses: [string, string, RegExp][] = [
+    ["a login that is not one", src(issue("I1", "  assignees: [bob.smith]\n") + issue("I2", "", "E2")), /board-issues at line \d+: I1: assignees has "bob.smith", which is not a GitHub login/],
+    ["assignees that are not a list", src(issue("I1", "  assignees: me\n") + issue("I2", "", "E2")), /board-issues at line \d+: I1: assignees must be a list of GitHub logins/],
+    ["an assignee that is not text", src(issue("I1", "  assignees: [me, 7]\n") + issue("I2", "", "E2")), /board-issues at line \d+: I1: assignees must be a list of GitHub logins/],
     ["an unknown field", src(issue("I1", "  owner: me\n") + issue("I2", "", "E2")), /board-issues at line \d+: item 1: unknown field `owner`/],
     ["an unknown kind", src((issue("I1") + issue("I2", "", "E2")).replace("kind: feature", "kind: rumour")), /board-issues at line \d+: I1: kind must be one of feature, security/],
     ["an unknown size", src((issue("I1") + issue("I2", "", "E2")).replace("size: S", "size: XL")), /board-issues at line \d+: I1: size must be one of S, M, L/],
@@ -115,6 +129,9 @@ async function runPage(html: string) {
 }
 const build = (s: string) => buildIssues(s, { out: join(tmpdir(), "issues.html"), source: "issues.md", noDiagrams: true })
 const page = (s = GOOD) => runPage(build(s))
+/** a page whose milestone list was read from a stand-in GitHub holding these milestones */
+// each call reads its own milestones: a page of its own, so the minute-long milestones cache of another call never stands in
+const withMilestones = (titles: string[], s = GOOD) => runPage(buildIssues(s, { out: join(mkdtempSync(join(tmpdir(), "issues-ms-")), "issues.html"), source: "issues.md", noDiagrams: true, forge: () => ({ at: new Date().toISOString(), issues: {}, milestones: titles.map((title) => ({ title, description: "", state: "open" })), project: null }) }))
 /** an issue's graph node: Issues.ts names it n_<k> after its index in the model */
 const nodeOf = (w: any, id: string) => w.document.querySelector(`#graph g[id*="-flowchart-n_${w.ISSUES_MODEL.issues.findIndex((i: any) => i.id === id)}-"]`)
 const click = (w: any, sel: string) => w.document.querySelector(sel).dispatchEvent(new w.MouseEvent("click", { bubbles: true }))
@@ -182,6 +199,26 @@ describe("the page", () => {
     expect(w.document.getElementById("issProg").textContent).toContain("tranchées")
   })
 
+  // 2026-11-23: a 1196px screenshot in a step body overflowed the ~480px panel, uncropped only by its natural size, and
+  // no click opened it: the page carried no `.md-img` rules and the viewer armed only the figures present at load.
+  test("an image in a body opens in the panel wrapped as on a board, fitted by the page's CSS, and zooms on a click", async () => {
+    const html = build(GOOD.replace("Body of I1.", "Body of I1.\n\n    ![the capture](shot.png)"))
+    expect(html).toMatch(/\.md-img img\{display:block;max-width:100%;height:auto/)
+    expect(html).toMatch(/\.md-img\{display:inline-block;max-width:100%/)
+    const w = await runPage(html)
+    click(w, "#iss-I1")
+    const span = w.document.querySelector("#panel .pbody .md-img")
+    expect(span).not.toBeNull()
+    expect(span.hasAttribute("data-zoom")).toBe(true)
+    expect(span.querySelector('img[src="shot.png"]')).not.toBeNull()
+    // armed by the shared viewer although the panel drew it after load
+    await new Promise((r) => setTimeout(r, 0))
+    expect(span.getAttribute("role")).toBe("button")
+    span.dispatchEvent(new w.MouseEvent("click", { bubbles: true }))
+    expect(w.document.getElementById("dv").classList.contains("on")).toBe(true)
+    expect(w.document.querySelector("#dv .dv-cam img[src='shot.png']")).not.toBeNull()
+  })
+
   test("a click on a row opens the panel with the body rendered and raw HTML escaped", async () => {
     const w = await page(GOOD.replace("Body of I1.", "Body of I1 <script>alert(1)</script> and `code`."))
     expect(w.document.getElementById("panel").hidden).toBe(true)
@@ -226,12 +263,41 @@ describe("the page", () => {
     expect(w.brainstormAnswers()).toBe("")
   })
 
-  test("a milestone set in the panel shows on the row and leaves in the answers", async () => {
-    const w = await page()
+  test("a milestone picked in the panel's list shows on the row and leaves in the answers", async () => {
+    const w = await withMilestones(["v1", "v2"])
     click(w, "#iss-I2")
     type(w, w.document.querySelector("#panel .ms-in"), "v2")
     expect(w.document.querySelector("#iss-I2 .ms").textContent).toBe("v2")
     expect(w.brainstormAnswers()).toContain("- **I2** Issue I2: milestone v2")
+  })
+
+  test("assignees typed in the panel show on the row, reach the plan and leave in the answers", async () => {
+    const w = await page()
+    click(w, "#iss-I2")
+    type(w, w.document.querySelector("#panel .as-in"), "Alice, @bob")
+    expect(w.document.querySelector("#iss-I2 .as-chip").textContent).toBe("@Alice@bob")
+    expect(w.brainstormAnswers()).toContain("- **I2** Issue I2: assignees @Alice, @bob")
+    verdict(w, "I2", "create")
+    expect(w.__issuesPlan().issues[0].assignees).toEqual(["Alice", "bob"])
+  })
+
+  test("emptying the box of an issue whose source has assignees exports an empty list", async () => {
+    const w = await page(src(issue("I1", "  assignees: [bob]\n") + issue("I2", "", "E2")))
+    click(w, "#iss-I1")
+    expect(w.document.querySelector("#panel .as-in").value).toBe("bob")
+    type(w, w.document.querySelector("#panel .as-in"), "")
+    verdict(w, "I1", "create")
+    expect(w.__issuesPlan().issues[0].assignees).toEqual([])
+    expect(w.brainstormAnswers()).toContain("- **I1** Issue I1: assignees none")
+  })
+
+  test("retyping a source login in another case is no change: nothing leaves in the answers", async () => {
+    const w = await page(src(issue("I1", "  assignees: [Alice]\n") + issue("I2", "", "E2")))
+    click(w, "#iss-I1")
+    type(w, w.document.querySelector("#panel .as-in"), "alice")
+    expect(w.brainstormAnswers()).not.toContain("assignees")
+    verdict(w, "I1", "create")
+    expect(w.__issuesPlan().issues[0].assignees).toEqual(["Alice"])
   })
 
   test("a kept issue depending on a skipped one is flagged on its row and its graph node", async () => {
@@ -347,7 +413,7 @@ describe("the apply plan", () => {
     expect(Object.keys(p)).toEqual(["repo", "board", "parent", "issues"])
     expect([p.repo, p.board, p.parent]).toEqual(["acme/widgets", 3, 10])
     expect(p.issues.map((i: any) => i.id)).toEqual(["A", "C"])
-    expect(Object.keys(p.issues[0])).toEqual(["id", "title", "body", "epic", "kind", "size", "milestone", "depends_on", "verdict", "reworded"])
+    expect(Object.keys(p.issues[0])).toEqual(["id", "title", "body", "epic", "kind", "size", "milestone", "assignees", "depends_on", "verdict", "reworded"])
     expect(p.issues[1]).toMatchObject({ id: "C", epic: "E2", kind: "security", size: "L", milestone: "v1", depends_on: ["B"], verdict: "create", reworded: false })
     expect(p.issues[0]).toMatchObject({ milestone: null, verdict: "later" })
   })
@@ -379,6 +445,24 @@ describe("the apply plan", () => {
   test("a milestone set by the reader replaces the draft's, and an empty one clears it", () => {
     const p = plan.build(M, { verdict: { C: "create", A: "create" }, milestone: { C: "v9", A: "" } })
     expect([p.issues[0].milestone, p.issues[1].milestone]).toEqual([null, "v9"])
+  })
+
+  test("assignees: the source's list rides along, and the reader's box replaces it, an empty box clearing it", () => {
+    const withA = { ...M, issues: M.issues.map((i) => (i.id === "C" ? { ...i, assignees: ["bob"] } : i)) }
+    const kept = plan.build(withA, { verdict: { A: "create", C: "create" } })
+    expect([kept.issues[0].assignees, kept.issues[1].assignees]).toEqual([[], ["bob"]])
+    const own = plan.build(withA, { verdict: { A: "create", C: "create" }, assignees: { A: "@alice, bob ,alice", C: "" } })
+    expect([own.issues[0].assignees, own.issues[1].assignees]).toEqual([["alice", "bob"], []])
+  })
+
+  test("logins: strips every leading @, trims, drops blanks and duplicates (case-insensitive, first kept)", () => {
+    expect(plan.logins("bob.smith, @@x, alice, Alice")).toEqual(["bob.smith", "x", "alice"])
+    expect(plan.logins("  , ,")).toEqual([])
+  })
+
+  test("build refuses a login that is not one, naming the issue and the login", () => {
+    expect(() => plan.build(M, { verdict: { A: "create" }, assignees: { A: "alice, bob.smith" } })).toThrow(/^A: "bob\.smith" is not a GitHub login/)
+    expect(() => plan.build(M, { verdict: { A: "create" }, assignees: { A: "-x" } })).toThrow(/A: "-x" is not a GitHub login/)
   })
 
   test("the page builds the plan from the model and the reader's choices", async () => {
@@ -435,8 +519,8 @@ describe("a hostile source", () => {
     expect(imgs(w)).toBe(0)
   })
 
-  test("what the reader types is escaped on the row and in the panel", async () => {
-    const w = await page()
+  test("what the reader types or picks is escaped on the row and in the panel", async () => {
+    const w = await withMilestones(["<u>v9</u>"])
     click(w, "#iss-I1"); click(w, "#panel [data-edit]")
     type(w, w.document.querySelector("#panel .ed-title"), "<b>bold</b>")
     type(w, w.document.querySelector("#panel .ed-body"), "<i>mine</i>")
@@ -613,5 +697,21 @@ describe("the rewrite fields are folded until rewrite is clicked", () => {
     const css = readFileSync(join(import.meta.dir, "issues.css"), "utf8")
     expect(css).toMatch(/\.editor\{[^}]*display:/)
     expect(css).toMatch(/\.editor\[hidden\]\{display:none\}/)
+  })
+})
+
+// the milestone select sat unthemed on the dark theme (white field, black text, a light native list): it takes the inputs' tokens and the board's colour scheme
+describe("the milestone select is themed like the inputs beside it", () => {
+  const css = readFileSync(join(import.meta.dir, "issues.css"), "utf8")
+  test("it takes background, text and border from the theme tokens", () => {
+    const rule = /\.mslab select\{([^}]*)\}/.exec(css)![1]!
+    expect(rule).toMatch(/color:var\(--ink\)/)
+    expect(rule).toMatch(/background:var\(--bg\)/)
+    expect(rule).toMatch(/border:1px solid var\(--line\)/)
+    expect(rule).not.toMatch(/#[0-9a-f]{3,6}\b|rgb\(/i)
+  })
+  test("its native list follows the board's theme, light by default and dark under html.dark", () => {
+    expect(/\.mslab select\{[^}]*color-scheme:light/.test(css)).toBe(true)
+    expect(css).toMatch(/html\.dark \.mslab select\{color-scheme:dark\}/)
   })
 })

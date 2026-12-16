@@ -12,4 +12,10 @@
 .nbcm-note { margin: 4px 6px 2px; padding: 5px 4px 0; border-top: 1px solid var(--line, #c8c8c2); font-size: 12px; color: color-mix(in srgb, var(--dim, #6b6b66) 70%, var(--ink, #1a1a18)) }
 .nbcm-toast { position: fixed; z-index: 431; left: 50%; bottom: 24px; transform: translateX(-50%); padding: 6px 12px; border-radius: 6px; background: var(--ink, #1a1a18); color: var(--bg, #fff); font: 13px/1.3 system-ui, sans-serif; opacity: 0; pointer-events: none; transition: opacity var(--m-fast, 120ms) var(--m-ease, ease) }
 .nbcm-toast.on { opacity: 1 }
-@media print { .nbcm, .nbcm-toast { display: none !important } }
+/* the selection chip: a small bar under a selection in the agent's messages, the menu's own Quote and Ask */
+.nbcm-chip { position: fixed; z-index: 430; left: 0; top: 0; display: flex; gap: 2px; padding: 2px; background: var(--panel, var(--bg, #fff)); color: var(--ink, #1a1a18); border: 1px solid var(--line, #c8c8c2); border-radius: 6px; box-shadow: 0 6px 18px rgba(0, 0, 0, .3); font: 13px/1.2 system-ui, -apple-system, "Segoe UI", sans-serif; user-select: none }
+.nbcm-chip[hidden] { display: none }
+.nbcm-chip button { margin: 0; padding: 4px 9px; border: 0; border-radius: 4px; background: transparent; color: inherit; font: inherit; cursor: pointer; white-space: nowrap }
+.nbcm-chip button:first-child { color: color-mix(in srgb, var(--accent, #2f5d8a) 55%, var(--ink, #1a1a18)); font-weight: 600 }
+.nbcm-chip button:hover { background: color-mix(in srgb, var(--accent, #2f5d8a) 16%, var(--panel, var(--bg, #fff))) }
+@media print { .nbcm, .nbcm-toast, .nbcm-chip { display: none !important } }

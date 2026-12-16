@@ -1,0 +1,436 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "$defs": {
+    "Int": {
+      "type": "integer",
+      "description": "an integer",
+      "title": "int"
+    }
+  },
+  "type": "object",
+  "required": [
+    "schema",
+    "source",
+    "html",
+    "title",
+    "lang",
+    "template",
+    "intro",
+    "zones"
+  ],
+  "properties": {
+    "schema": {
+      "type": "string",
+      "enum": [
+        "niceboard/board@1"
+      ]
+    },
+    "source": {
+      "type": "string"
+    },
+    "html": {
+      "type": "string"
+    },
+    "title": {
+      "type": "string"
+    },
+    "lang": {
+      "type": "string",
+      "enum": [
+        "fr",
+        "en"
+      ]
+    },
+    "template": {
+      "type": "string"
+    },
+    "intro": {
+      "type": "array",
+      "items": {
+        "anyOf": [
+          {
+            "type": "object",
+            "required": [
+              "type",
+              "id",
+              "anchor",
+              "q",
+              "context",
+              "options"
+            ],
+            "properties": {
+              "type": {
+                "type": "string",
+                "enum": [
+                  "decision"
+                ]
+              },
+              "id": {
+                "type": "string",
+                "description": "a string at least 1 character(s) long",
+                "title": "minLength(1)",
+                "minLength": 1
+              },
+              "anchor": {
+                "type": "string",
+                "description": "a string matching the pattern ^[A-Za-z][\\w:.-]*$",
+                "pattern": "^[A-Za-z][\\w:.-]*$"
+              },
+              "q": {
+                "type": "string"
+              },
+              "context": {
+                "type": "string"
+              },
+              "options": {
+                "type": "array",
+                "items": {
+                  "type": "object",
+                  "required": [
+                    "pick",
+                    "effect"
+                  ],
+                  "properties": {
+                    "pick": {
+                      "type": "string"
+                    },
+                    "effect": {
+                      "type": "string"
+                    }
+                  },
+                  "additionalProperties": false
+                },
+                "description": "an array of at least 1 item(s)",
+                "title": "minItems(1)",
+                "minItems": 1
+              },
+              "lean": {
+                "$ref": "#/$defs/Int"
+              },
+              "tick": {
+                "type": "boolean"
+              }
+            },
+            "additionalProperties": false
+          },
+          {
+            "type": "object",
+            "required": [
+              "type",
+              "id",
+              "anchor",
+              "to"
+            ],
+            "properties": {
+              "type": {
+                "type": "string",
+                "enum": [
+                  "reply"
+                ]
+              },
+              "id": {
+                "type": "string",
+                "description": "a string at least 1 character(s) long",
+                "title": "minLength(1)",
+                "minLength": 1
+              },
+              "anchor": {
+                "type": "string",
+                "description": "a string matching the pattern ^[A-Za-z][\\w:.-]*$",
+                "pattern": "^[A-Za-z][\\w:.-]*$"
+              },
+              "to": {
+                "type": "string"
+              },
+              "hint": {
+                "type": "string"
+              }
+            },
+            "additionalProperties": false
+          },
+          {
+            "type": "object",
+            "required": [
+              "type",
+              "id",
+              "text"
+            ],
+            "properties": {
+              "type": {
+                "type": "string",
+                "enum": [
+                  "markdown"
+                ]
+              },
+              "id": {
+                "type": "string",
+                "description": "a string at least 1 character(s) long",
+                "title": "minLength(1)",
+                "minLength": 1
+              },
+              "text": {
+                "type": "string"
+              }
+            },
+            "additionalProperties": false
+          },
+          {
+            "type": "object",
+            "required": [
+              "type",
+              "id",
+              "anchor",
+              "kind",
+              "title"
+            ],
+            "properties": {
+              "type": {
+                "type": "string",
+                "enum": [
+                  "placeholder"
+                ]
+              },
+              "id": {
+                "type": "string",
+                "description": "a string at least 1 character(s) long",
+                "title": "minLength(1)",
+                "minLength": 1
+              },
+              "anchor": {
+                "type": "string",
+                "description": "a string matching the pattern ^[A-Za-z][\\w:.-]*$",
+                "pattern": "^[A-Za-z][\\w:.-]*$"
+              },
+              "kind": {
+                "type": "string",
+                "enum": [
+                  "mermaid",
+                  "stickies",
+                  "compare",
+                  "tally",
+                  "idea",
+                  "sketch",
+                  "index",
+                  "curriculum"
+                ]
+              },
+              "title": {
+                "type": "string"
+              }
+            },
+            "additionalProperties": false
+          }
+        ]
+      }
+    },
+    "zones": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": [
+          "id",
+          "anchor",
+          "title",
+          "blocks"
+        ],
+        "properties": {
+          "id": {
+            "type": "string",
+            "description": "a string at least 1 character(s) long",
+            "title": "minLength(1)",
+            "minLength": 1
+          },
+          "anchor": {
+            "type": "string",
+            "description": "a string matching the pattern ^[A-Za-z][\\w:.-]*$",
+            "pattern": "^[A-Za-z][\\w:.-]*$"
+          },
+          "title": {
+            "type": "string"
+          },
+          "blocks": {
+            "type": "array",
+            "items": {
+              "anyOf": [
+                {
+                  "type": "object",
+                  "required": [
+                    "type",
+                    "id",
+                    "anchor",
+                    "q",
+                    "context",
+                    "options"
+                  ],
+                  "properties": {
+                    "type": {
+                      "type": "string",
+                      "enum": [
+                        "decision"
+                      ]
+                    },
+                    "id": {
+                      "type": "string",
+                      "description": "a string at least 1 character(s) long",
+                      "title": "minLength(1)",
+                      "minLength": 1
+                    },
+                    "anchor": {
+                      "type": "string",
+                      "description": "a string matching the pattern ^[A-Za-z][\\w:.-]*$",
+                      "pattern": "^[A-Za-z][\\w:.-]*$"
+                    },
+                    "q": {
+                      "type": "string"
+                    },
+                    "context": {
+                      "type": "string"
+                    },
+                    "options": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "required": [
+                          "pick",
+                          "effect"
+                        ],
+                        "properties": {
+                          "pick": {
+                            "type": "string"
+                          },
+                          "effect": {
+                            "type": "string"
+                          }
+                        },
+                        "additionalProperties": false
+                      },
+                      "description": "an array of at least 1 item(s)",
+                      "title": "minItems(1)",
+                      "minItems": 1
+                    },
+                    "lean": {
+                      "$ref": "#/$defs/Int"
+                    },
+                    "tick": {
+                      "type": "boolean"
+                    }
+                  },
+                  "additionalProperties": false
+                },
+                {
+                  "type": "object",
+                  "required": [
+                    "type",
+                    "id",
+                    "anchor",
+                    "to"
+                  ],
+                  "properties": {
+                    "type": {
+                      "type": "string",
+                      "enum": [
+                        "reply"
+                      ]
+                    },
+                    "id": {
+                      "type": "string",
+                      "description": "a string at least 1 character(s) long",
+                      "title": "minLength(1)",
+                      "minLength": 1
+                    },
+                    "anchor": {
+                      "type": "string",
+                      "description": "a string matching the pattern ^[A-Za-z][\\w:.-]*$",
+                      "pattern": "^[A-Za-z][\\w:.-]*$"
+                    },
+                    "to": {
+                      "type": "string"
+                    },
+                    "hint": {
+                      "type": "string"
+                    }
+                  },
+                  "additionalProperties": false
+                },
+                {
+                  "type": "object",
+                  "required": [
+                    "type",
+                    "id",
+                    "text"
+                  ],
+                  "properties": {
+                    "type": {
+                      "type": "string",
+                      "enum": [
+                        "markdown"
+                      ]
+                    },
+                    "id": {
+                      "type": "string",
+                      "description": "a string at least 1 character(s) long",
+                      "title": "minLength(1)",
+                      "minLength": 1
+                    },
+                    "text": {
+                      "type": "string"
+                    }
+                  },
+                  "additionalProperties": false
+                },
+                {
+                  "type": "object",
+                  "required": [
+                    "type",
+                    "id",
+                    "anchor",
+                    "kind",
+                    "title"
+                  ],
+                  "properties": {
+                    "type": {
+                      "type": "string",
+                      "enum": [
+                        "placeholder"
+                      ]
+                    },
+                    "id": {
+                      "type": "string",
+                      "description": "a string at least 1 character(s) long",
+                      "title": "minLength(1)",
+                      "minLength": 1
+                    },
+                    "anchor": {
+                      "type": "string",
+                      "description": "a string matching the pattern ^[A-Za-z][\\w:.-]*$",
+                      "pattern": "^[A-Za-z][\\w:.-]*$"
+                    },
+                    "kind": {
+                      "type": "string",
+                      "enum": [
+                        "mermaid",
+                        "stickies",
+                        "compare",
+                        "tally",
+                        "idea",
+                        "sketch",
+                        "index",
+                        "curriculum"
+                      ]
+                    },
+                    "title": {
+                      "type": "string"
+                    }
+                  },
+                  "additionalProperties": false
+                }
+              ]
+            }
+          }
+        },
+        "additionalProperties": false
+      }
+    }
+  },
+  "additionalProperties": false
+}

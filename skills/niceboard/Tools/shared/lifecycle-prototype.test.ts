@@ -14,17 +14,17 @@ describe("the optional prototype stage", () => {
     expect(lifecycleHtml(lc)).not.toContain("prototype")
   })
 
-  test("a board naming a prototype sibling draws the Prototype crumb between requirements and architecture, and Next from requirements opens it", () => {
+  test("a board naming a prototype sibling draws the Design crumb between requirements and architecture, and Next from requirements opens it", () => {
     const lc = lifecycleOf({ lifecycle: "requirements", "lifecycle-prototype": "http://127.0.0.1:4390/p.html" }, OUT)!
     expect(names(lc)).toEqual(["brainstorm", "requirements", "prototype", "architecture", "interfaces", "project-management", "implementation", "proofs", "deployments"])
-    expect(lc.next).toEqual({ name: "prototype", label: "Prototype", href: "http://127.0.0.1:4390/p.html" })
-    expect(lifecycleHtml(lc)).toContain('href="http://127.0.0.1:4390/p.html" data-stage="prototype">Prototype</a>')
+    expect(lc.next).toEqual({ name: "prototype", label: "Design", href: "http://127.0.0.1:4390/p.html" })
+    expect(lifecycleHtml(lc)).toContain('href="http://127.0.0.1:4390/p.html" data-stage="prototype">Design</a>')
   })
 
-  test("a board on the prototype stage draws it, current, with Next to architecture; a French board says Prototype", () => {
+  test("a board on the prototype stage draws it, current, with Next to architecture; a French board says Design", () => {
     const lc = lifecycleOf({ lifecycle: "prototype", lang: "fr" }, OUT)!
     expect(lc.stages.find((s) => s.name === "prototype")!.current).toBe(true)
-    expect(lc.stages.find((s) => s.name === "prototype")!.label).toBe("Prototype")
+    expect(lc.stages.find((s) => s.name === "prototype")!.label).toBe("Design")
     expect(lc.next!.name).toBe("architecture")
   })
 

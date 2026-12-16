@@ -69,7 +69,7 @@
     var behavior = reduce ? "auto" : "smooth"
     var scrolled = Array.prototype.filter.call(d.querySelectorAll("body *"), function (el) { return el.scrollTop > 0 })
     ;[d.scrollingElement || d.documentElement].concat(scrolled).forEach(function (el) { if (el.scrollTo) el.scrollTo({ top: 0, behavior: behavior }); else el.scrollTop = 0 })
-    if (root.location.hash && root.history.replaceState) root.history.replaceState(null, "", root.location.pathname + root.location.search)
+    if (root.location.hash && root.history.replaceState) root.history.replaceState(root.history.state, "", root.location.pathname + root.location.search)
   }
   if (root.document) Array.prototype.forEach.call(root.document.querySelectorAll("[data-top]"), function (b) { b.addEventListener("click", toTop) })
 

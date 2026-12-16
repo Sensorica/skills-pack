@@ -7,12 +7,13 @@ Compile a board source into its pages. Contract: `bun ../Tools/Board.ts --help`,
 | You say | Flag | Effect |
 |---|---|---|
 | (default), "build the board" | none | sketch board at `<source>.board.html`, unless `--out` |
-| "plain version", "reference page", "printable" | `--plain` | the reference page: board blocks spelled as markdown, the renderer's reading column |
+| "plain version", "reference page", "printable" | `--plain` | the reference page: board blocks spelled as markdown, the renderer's reading column; its PR and issue links carry the same hover cards as the board (`--no-gh` leaves them out) |
 | "put it at X" | `--out <path>` | output path; it also decides the project theme |
 | "use this theme", a board to share as a source | `--theme <file.css>` | overrides the project theme: on request, or the client's professional theme for a shareable board (`SKILL.md` § Constraints) |
 | "use this icon", a board for another project than the folder's | `--icon <file>` | overrides the project icon on every page of the build |
 | "without the sketch wall", "lighter page" | `--no-sketch` | no Excalidraw bundle (about 8 MB less); flowcharts lose "edit as sketch" |
 | "quick check", "does it parse" | `--check` | parse only, prints title, zone count, whether Excalidraw is needed |
+| "for the design system", a board a design-system site frames | `--embed` | a reading surface for the host: implies `--public --no-drawer --no-sketch --no-sync`, drops every reader control, pin, lifecycle bar, thread, answer box and "new" badge, and takes its theme from the host (`Format.md` § Embedded in a design-system site); the fallback for a surface that has no native renderer yet, since a DevHub draws a board from its source rather than framing it (a file not included in this pack § Svelte and SvelteKit) |
 | "fast build", in tests | `--no-diagrams` | Mermaid left as source, no headless browser |
 
 ## Execute

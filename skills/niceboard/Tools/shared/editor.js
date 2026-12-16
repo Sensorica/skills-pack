@@ -167,18 +167,9 @@
   function unmark(scope) {
     Array.prototype.slice.call(scope.querySelectorAll("mark.nb-hit")).forEach(function (m) { var p = m.parentNode; while (m.firstChild) p.insertBefore(m.firstChild, m); p.removeChild(m); p.normalize() })
   }
-  // a file name scores when every letter of the query appears in order; letters in the base name, at a word start
-  // or one after another score higher; -1 when it does not match
-  function fuzzy(q, path) {
-    if (!q) return 0
-    var lq = q.toLowerCase(), lp = path.toLowerCase(), base = lp.lastIndexOf("/") + 1, at = -1, score = 0, last = -2
-    for (var i = 0; i < lq.length; i++) {
-      at = lp.indexOf(lq[i], at + 1); if (at < 0) return -1
-      score += 1 + (at === last + 1 ? 2 : 0) + (at >= base ? 2 : 0) + (at === base || /[\/._-]/.test(lp[at - 1] || "/") ? 3 : 0)
-      last = at
-    }
-    return score - lp.length / 100
-  }
+  // a file name scores when every letter of the query appears in order (shared/fuzzy.js, the matcher every board
+  // search shares, inlined before this file as NB.fuzzy); asked at each call, so the two inline in either order
+  function fuzzy(q, path) { return (typeof module !== "undefined" && module.exports ? require("./fuzzy.js") : root.NB.fuzzy)(q, path) }
   function search(cfg) {
     var doc = cfg.root.ownerDocument, inside = false, back = null, opts = { matchCase: false, word: false }
     var typing = function (t) { return !!(t && t.closest && t.closest("textarea,input,select,[contenteditable]")) }

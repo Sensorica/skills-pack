@@ -5,12 +5,15 @@ body {
   --code-bg: color-mix(in srgb, var(--bg) 70%, #000 30%);
   --hl: color-mix(in srgb, var(--accent) 22%, transparent);
 }
-@media (prefers-color-scheme: light) { body { --code-bg: color-mix(in srgb, var(--bg) 35%, #fff 65%) } }
+/* light code background: under a light OS unless the board's theme switch chose dark, and whenever it chose light
+   (shared/page.js themeSwitch writes data-theme on <html>; a board left on auto has none and follows the OS) */
+@media (prefers-color-scheme: light) { :root:not([data-theme="dark"]) body { --code-bg: color-mix(in srgb, var(--bg) 35%, #fff 65%) } }
+:root[data-theme="light"] body { --code-bg: color-mix(in srgb, var(--bg) 35%, #fff 65%) }
 
 /* file tree */
 .tree { list-style: none; margin: 0; padding: 0 0 .6rem; font-size: .86rem }
 .tree li { list-style: none }
-.tree .dir, .tree .file { display: flex; align-items: center; gap: .35rem; width: 100%; padding: .16rem .6rem .16rem calc(.6rem + var(--depth, 0) * .85rem); border: 0; background: none; text-align: left; cursor: pointer; white-space: nowrap }
+.tree .dir, .tree .file { display: flex; align-items: center; gap: .35rem; width: 100%; padding: .16rem .6rem .16rem calc(.6rem + var(--depth, 0) * .85rem); border: 0; background: none; color: inherit; text-align: left; cursor: pointer; white-space: nowrap }
 .tree .dir { color: var(--dim) }
 .tree .dir::before { content: "▾"; font-size: .7rem; width: .7rem }
 .tree .dir.shut::before { content: "▸" }

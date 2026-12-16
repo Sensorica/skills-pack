@@ -21,4 +21,5 @@ pinCases({
   target: '.finding[data-id="a/x"] h3',
   key: "f:a/x",
   prose: { target: "header .prose p", key: /^p:/ },
+  diagram: true,
 })

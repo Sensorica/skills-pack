@@ -21,7 +21,7 @@
     var K = root.BRAINSTORM_KEY + ":lifecycle", stage = b.dataset.next, label = b.dataset.label || stage, word = b.dataset.word || "Next", fr = word !== "Next", req = null
     try { req = root.localStorage.getItem(K) } catch (e) {}
     function asked() { return req === stage && !b.dataset.href }
-    function paint() { if (asked()) { b.textContent = word + ": " + label + (fr ? " (demandé)" : " (requested)"); b.classList.add("requested") } }
+    function paint() { if (asked()) { b.textContent = word + (fr ? " : " : ": ") + label + (fr ? " (demandé)" : " (requested)"); b.classList.add("requested") } }
     var base = root.brainstormAnswers
     root.brainstormAnswers = function (all) {
       var a = base ? base(all) : ""

@@ -67,7 +67,7 @@ describe("a click on the full-page copy is a click on the page", () => {
     lb.querySelector('.dv-cam g[id$="-flowchart-n_1-1"] rect').dispatchEvent(new w.MouseEvent("click", { bubbles: true }))
     expect(d.getElementById("panel").hidden).toBe(true)
   }, 60_000)
-  test("an open panel shows above the viewer", () => {
-    expect(VIEWER_CSS).toMatch(/body\.dv-open \.panel:not\(\[hidden\]\)\{[^}]*position:fixed[^}]*z-index:3[1-9]\d/)
+  test("an open side panel (NB.panel marks it data-nb-panel) shows above the viewer", () => {
+    expect(VIEWER_CSS).toMatch(/body\.dv-open \.panel\[data-nb-panel\]:not\(\[hidden\]\)\{[^}]*position:fixed[^}]*z-index:3[1-9]\d/)
   })
 })

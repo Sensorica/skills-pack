@@ -95,6 +95,21 @@ describe("the Proofs board", () => {
   })
 })
 
+describe("the header says when the gates were measured, in Toronto time (the user: every time is local, no zone suffix)", () => {
+  const head = () => /<p class="target">([^<]*)</.exec(build())![1]
+  test("a UTC measuredAt prints as Toronto wall-clock time and the page never says UTC", () => {
+    write(gates({ measuredAt: "2026-11-20T11:53:00Z" }))
+    expect(head()).toContain("measured 20 November at 06:53")
+    expect(head()).not.toMatch(/UTC|GMT/)
+  })
+  test("an offset and a zone-less timestamp print the same Toronto time", () => {
+    write(gates({ measuredAt: "2026-11-20T06:53:00-05:00" }))
+    expect(head()).toContain("measured 20 November at 06:53")
+    write(gates({ measuredAt: "2026-11-20T06:53" }))
+    expect(head()).toContain("measured 20 November at 06:53")
+  })
+})
+
 describe("the gates file is checked before it can say Ready (pm#78)", () => {
   test("no gates is never Ready: an empty list stops the build, and readinessOf alone says not ready", () => {
     expect(readinessOf(gates({ gates: [] })).ready).toBe(false)

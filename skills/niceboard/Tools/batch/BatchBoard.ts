@@ -18,15 +18,18 @@
  *
  * CLI: `bun batch/BatchBoard.ts <source.md> [--out <html>]`, or through Board.ts.
  */
+import { chantierMeta } from "../chantier.ts"
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs"
 import { basename, dirname, join, relative, resolve } from "node:path"
 import { escapeHtml, inline, render } from "../render/RenderMarkdown.ts"
 import { resolveTheme } from "../render/projectTheme.ts"
 import { iconLink, resolveIcon } from "../projectIcon.ts"
-import { BoardError, SHARED_JS, parseYaml } from "../Board.ts"
+import { BoardError, MDCLIENT_TAG, SHARED_JS, parseYaml } from "../Board.ts"
+import { VIEWER_CSS, VIEWER_SCRIPT, viewerHtml } from "../render/DiagramViewer.ts"
 import { ERRS_HTML, ERRS_SCRIPT } from "../render/ErrorBanner.ts"
 import { lifecycleHtml, lifecycleOf, LifecycleError } from "../shared/lifecycle.ts"
 import { LANES, type Batch, type BatchIssue, type BatchPR, type Lane } from "./Batch.ts"
+import { previewFlags, writeBoardFile } from "../shared/writeboard.ts"
 
 const HERE = import.meta.dir
 
@@ -180,7 +183,7 @@ export function buildBatchBoard(src: string, opts: BatchBoardOptions): string {
     const b = boardOf(n)
     return b ? `<a class="${cls}" href="${escapeHtml(b)}" title="open the PR board of #${n}">${escapeHtml(text)}</a>` : `<span class="${cls} none" title="no PR board built for #${n} yet">no board yet</span>`
   }
-  const t = resolveTheme(opts.out, { themeFile: opts.themeFile })
+  const t = resolveTheme(opts.out, { themeFile: opts.themeFile, lang: "en" })
   const theme = opts.public && t.source.startsWith("/") ? { ...t, source: basename(t.source) } : t
   const key = `brainstorm:${basename(opts.out)}`
   const title = doc.title.replace(/[*_`]/g, "")
@@ -248,13 +251,14 @@ ${closes}${why ? `<p class="reason" tabindex="0" title="${escapeHtml(why)}">${es
 <html lang="en">
 <head>
 <meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="viewport" content="width=device-width, initial-scale=1">${chantierMeta(src)}
 <title>${escapeHtml(title)}</title>
 <!-- template: batch · theme: ${escapeHtml(theme.source)} · source: ${escapeHtml(opts.source)} -->
 ${iconLink(resolveIcon(opts.out, { iconFile: opts.iconFile }), opts.public)}
 <style>
 ${theme.css}
 ${css}
+${VIEWER_CSS}
 </style>
 </head>
 <body class="batchboard">
@@ -270,15 +274,19 @@ ${logHtml}
 <textarea id="comment" data-md rows="3" placeholder="General comments on this batch…"></textarea>
 <p class="src">Source: <code>${escapeHtml(opts.source)}</code> · batch: <code>${escapeHtml(doc.batch)}</code> · theme: ${escapeHtml(theme.source)}</p>
 </main>
+${viewerHtml("btn")}
 <div class="toast" id="toast"></div>
 ${ERRS_HTML}
 <script>${ERRS_SCRIPT}window.BRAINSTORM_KEY=${scriptJson(key)};window.BATCH_MODEL=${scriptJson(model)};${opts.drawer === false ? "window.BRAINSTORM_DRAWER=false;" : ""}</script>
-<script>
+${MDCLIENT_TAG}<script>
 ${SHARED_JS}
 ${nb("../shared/lifecycle.js")}
 </script>
 <script>
 ${nb("batch-board.js")}
+</script>
+<script>
+${VIEWER_SCRIPT}
 </script>
 </body>
 </html>
@@ -297,7 +305,7 @@ if (import.meta.main) {
   const out = resolve(at("--out") ?? src.replace(/\.md$/, ".html"))
   try {
     mkdirSync(dirname(out), { recursive: true })
-    writeFileSync(out, buildBatchBoard(readFileSync(src, "utf8"), { out, source: basename(src), sourcePath: resolve(src), themeFile: at("--theme"), iconFile: at("--icon"), public: argv.includes("--public"), drawer: argv.includes("--no-drawer") ? false : undefined }))
+    writeBoardFile(out, buildBatchBoard(readFileSync(src, "utf8"), { out, source: basename(src), sourcePath: resolve(src), themeFile: at("--theme"), iconFile: at("--icon"), public: argv.includes("--public"), drawer: argv.includes("--no-drawer") ? false : undefined }), previewFlags(argv))
     console.log(out)
   } catch (e) {
     console.error(e instanceof BatchBoardError || e instanceof BoardError || e instanceof LifecycleError ? `Board: ${e.message}` : e)

@@ -11,8 +11,26 @@
  */
 import { inline, render } from "../render/RenderMarkdown.ts"
 
-/** Minutes into the recording, as written in the journal: `[62 to 67m]`, `[2 à 12]`, `[31]`. */
-export type Span = [number, number]
+/**
+ * Minutes into the recording, as written in the journal: `[62 to 67m]`, `[2 à 12]`, `[31]`. On a
+ * meeting recorded in parts the third element is the part, 1-based, and the minutes are minutes
+ * into that part's file: `[P2 34 à 36]` is `[34, 36, 2]`.
+ */
+export type Span = [number, number, number?]
+
+/** One recording of a meeting in parts: `recording:` written as a list in the frontmatter. */
+export type Part = {
+  n: number
+  path: string
+  label: string
+  /** Clock time the recording started, in minutes after midnight (`start: "16:06"`), or null. */
+  start: number | null
+  /** Length in minutes (`length: 53`), or null: the timeline then reads it from the chips. */
+  length: number | null
+}
+
+/** A journal the meeting template cannot build: the message says which line and what to write instead. */
+export class MeetingError extends Error {}
 
 export type Block =
   | { type: "entry"; id: string; lead: string; leadHtml: string; html: string; spans: Span[] }
@@ -36,6 +54,8 @@ export type Meeting = {
   title: string
   lang: Lang
   frontmatter: Record<string, string>
+  /** The recordings of a meeting in parts, in order; empty for a journal with one `recording:` or none. */
+  parts: Part[]
   dateLine: string
   attendees: string
   context: string
@@ -51,18 +71,67 @@ export type Meeting = {
   words: number
 }
 
-const PART = String.raw`\d+\s*m?(?:\s*(?:to|à|-|–)\s*\d+\s*m?)?`
+const PART = String.raw`(?:[Pp]\d+\s+)?\d+\s*m?(?:\s*(?:to|à|-|–)\s*\d+\s*m?)?`
 const SPAN_RE = new RegExp(String.raw`\s*\[(${PART}(?:\s*,\s*${PART})*)\]\s*\.?\s*$`)
 
-/** Pull the trailing minute ranges off a paragraph or bullet. */
+/**
+ * Pull the trailing minute ranges off a paragraph or bullet. A `P<n>` prefix names the part and
+ * holds for the ranges after it in the same brackets until the next prefix: `[P1 3 à 6, 8 à 10]`
+ * is two ranges in part 1, `[P1 12, P3 5]` one in part 1 and one in part 3.
+ */
 export function takeSpans(text: string): { text: string; spans: Span[] } {
   const m = text.match(SPAN_RE)
   if (!m) return { text, spans: [] }
-  const spans = m[1]!.split(",").map((part) => {
-    const [a, b] = part.replace(/m/g, "").trim().split(/\s*(?:to|à|-|–)\s*/).map(Number)
-    return [a!, b ?? a!] as Span
+  let part: number | undefined
+  const spans = m[1]!.split(",").map((range) => {
+    const named = range.trim().match(/^[Pp](\d+)\s+([\s\S]*)$/)
+    if (named) part = Number(named[1])
+    const [a, b] = (named ? named[2]! : range).replace(/m/g, "").trim().split(/\s*(?:to|à|-|–)\s*/).map(Number)
+    return (part === undefined ? [a!, b ?? a!] : [a!, b ?? a!, part]) as Span
   })
   return { text: text.slice(0, m.index).trim(), spans }
+}
+
+const unquote = (s: string) => s.trim().replace(/^"([\s\S]*)"$|^'([\s\S]*)'$/, (_, d, q) => d ?? q)
+
+/** `16:06`, `16h06` or `16 h 06`, in minutes after midnight. */
+export function clockOf(s: string): number | null {
+  const m = s.trim().match(/^(\d{1,2})\s*(?::|h)\s*(\d{2})$/)
+  return m && Number(m[1]) < 24 && Number(m[2]) < 60 ? Number(m[1]) * 60 + Number(m[2]) : null
+}
+
+/**
+ * `recording:` written as a list: one item per recording of a meeting in parts. An item is a path,
+ * or a `path:` with optional `label:`, `start:` (clock time) and `length:` (minutes) under it.
+ * A `recording:` with a value on its own line (one file) returns no parts and keeps its old meaning.
+ */
+export function recordingParts(frontmatter: string): Part[] {
+  const lines = frontmatter.split("\n")
+  const at = lines.findIndex((l) => /^recording:\s*$/.test(l))
+  if (at < 0) return []
+  const items: Record<string, string>[] = []
+  for (const line of lines.slice(at + 1)) {
+    if (!line.trim()) continue
+    if (!/^\s/.test(line) && !/^-\s/.test(line)) break
+    const item = line.match(/^\s*-\s+(.*)$/)
+    if (item) items.push({})
+    const cur = items[items.length - 1]
+    if (!cur) throw new MeetingError(`meeting: \`recording:\` as a list wants each recording on a \`- \` line, not \`${line.trim()}\``)
+    const text = item ? item[1]! : line.trim()
+    const kv = text.match(/^(\w+):\s*(.*)$/)
+    if (kv && ["path", "label", "start", "length"].includes(kv[1]!)) cur[kv[1]!] = unquote(kv[2]!)
+    else if (item) cur.path = unquote(text)
+    else throw new MeetingError(`meeting: \`recording:\` item ${items.length}: \`${text}\` is not one of path, label, start, length`)
+  }
+  return items.map((it, i) => {
+    const n = i + 1
+    if (!it.path) throw new MeetingError(`meeting: \`recording:\` item ${n} has no path`)
+    const start = it.start ? clockOf(it.start) : null
+    if (it.start && start === null) throw new MeetingError(`meeting: \`recording:\` item ${n}: start \`${it.start}\` is not a clock time like 16:06`)
+    const len = it.length ? Number(it.length.replace(/\s*min$|m$/, "")) : null
+    if (len !== null && !(len > 0)) throw new MeetingError(`meeting: \`recording:\` item ${n}: length \`${it.length}\` is not a number of minutes`)
+    return { n, path: it.path, label: it.label || `P${n}`, start, length: len }
+  })
 }
 
 /** Markdown inline marks stripped, for labels, exports and word counts. */
@@ -86,7 +155,7 @@ export function slugify(s: string): string {
 }
 
 /** Element ids the page itself uses: a section never takes one, or its script would bind to the heading. */
-export const PAGE_IDS = ["tldr", "anything-else", "comment", "reset", "saved", "reader", "copyAll", "toast", "errs", "rec", "nDone", "nSettled"]
+export const PAGE_IDS = ["tldr", "anything-else", "comment", "reset", "saved", "reader", "copyAll", "toast", "errs", "rec", "recp", "nDone", "nSettled"]
 
 export function sectionKind(title: string): SectionKind {
   const t = slugify(title)
@@ -182,9 +251,33 @@ function langOf(fm: Record<string, string>, body: string): Lang {
   return /^##\s+(Mises à jour|Décisions|Discuté|Depuis la dernière|En suspens|Corrections après)/m.test(body) ? "fr" : "en"
 }
 
+/**
+ * On a meeting in parts every minute chip names its part, since each recording has its own clock:
+ * a bare `[34]` could be any of them, so it fails the build rather than land in the wrong file. A
+ * chip that names a part the journal does not declare fails it too.
+ */
+function checkParts(parts: Part[], sections: Section[], actions: Action[]): void {
+  const where = (what: string) => (what.length > 60 ? `${what.slice(0, 60)}…` : what)
+  const all = [
+    ...sections.flatMap((s) => s.blocks.flatMap((b) => (b.type === "sub" ? [] : [{ what: b.lead || plain(b.html.replace(/<[^>]+>/g, "")), spans: b.spans }]))),
+    ...actions.map((a) => ({ what: `${a.owner}: ${a.text}`, spans: a.spans })),
+  ]
+  for (const { what, spans } of all)
+    for (const [a, b, p] of spans) {
+      const chip = `[${p ? `P${p} ` : ""}${a === b ? a : `${a} to ${b}`}]`
+      if (!parts.length && p)
+        throw new MeetingError(`meeting: "${where(what)}" ${chip} names part ${p}, but the frontmatter declares no parts: write \`recording:\` as a list, one item per recording (Format.md § The meeting template)`)
+      if (parts.length && !p)
+        throw new MeetingError(`meeting: "${where(what)}" ${chip} does not say which recording: this meeting is in ${parts.length} parts, so write it [P1 ${a === b ? a : `${a} to ${b}`}] (or P2, P3...)`)
+      if (p && p > parts.length) throw new MeetingError(`meeting: "${where(what)}" ${chip} names part ${p}, but \`recording:\` lists ${parts.length}`)
+    }
+}
+
 export function parseMeeting(src: string): Meeting {
   const fm: Record<string, string> = {}
+  let recParts: Part[] = []
   const body = src.replace(/^---\n([\s\S]*?)\n---\n/, (_, block: string) => {
+    recParts = recordingParts(block)
     for (const line of block.split("\n")) {
       const m = line.match(/^(\w+):\s*"?(.*?)"?\s*$/)
       if (m) fm[m[1]!] = m[2]!
@@ -298,10 +391,13 @@ export function parseMeeting(src: string): Meeting {
     sections.push(section)
   }
 
+  checkParts(recParts, sections, actions)
+
   return {
     title,
     lang,
     frontmatter: fm,
+    parts: recParts,
     dateLine: plain(dateLine),
     attendees: inline(head(HEAD.attendees)),
     context: inline(head(HEAD.context)),

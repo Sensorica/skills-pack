@@ -2,19 +2,22 @@ import { describe, expect, test } from "bun:test"
 import { readFileSync } from "node:fs"
 import { join } from "node:path"
 import { Window } from "happy-dom"
+import { PLACE_JS } from "./place.ts"
 import { PINS_CSS, PINS_JS, pinButtonHtml, pinPopHtml, pinsLayerHtml } from "./pins.ts"
+import { CHROME_SCRIPT } from "./chrome.ts"
 
 // shared/pins.js is the brainstorm's comment system, lifted out of BoardRuntime.js. The brainstorm is its test in
 // Board.test.ts and Live.test.ts (unchanged); these tests drive the module alone, on a page that declares four things:
 // what is pickable, how it is keyed, where an element is now, and the words that say where it is.
-const SHARED = readFileSync(join(import.meta.dir, "page.js"), "utf8")
+// the shared page helpers, then NB.t with its dictionary: the chrome words every script asks for by key
+const SHARED = readFileSync(join(import.meta.dir, "page.js"), "utf8") + "\n" + CHROME_SCRIPT + "\n" + readFileSync(join(import.meta.dir, "i18n.js"), "utf8")
 
-type Opts = { state?: any; extra?: boolean; away?: (el: any) => boolean; wordsOf?: boolean; items?: string }
+type Opts = { state?: any; extra?: boolean; away?: (el: any) => boolean; wordsOf?: boolean; items?: string; after?: string; partSel?: string }
 function setup(opts: Opts = {}) {
   const w = new Window({ url: "http://localhost/p.html" }) as any
   w.document.write(`<nav class="bar">${pinButtonHtml()}</nav>${pinsLayerHtml()}${pinPopHtml()}<div id="toast"></div>
-<main>${opts.items ?? '<p class="item" data-id="a">first item</p><p class="item" data-id="b">second item</p><p class="item" data-id="c">third item</p>'}<p id="plain">not pickable</p></main>`)
-  new Function("window", "document", SHARED + "\n" + PINS_JS)(w, w.document)
+<main>${opts.items ?? '<p class="item" data-id="a">first item</p><p class="item" data-id="b">second item</p><p class="item" data-id="c">third item</p>'}<p id="plain">not pickable</p></main>${opts.after ?? ""}`)
+  new Function("window", "document", PLACE_JS + "\n" + SHARED + "\n" + PINS_JS)(w, w.document)
   const st: any = opts.state ?? {}
   let saves = 0
   const orphans: any[] = [{ q: "A card", note: "kept" }]
@@ -27,6 +30,7 @@ function setup(opts: Opts = {}) {
     whereOf: (el: any) => ({ zone: "List", label: el.textContent }),
     ...(opts.wordsOf ? { wordsOf: (p: any) => ({ zone: p.where, label: p.label }) } : {}),
     ...(opts.away ? { away: opts.away } : {}),
+    ...(opts.partSel ? { partSel: opts.partSel } : {}),
     ...(opts.extra ? { extra: { count: () => orphans.length, rows: (tray: any) => { const r = w.document.createElement("p"); r.className = "extra-row"; r.textContent = "card: " + orphans[0].q; tray.appendChild(r) }, handOver: () => ({ lines: ["- extra line"], settle: () => orphans.splice(0) }) } } : {}),
   })
   P.start()
@@ -293,7 +297,7 @@ describe("pins: the shared assets", () => {
 
 // The pin's number was white on every theme; on a dark theme's light accent that is 2.5:1, under WCAG AA's 4.5:1.
 describe("pins: the number reads on the pin's colour in every theme", () => {
-  const api = () => { const w = new Window() as any; new Function("window", "document", SHARED + "\n" + PINS_JS)(w, w.document); return w.NB.pins }
+  const api = () => { const w = new Window() as any; new Function("window", "document", PLACE_JS + "\n" + SHARED + "\n" + PINS_JS)(w, w.document); return w.NB.pins }
   test("each theme's accent gets the ink that passes AA, white or the page's background", () => {
     const P = api()
     // [accent, page background]: the default theme dark and light, and three project themes whose dark accents are light
@@ -323,5 +327,39 @@ describe("pins: the number reads on the pin's colour in every theme", () => {
       expect(PINS_CSS).toContain("color:var(--pin-ink,#fff)")
       done()
     }, 0))
+  })
+})
+
+describe("pins: the zoom viewer", () => {
+  // the viewer open on a figure the page keys as nothing: no frame, no block, so neither the part nor the whole can be pinned
+  const VIEWER = '<figure id="fig" data-zoom><svg><g class="node"><text>Index</text></g></svg></figure><div id="dv" class="on"><div class="dv-stage"><div class="dv-cam"><svg><g class="node"><text>Index</text></g></svg></div></div><div class="dv-ctl"></div></div>'
+  test("a click in the viewer that can take no comment ends picking and says so, never silently", () => {
+    const t = setup({ after: VIEWER, partSel: "g.node" })
+    const dv = t.d.getElementById("dv")
+    dv.dvFigure = t.d.getElementById("fig")
+    t.P.setPicking(true)
+    t.click(dv.querySelector(".dv-cam g.node text"))
+    expect(t.d.body.classList.contains("picking")).toBe(false)
+    expect(t.d.getElementById("toast").textContent).toBe("this part of the diagram cannot take a comment")
+    expect(t.pop.classList.contains("on")).toBe(false)
+  })
+})
+
+// A fence in a pinned comment: the line of the export is a list item, and a fence only opens at the start of a
+// line, so a comment that BEGINS with one must leave it on a line of its own or the session reads inline code. The words never change.
+describe("pins: a fenced block leaves with its three backticks on lines of their own", () => {
+  const FENCE = "```js\nconst a = 1\n  indented()\n```"
+  const lineOf = (text: string) => { const t = setup(); t.pick("a"); t.write(text); t.saveKey(); return t.P.exportLines(false).lines[2] as string }
+  test("a comment that begins with a fence: the opening fence is not on the label's line", () => {
+    const l = lineOf(FENCE)
+    expect(l).toMatch(/On \*\*List\*\*, “first item”:\n {2}```js\n {2}const a = 1\n {2} {2}indented\(\)\n {2}```$/)
+  })
+  test("a fence in the middle of a comment keeps its content and its three backticks", () => {
+    const l = lineOf("why?\n\n" + FENCE + "\n\nthanks")
+    expect(l.replace(/\n {2}/g, "\n")).toContain("\n" + FENCE + "\n")
+    expect(l).toContain("“first item”: why?")
+  })
+  test("a comment with no fence keeps the one-line shape it always had", () => {
+    expect(lineOf("a `code` word")).toMatch(/“first item”: a `code` word$/)
   })
 })

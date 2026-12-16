@@ -50,6 +50,10 @@ architecture: fixtures/architecture.md
   test: ui/src/lib/server/enforce.test.ts
   human: |
     Takes the request and its subject; **refuses** an undeclared route with 403.
+
+    | Option | Path |
+    | --- | --- |
+    | `a` | `ui/src/lib/server/enforce.ts` |
   code: |
     export function enforce(event: RequestEvent): Response | null {
       return null

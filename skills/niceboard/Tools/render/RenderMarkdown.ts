@@ -20,12 +20,17 @@
  * brainstorm board. A page without one ships none of it.
  */
 
+/** shared/mdpreview.css and .js: the Source / Preview toggle of a markdown block. A page ships them only when it holds one (`class="mdb"`), beside the copy script. */
+export const MDB_CSS = readFileSync(join(import.meta.dir, "../shared/mdpreview.css"), "utf8")
+const MDB_JS = readFileSync(join(import.meta.dir, "../shared/mdpreview.js"), "utf8")
+
 export const COPY_SCRIPT = `<script>
 // one listener on the document, so a copy button a Live patch draws after load copies like the others
 document.addEventListener("click", function (e) {
   var b = e.target && e.target.closest && e.target.closest("button.copy")
   if (!b || !b.nextElementSibling) return
-  var text = b.nextElementSibling.innerText
+  // a text box (an editable row of a card) copies what it holds now, any other value its text
+  var el = b.nextElementSibling, text = el.tagName === "TEXTAREA" ? el.value : el.innerText
   function done() { b.textContent = "Copied"; setTimeout(function () { b.textContent = "Copy" }, 1500) }
   function fallback() {
     var t = document.createElement("textarea"); t.value = text; t.style.position = "fixed"; t.style.opacity = "0"
@@ -36,10 +41,23 @@ document.addEventListener("click", function (e) {
 })
 </script>`
 
+export const MDB_SCRIPT = `<script>
+${MDB_JS}
+</script>`
+
 import { existsSync, readFileSync, writeFileSync } from "node:fs"
+import { join } from "node:path"
 import { VIEWER_CSS, VIEWER_SCRIPT, viewerHtml } from "./DiagramViewer.ts"
 import { resolveTheme } from "./projectTheme.ts"
+import { escapeHtml } from "./escape.ts"
+import { highlightBlock } from "../shared/highlight.ts"
+import { highlightShallow } from "../shared/highlightshallow.ts"
+export { highlightShallow }
+import { nextPreviewId, renderPreview } from "./MarkdownPreview.ts"
 import { TOKENS } from "./theme.ts"
+
+/** The code colours every page shares: Pygments token classes and the shallow fallback's, painted from the page's own variables, so both themes follow. */
+const TOKEN_CSS = readFileSync(join(import.meta.dir, "../shared/tokens.css"), "utf8")
 
 // The theme comes from `theme.ts`, defined once and consumed here as in `session.ts`. It can be
 // the theme of the project the page lands in: `projectTheme.ts` resolves it from the repository,
@@ -79,11 +97,6 @@ td{padding:.45rem .7rem .45rem 0;border-bottom:1px solid var(--line);vertical-al
 a{color:var(--accent)}
 hr{border:none;border-top:1px solid var(--line);margin:2rem 0}
 .src{color:var(--dim);font-size:.75rem;font-family:var(--mono);margin:0 0 2rem}
-.hl-cmd{color:var(--accent);font-weight:600}
-.hl-flag{color:var(--warn)}
-.hl-str{color:var(--ok)}
-.hl-cmt{color:var(--dim);font-style:italic}
-.hl-key{color:var(--accent)}
 figure.mermaid{margin:0 0 1.2rem;border:1px solid var(--line);border-radius:6px;padding:.8rem;
   background:var(--panel);overflow-x:auto}
 .mermaid-dark{display:none}
@@ -95,108 +108,21 @@ pre.mermaid[data-mermaid-state="unavailable"]::after{content:"diagramme non conv
   display:block;margin-top:.5rem;font-size:.7rem;color:var(--warn);font-style:italic;white-space:normal}`
 
 /**
- * Highlighting is deliberately shallow and language-bounded: bash, ts and json are what our
- * artefacts contain. An unknown language returns escaped text and nothing else, because a
- * highlighter that guesses wrong is worse than a grey block, exactly as with the markdown
- * subset. Tokens are escaped as they are wrapped, never after, so a `<` inside a string
- * cannot escape its span.
+ * A fenced block's code, coloured: Pygments at build time (the token classes of shared/tokens.css, the same
+ * colours as the PR editor and the architecture board), and only when Pygments is missing or does not know
+ * the language, the shallow rules of shared/highlightshallow.ts (the same ones the page's markdown bundle draws a chat message with).
  */
-const RULES: Record<string, { re: RegExp; cls: string }[]> = {
-  bash: [
-    { re: /#.*$/gm, cls: "hl-cmt" },
-    { re: /'[^']*'|"[^"]*"/g, cls: "hl-str" },
-    { re: /(?<=\s)--?[A-Za-z][\w-]*/g, cls: "hl-flag" },
-    { re: /^\s*[a-z][\w./-]*/gm, cls: "hl-cmd" },
-  ],
-  ts: [
-    { re: /\/\/.*$/gm, cls: "hl-cmt" },
-    { re: /'[^']*'|"[^"]*"|`[^`]*`/g, cls: "hl-str" },
-    { re: /\b(const|let|function|return|export|import|if|else|for|await|async|type|interface)\b/g, cls: "hl-key" },
-  ],
-  json: [
-    { re: /"[^"]*"(?=\s*:)/g, cls: "hl-key" },
-    { re: /"[^"]*"/g, cls: "hl-str" },
-  ],
-  python: [
-    { re: /#.*$/gm, cls: "hl-cmt" },
-    { re: /'[^']*'|"[^"]*"/g, cls: "hl-str" },
-    { re: /\b(from|import|def|class|return|if|elif|else|for|while|in|with|as|try|except|finally|raise|lambda|yield|async|await|None|True|False|not|and|or|is)\b/g, cls: "hl-key" },
-  ],
-}
-
 export function highlight(code: string, lang: string): string {
-  // `Object.hasOwn`, not a direct lookup: `lang` comes from the document, and `RULES.__proto__`,
-  // `.constructor`, `.toString`, `.valueOf`, `.hasOwnProperty` return an inherited value that is
-  // not iterable, so rendering threw instead of producing text. `\w` already contains the
-  // underscore, so this held before the fence was widened too.
-  const cle = lang === "js" || lang === "typescript" ? "ts" : lang
-  const rules = Object.hasOwn(RULES, cle) ? RULES[cle] : undefined
-  if (!rules) return escapeHtml(code)
-  const marks: { start: number; end: number; cls: string }[] = []
-  for (const { re, cls } of rules) {
-    re.lastIndex = 0
-    for (const m of code.matchAll(re)) {
-      const start = m.index!
-      const end = start + m[0].length
-      if (marks.some((k) => start < k.end && end > k.start)) continue
-      marks.push({ start, end, cls })
-    }
-  }
-  marks.sort((a, b) => a.start - b.start)
-  let out = ""
-  let at = 0
-  for (const k of marks) {
-    out += escapeHtml(code.slice(at, k.start))
-    out += `<span class="${k.cls}">${escapeHtml(code.slice(k.start, k.end))}</span>`
-    at = k.end
-  }
-  return out + escapeHtml(code.slice(at))
+  // a command block keeps the shallow rules, which colour the command and its flags; Pygments' bash lexer colours neither
+  if (/^(bash|sh|shell|zsh)$/i.test(lang.replace(/[`\s]/g, ""))) return highlightShallow(code, "bash")
+  return highlightBlock(code, lang) ?? highlightShallow(code, lang)
 }
 
-export function escapeHtml(s: string): string {
-  // The double quote matters as much as `<`: without it, a URL containing one closes the
-  // `href="…"` and opens an attribute, which rendered `<a href="a"onfocus=alert(1">x</a>` from
-  // `[x](a"onfocus=alert(1)"y)`.
-  return s.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;")
-}
+export { escapeHtml }
 
-/**
- * A URL scheme that may go into an `href`.
- *
- * **An allowlist, not a denylist**, because a denylist is bypassed by case, by a space, by an
- * entity; nobody can enumerate what a browser will accept one day. What is relative, an anchor,
- * or carries a known scheme passes; the rest becomes inert.
- */
-function hrefSafe(url: string): string {
-  const u = url.trim();
-  // A scheme is what precedes the first `:` before any `/`, `?` or `#`.
-  const m = /^([a-zA-Z][a-zA-Z0-9+.-]*):/.exec(u);
-  if (!m) return u; // relative or an anchor: nothing to allow
-  return ["http", "https", "mailto", "ftp"].includes(m[1]!.toLowerCase()) ? u : "#";
-}
-
-/** Code spans are pulled out first so nothing inside them is treated as markup. */
-export function inline(raw: string): string {
-  const spans: string[] = []
-  let s = raw.replace(/`([^`]+)`/g, (_m, code) => {
-    spans.push(`<code>${escapeHtml(code)}</code>`)
-    return `\0${spans.length - 1}\0`
-  })
-  s = escapeHtml(s)
-  // The URL goes through `hrefSafe` WHEN THE ATTRIBUTE IS BUILT. The escaping above is not enough:
-  // it handles text, and `javascript:alert(1)` contains nothing to escape.
-  s = s.replace(/\[([^\]]+)\]\(([^)\s]+)\)/g, (_m, texte: string, url: string) => `<a href="${hrefSafe(url)}">${texte}</a>`)
-  s = s.replace(/\*\*([^*]+)\*\*/g, "<strong>$1</strong>")
-  s = s.replace(/(^|[^*])\*([^*\n]+)\*/g, "$1<em>$2</em>")
-  return s.replace(/\0(\d+)\0/g, (_m, i) => spans[Number(i)]!)
-}
-
-function row(line: string): string[] {
-  return line.replace(/^\||\|$/g, "").split("|").map((c) => c.trim())
-}
-
-const isDivider = (l: string) => /^\|?[\s:-]*-[\s|:-]*\|?$/.test(l) && l.includes("-")
-
+import { imageRefusal, inline, renderCore } from "../shared/mdcore.ts"
+import { previewFlags, writeBoardFile } from "../shared/writeboard.ts"
+export { imageRefusal, inline }
 /**
  * Returns inline SVG when mmdc is available, null otherwise. Never installs, never fetches.
  *
@@ -251,6 +177,26 @@ export function ensureLabelContrast(source: string): string {
   }).join("\n")
 }
 
+/**
+ * The hand-drawn look fills a shape with a hatch: rough.js draws a path of thick diagonal strokes in the fill colour,
+ * then the outline over it, so every label of a box or a group sits on lines running through its letters, and the
+ * fill a `classDef` asks for only exists as those strokes. Each hatch becomes a solid fill in the same colour, drawn under the sketched
+ * outline: the box keeps its colour and nothing crosses the text. The outline cannot carry that fill itself, since
+ * rough.js draws each side as an open stroke of its own; the fill is the outline with its sides joined (every `M` after
+ * the first becomes an `L`), which encloses the same shape. A board's stylesheet still overrides the fill where it
+ * themes the shape.
+ */
+export function solidFills(svg: string): string {
+  return svg.replace(
+    /<path d="[^"]*" stroke="([^"]+)" stroke-width="([\d.]+)" fill="none"[^>]*\/>(<path d="([^"]*)" stroke="[^"]+" stroke-width="([\d.]+)" fill="none")/g,
+    (all, hatch: string, hw: string, outline: string, d: string, ow: string) => {
+      if (!(Number(hw) >= 2 && Number(hw) > Number(ow))) return all
+      const joined = d.trim().replace(/(?!^)M/g, "L")
+      return `<path d="${joined}" stroke="none" fill="${hatch}"/>${outline}`
+    },
+  )
+}
+
 export function mermaidSvg(source: string, theme: "default" | "dark" = "default"): string | null {
   const probe = Bun.spawnSync(["bash", "-lc", "command -v mmdc"])
   if (probe.exitCode !== 0) return null
@@ -269,7 +215,7 @@ export function mermaidSvg(source: string, theme: "default" | "dark" = "default"
     )
     if (r.exitCode !== 0 || !existsSync(`${dir}/d.svg`)) return null
     const svg = readFileSync(`${dir}/d.svg`, "utf8")
-    return svg.includes("<svg") ? svg.slice(svg.indexOf("<svg")) : null
+    return svg.includes("<svg") ? solidFills(svg.slice(svg.indexOf("<svg"))) : null
   } catch {
     return null
   } finally {
@@ -299,124 +245,65 @@ export function ownId(svg: string | null, source: string, theme: string): string
   return out
 }
 
-/** `mermaid: false` keeps mermaid blocks as source: for content from outside (a PR body, a repo's docs), whose diagrams would otherwise run mmdc and be inlined unsanitised. */
-export function render(md: string, opts: { mermaid?: boolean } = {}): string {
-  // YAML frontmatter is metadata, not content: it is not rendered.
-  const lines = md.replace(/\r\n/g, "\n").replace(/^---\n[\s\S]*?\n---\n/, "").split("\n")
-  const out: string[] = []
-  let i = 0
+/** The copy-able source block every fence gets: Copy copies the raw text. */
+function sourceBlock(raw: string, lang: string): string {
+  return `<div class="code"><button class="copy" type="button">Copy</button>` +
+    `<pre><code class="lang-${escapeHtml(lang || "text")}">${highlight(raw, lang)}</code></pre></div>`
+}
 
-  // A list item is a marker at some indent. A tab counts as four columns. A line indented deeper than the
-  // item above it opens a sublist inside that item's <li>, to any depth, ordered or unordered.
-  const ITEM = /^([ \t]*)([-*]|\d+\.)\s+(.*)$/
-  const indentOf = (ws: string) => ws.replace(/\t/g, "    ").length
-  const listAt = (): string => {
-    const first = lines[i]!.match(ITEM)!
-    const base = indentOf(first[1]!)
-    const ordered = /\d/.test(first[2]!)
-    const items: string[] = []
-    while (i < lines.length) {
-      const m = lines[i]!.match(ITEM)
-      if (!m || indentOf(m[1]!) < base || /\d/.test(m[2]!) !== ordered) break
-      const own = indentOf(m[1]!)
-      i++
-      let body = inline(m[3]!)
-      while (i < lines.length) {
-        const c = lines[i]!.match(ITEM)
-        if (!c || indentOf(c[1]!) <= own) break
-        body += `\n${listAt()}`
-      }
-      items.push(`<li>${body}</li>`)
-    }
-    const tag = ordered ? "ol" : "ul"
-    return `<${tag}>\n${items.join("\n")}\n</${tag}>`
+/**
+ * A ```markdown block: the source it always was (Copy copies it raw), plus its rendered preview, behind a Source / Preview
+ * tablist (shared/mdpreview.js). Source shows first. The preview is written at build time from the same renderer, with
+ * raw HTML held to the allowlist of MarkdownPreview.ts, so nothing is fetched or run to draw it. The bar and the preview are
+ * `hidden` until the script reveals them: a page that never ships it keeps the plain source block.
+ */
+function markdownBlock(raw: string, lang: string): string {
+  let preview: string
+  try {
+    preview = renderPreview(raw, { render: (m) => render(m, { mermaid: false, preview: false }), inline })
+  } catch {
+    return sourceBlock(raw, lang)
   }
+  const id = nextPreviewId()
+  const tab = (name: string, label: string, on: boolean) =>
+    `<button type="button" role="tab" class="mdb-tab" id="${id}-tab-${name}" aria-selected="${on}" aria-controls="${id}-${name}" tabindex="${on ? 0 : -1}">${label}</button>`
+  return `<div class="mdb">` +
+    `<div class="mdb-bar" role="tablist" aria-label="View of this Markdown block" hidden>${tab("src", "Source", true)}${tab("prev", "Preview", false)}</div>` +
+    `<div class="mdb-src" role="tabpanel" id="${id}-src" aria-labelledby="${id}-tab-src">${sourceBlock(raw, lang)}</div>` +
+    `<div class="mdb-preview" role="tabpanel" id="${id}-prev" aria-labelledby="${id}-tab-prev" tabindex="0" hidden>${preview}</div>` +
+    `</div>`
+}
 
-  while (i < lines.length) {
-    const line = lines[i]!
-
-    if (!line.trim()) { i++; continue }
-
-    // Fenced block. Mermaid stays legible as a pre rather than being interpreted.
-    // The fence accepts anything that is not a space, not only `\w`. That is not a gratuitous
-    // widening: under `\w*` the language COULD not carry a quote, so the raw interpolation below
-    // was safe by accident, and a test written against it passed without proving anything. Safety
-    // is now carried by `escapeHtml` when the attribute is built, the one place where it survives
-    // a rewritten fence.
-    const fence = line.match(/^```([^\s]*)/)
-    if (fence) {
-      const lang = fence[1] ?? ""
-      i++
-      const body: string[] = []
-      while (i < lines.length && !/^```/.test(lines[i]!)) { body.push(lines[i]!); i++ }
-      i++
-      const raw = body.join("\n")
-      if (lang === "mermaid") {
-        // Conversion to SVG happens at build time when mmdc is present. When it is not, the
-        // block degrades to the legible source and says so, because a generator that needs a
-        // heavy toolchain to produce anything is a generator people stop running.
-        // Two SVGs, one per theme, swapped by CSS. mermaid bakes its palette into the file, so a
-        // single diagram would stay light in a dark document: the page would follow the reader
-        // and the picture would not. Rendering twice costs build time and keeps the theme swap free
-        // of script; the copy buttons on fenced blocks are the only script a page may carry.
-        // each copy gets its own ids (ownId): mermaid names every svg "my-svg" and scopes its stylesheet to #my-svg, so with
-        // two copies on a page the later stylesheet (the dark one) styled the light copy too, and the dark
-        // copy's arrowheads pointed at the light copy's markers
-        const light = ownId(opts.mermaid === false ? null : mermaidSvg(raw, "default"), raw, "l")
-        const dark = light ? ownId(mermaidSvg(raw, "dark"), raw, "d") : null
-        out.push(light
-          ? `<figure class="mermaid" data-mermaid-state="rendered" data-zoom>` +
-            `<div class="mermaid-light">${light}</div>` +
-            `<div class="mermaid-dark">${dark ?? light}</div>` +
-            `</figure>`
-          : `<pre class="mermaid" data-mermaid-state="unavailable">${escapeHtml(raw)}</pre>`)
-      } else {
-        // Every fenced block is something a reader may want to paste somewhere, so it carries a
-        // copy button. The button copies innerText, never the highlight markup.
-        out.push(
-          `<div class="code"><button class="copy" type="button">Copy</button>` +
-            `<pre><code class="lang-${escapeHtml(lang || "text")}">${highlight(raw, lang)}</code></pre></div>`,
-        )
-      }
-      continue
+/**
+ * `mermaid: false` keeps mermaid blocks as source: for content from outside (a PR body, a repo's docs), whose diagrams would otherwise run mmdc and be inlined unsanitised.
+ * `preview: false` keeps a ```markdown block as its source alone, with no Source / Preview toggle (the preview itself renders this way).
+ */
+export function render(md: string, opts: { mermaid?: boolean; preview?: boolean } = {}): string {
+  return renderCore(md, (lang, raw) => {
+    if (lang === "mermaid") {
+      // Conversion to SVG happens at build time when mmdc is present. When it is not, the
+      // block degrades to the legible source and says so, because a generator that needs a
+      // heavy toolchain to produce anything is a generator people stop running.
+      // Two SVGs, one per theme, swapped by CSS. mermaid bakes its palette into the file, so a
+      // single diagram would stay light in a dark document: the page would follow the reader
+      // and the picture would not. Rendering twice costs build time and keeps the theme swap free
+      // of script; the copy buttons on fenced blocks are the only script a page may carry.
+      // each copy gets its own ids (ownId): mermaid names every svg "my-svg" and scopes its stylesheet to #my-svg, so with
+      // two copies on a page the later stylesheet (the dark one) styled the light copy too, and the dark
+      // copy's arrowheads pointed at the light copy's markers
+      const light = ownId(opts.mermaid === false ? null : mermaidSvg(raw, "default"), raw, "l")
+      const dark = light ? ownId(mermaidSvg(raw, "dark"), raw, "d") : null
+      return (light
+        ? `<figure class="mermaid" data-mermaid-state="rendered" data-zoom>` +
+          `<div class="mermaid-light">${light}</div>` +
+          `<div class="mermaid-dark">${dark ?? light}</div>` +
+          `</figure>`
+        : `<pre class="mermaid" data-mermaid-state="unavailable">${escapeHtml(raw)}</pre>`)
     }
-
-    const h = line.match(/^(#{1,6})\s+(.*)$/)
-    if (h) { out.push(`<h${h[1]!.length}>${inline(h[2]!)}</h${h[1]!.length}>`); i++; continue }
-
-    if (/^\s*(---|\*\*\*|___)\s*$/.test(line)) { out.push("<hr>"); i++; continue }
-
-    if (/^\s*[-*]\s+/.test(line)) { out.push(listAt()); continue }
-    if (/^\s*\d+\.\s+/.test(line)) { out.push(listAt()); continue }
-
-    if (line.startsWith(">")) {
-      const body: string[] = []
-      while (i < lines.length && lines[i]!.startsWith(">")) {
-        body.push(lines[i]!.replace(/^>\s?/, "")); i++
-      }
-      out.push(`<blockquote><p>${inline(body.join(" "))}</p></blockquote>`)
-      continue
-    }
-
-    if (line.includes("|") && isDivider(lines[i + 1] ?? "")) {
-      const head = row(line)
-      i += 2
-      const body: string[][] = []
-      while (i < lines.length && lines[i]!.includes("|") && lines[i]!.trim()) { body.push(row(lines[i]!)); i++ }
-      const th = head.map((c) => `<th>${inline(c)}</th>`).join("")
-      const tr = body.map((r) => `<tr>${r.map((c) => `<td>${inline(c)}</td>`).join("")}</tr>`).join("\n")
-      out.push(`<div class="wrap"><table>\n<thead><tr>${th}</tr></thead>\n<tbody>\n${tr}\n</tbody>\n</table></div>`)
-      continue
-    }
-
-    const para: string[] = []
-    while (i < lines.length && lines[i]!.trim() && !/^(#{1,6}\s|```|>|\s*[-*]\s|\s*\d+\.\s)/.test(lines[i]!)) {
-      para.push(lines[i]!); i++
-    }
-    out.push(`<p>${inline(para.join(" "))}</p>`)
-  }
-
-  return out.join("\n")
+    if (/^(markdown|md)$/i.test(lang) && opts.preview !== false) return markdownBlock(raw, lang)
+    // Every fenced block is something a reader may want to paste somewhere, so it carries a copy button.
+    return sourceBlock(raw, lang)
+  })
 }
 
 /**
@@ -431,7 +318,8 @@ export function page(
   tokens: string = TOKENS,
   themeSource = "defaut du skill",
 ): string {
-  const zoom = body.includes(" data-zoom>")
+  // a refused image keeps its style too: the image rules live in VIEWER_CSS, the one source for every template
+  const zoom = /\sdata-zoom[\s>]/.test(body) || body.includes('class="md-img-refused"')
   return `<!doctype html>
 <html lang="fr">
 <head>
@@ -440,7 +328,7 @@ export function page(
 <title>${escapeHtml(title)}</title>
 <!-- theme: ${escapeHtml(themeSource)} -->
 <style>
-${tokens}${LAYOUT}${zoom ? VIEWER_CSS : ""}
+${tokens}${LAYOUT}${TOKEN_CSS}${body.includes('class="mdb"') ? MDB_CSS : ""}${zoom ? VIEWER_CSS : ""}
 </style>
 </head>
 <body>
@@ -448,7 +336,7 @@ ${tokens}${LAYOUT}${zoom ? VIEWER_CSS : ""}
 <p class="src">${escapeHtml(source)}</p>
 ${body}
 </main>
-${body.includes('<button class="copy"') ? COPY_SCRIPT + "\n" : ""}${zoom ? `${viewerHtml()}\n<script>\n${VIEWER_SCRIPT}\n</script>\n` : ""}</body>
+${body.includes('<button class="copy"') ? COPY_SCRIPT + "\n" : ""}${body.includes('class="mdb"') ? MDB_SCRIPT + "\n" : ""}${zoom ? `${viewerHtml()}\n<script>\n${VIEWER_SCRIPT}\n</script>\n` : ""}</body>
 </html>
 `
 }
@@ -471,7 +359,7 @@ if (import.meta.main) {
   const first = md.split("\n").find((l) => /^#\s+/.test(l))
   const title = at("--title") ?? (first ? first.replace(/^#\s+/, "") : src.split("/").pop()!)
   const out = at("--out") ?? src.replace(/\.md$/, ".html")
-  const theme = resolveTheme(out, { themeFile: at("--theme") })
-  await Bun.write(out, page(render(md), title, src, theme.css, theme.source))
+  const theme = resolveTheme(out, { themeFile: at("--theme"), lang: "fr" })
+  writeBoardFile(out, page(render(md), title, src, theme.css, theme.source), { ...previewFlags(argv), runtime: true })
   console.log(out)
 }

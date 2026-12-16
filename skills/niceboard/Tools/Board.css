@@ -8,7 +8,7 @@ html,body{margin:0;background:var(--bg);color:var(--ink)}
 body{font-family:var(--hand);font-size:17px;line-height:1.45;
 background-image:radial-gradient(circle at 1px 1px,color-mix(in srgb,var(--ink) 9%,transparent) 1px,transparent 0);background-size:22px 22px}
 code{font-family:var(--mono);font-size:.82em;overflow-wrap:anywhere;background:color-mix(in srgb,var(--ink) 9%,transparent);padding:.05em .35em;border-radius:4px}
-a{color:var(--accent)}
+a{color:var(--link,var(--accent))}
 .wrap{max-width:104rem;margin:0 auto;padding:0 1.2rem 4rem}
 .bar{position:sticky;top:0;z-index:50;display:flex;gap:.6rem;align-items:center;flex-wrap:wrap;padding:.5rem 1.2rem;
 background:color-mix(in srgb,var(--bg) 92%,transparent);backdrop-filter:blur(6px);border-bottom:1px dashed var(--line)}
@@ -26,8 +26,8 @@ border-radius:255px 15px 225px 15px/15px 225px 15px 255px;padding:.2rem .8rem;cu
 h1{font-family:var(--title);font-size:3.4rem;line-height:1;margin:0 0 .4rem;font-weight:700}
 h1 em{font-style:normal;background:linear-gradient(transparent 62%,color-mix(in srgb,var(--k-habit) 40%,transparent) 62%)}
 .hero .md{color:var(--dim)}
-.idea{font-family:var(--title);font-size:2.2rem;color:var(--accent);transform:rotate(-1.5deg);line-height:1.1;
-border:2px solid var(--accent);padding:1rem 1.3rem;border-radius:255px 15px 225px 15px/15px 225px 15px 255px}
+.idea{font-family:var(--title);font-size:2.2rem;color:var(--idea,var(--accent));transform:rotate(-1.5deg);line-height:1.1;
+border:2px solid var(--idea,var(--accent));padding:1rem 1.3rem;border-radius:255px 15px 225px 15px/15px 225px 15px 255px}
 .idea small{display:block;font-family:var(--hand);font-size:1rem;color:var(--ink);margin-top:.5rem;line-height:1.4}
 /* Zones share a row and grow to fill it: a zone alone between two wide ones takes the whole row
    instead of one narrow cell with empty space beside it. A zone of many stickies grows twice as fast. */
@@ -47,7 +47,7 @@ border-radius:255px 25px 225px 25px/25px 225px 25px 255px;background:color-mix(i
 .zone>.figwrap+.figwrap{margin-top:1.8rem}
 .md blockquote{font-family:var(--title);font-size:1.35rem;color:var(--warn);border:none;margin:.5rem 0;padding:0}
 .md blockquote p::before{content:"↳ "}
-.md table{border-collapse:collapse;margin:.5rem 0}.md td,.md th{border-bottom:1px dashed var(--line);padding:.3rem .6rem;text-align:left}
+.md .wrap{max-width:100%;overflow-x:auto}.md table{border-collapse:collapse;margin:.5rem 0}.md td,.md th{border-bottom:1px dashed var(--line);padding:.3rem .6rem;text-align:left}
 .figwrap{position:relative;margin:1rem 0 1.4rem;padding:.8rem .8rem .5rem;border:1.5px dashed color-mix(in srgb,var(--ink) 28%,transparent);border-radius:14px 4px 14px 4px;background:color-mix(in srgb,var(--bg) 55%,transparent)}
 .figwrap+.figwrap{margin-top:1.8rem}
 .figwrap figcaption{font-family:var(--title);font-size:1.25rem;color:var(--dim);margin-top:.4rem;text-align:left}
@@ -70,10 +70,11 @@ html.dark .fig .m-dark{display:block}html.dark .fig .m-light{display:none}
 .legend{display:flex;gap:.4rem 1rem;flex-wrap:wrap;margin:0 0 .7rem;color:var(--dim);font-size:.9rem}
 .legend span{white-space:nowrap}
 .legend i{display:inline-block;width:.9rem;height:.9rem;margin-right:.3rem;vertical-align:-2px;border-radius:2px}
+/* A markdown image (![alt](src)): fitted and zoomable through the shared viewer, its rules in render/DiagramViewer.ts VIEWER_CSS, one source for every template. */
 .stickies{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(14.5rem,100%),1fr));gap:1.1rem;align-items:start}
 .sticky{color:var(--paper-ink);padding:.9rem 1rem 1rem;box-shadow:3px 5px 0 rgba(0,0,0,.35);font-size:.98rem;line-height:1.35;border-radius:2px 2px 14px 2px;outline:none}
 .sticky:nth-child(3n+1){transform:rotate(-1.4deg)}.sticky:nth-child(3n+2){transform:rotate(1deg)}.sticky:nth-child(3n){transform:rotate(-.4deg)}
-.sticky b.t{display:block;font-family:var(--title);font-size:1.45rem;line-height:1.1;margin-bottom:.35rem}
+.sticky b.t{display:block;font-family:var(--title);font-size:1.45rem;line-height:1.1;margin-bottom:.35rem;overflow-wrap:anywhere}
 .sticky .so{display:block;margin-top:.5rem;padding-top:.4rem;border-top:1.5px dashed rgba(0,0,0,.3);font-size:.9rem}
 .sticky code{background:rgba(0,0,0,.1);color:var(--paper-ink)}
 .sticky a{color:inherit;text-decoration:underline}
@@ -82,18 +83,29 @@ html.dark .fig .m-dark{display:block}html.dark .fig .m-light{display:none}
 .sticky .sb ul,.sticky .sb ol,.sticky .txt ul,.sticky .txt ol{margin:.25rem 0;padding-left:1.1rem}
 .sticky .sb li,.sticky .txt li{margin:.1rem 0}
 .k-risk{background:var(--k-risk)}.k-habit{background:var(--k-habit)}.k-works{background:var(--k-works)}.k-model{background:var(--k-model)}.k-gotcha{background:var(--k-gotcha)}.k-idea{background:var(--k-idea)}.k-fact{background:var(--k-fact)}
-.vs{display:grid;grid-template-columns:1fr auto 1fr;gap:1rem;align-items:stretch}
+/* A bare 1fr cannot shrink below its longest unbreakable token, so a compare in a zone that shares its row grew past the zone
+   and over the next one: the tracks are minmax(0,1fr), the profiles break long tokens, and the
+   compare goes to one column when its own zone is narrow, whatever the window is. */
+.vs{display:grid;grid-template-columns:minmax(0,1fr) auto minmax(0,1fr);gap:1rem;align-items:stretch}
+/* three cards: equal tracks, no "vs" column; declared before the narrow-zone and narrow-window rules below, which put them in one column */
+.vs.three{grid-template-columns:repeat(3,minmax(0,1fr))}
+.cmpfig{container-type:inline-size}
+@container (max-width:44rem){.vs,.vs.three{grid-template-columns:minmax(0,1fr)}.vsmid{max-width:none}}
+/* three cards need more room than two before they read: below 54rem of zone, each would fall under about 17rem with a 1.9rem title */
+@container (max-width:54rem){.vs.three{grid-template-columns:minmax(0,1fr)}}
 .cmpfig .fig{text-align:left;overflow:visible}
 .cmpfig .fn{min-width:2rem;border-radius:.8rem}
 .dv-cam > .vs{background:var(--bg);padding:1rem;box-sizing:border-box}
-@media(max-width:60rem){.vs{grid-template-columns:1fr}}
-.prof{border:2px solid;padding:1rem 1.1rem;border-radius:15px 225px 15px 255px/255px 15px 225px 15px}
-.prof.left{border-color:var(--k-model)}.prof.right{border-color:var(--k-risk)}
+@media(max-width:60rem){.vs,.vs.three{grid-template-columns:1fr}}
+.prof{min-width:0;overflow-wrap:anywhere;border:2px solid;padding:1rem 1.1rem;border-radius:15px 225px 15px 255px/255px 15px 225px 15px}
+.prof.left{border-color:var(--k-model)}.prof.right{border-color:var(--k-risk)}.prof.middle{border-color:var(--k-idea)}
 .prof h3{font-family:var(--title);font-size:1.9rem;margin:0}
-.prof.left h3{color:color-mix(in srgb,var(--k-model) 70%,var(--ink))}.prof.right h3{color:color-mix(in srgb,var(--k-risk) 70%,var(--ink))}
+.prof.left h3{color:color-mix(in srgb,var(--k-model) 70%,var(--ink))}.prof.middle h3{color:color-mix(in srgb,var(--k-idea) 70%,var(--ink))}.prof.right h3{color:color-mix(in srgb,var(--k-risk) 70%,var(--ink))}
 .prof .who{color:var(--dim);font-size:.9rem;margin:0 0 .5rem}
 .prof ul{margin:0;padding-left:1.1rem}.prof li{margin:.3rem 0}
-.vsmid{font-family:var(--title);font-size:2.4rem;align-self:center;color:var(--dim);max-width:10rem;text-align:center;line-height:1.1}
+.vsmid{font-family:var(--title);font-size:2.4rem;align-self:center;color:var(--dim);max-width:10rem;text-align:center;line-height:1.1;overflow-wrap:anywhere}
+/* a sentence between two cards is a connector, not a headline: small, and wrapping inside its own column */
+.vsmid.long{font-family:var(--hand);font-size:1rem;line-height:1.3;max-width:9rem}
 .decs{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(19rem,100%),1fr));gap:1.2rem}
 .dec{border:2px dashed var(--dim);border-radius:12px;padding:.9rem 1rem;position:relative}
 .dec h3{font-family:var(--title);font-size:1.6rem;margin:0 0 .3rem;line-height:1.1}
@@ -114,9 +126,26 @@ html.dark .fig .m-dark{display:block}html.dark .fig .m-light{display:none}
 .dec textarea{width:100%;min-height:3.2rem;overflow:hidden;margin-top:.4rem;background:var(--bg);color:var(--ink);border:1.5px dashed var(--line);border-radius:8px;font-family:var(--hand);font-size:.95rem;padding:.4rem .5rem;resize:vertical}
 .stamp{position:absolute;top:-.8rem;right:.8rem;font-family:var(--title);font-size:1.2rem;background:var(--panel);padding:0 .4rem;color:var(--ok);display:none}
 .dec.done .stamp{display:block}.dec.done{border-color:var(--ok);border-style:solid}
+/* a card decided in the source (`picked`, `answer`): folded into an archive at the foot of its group, one line each, unfolding to the card with the pick marked */
+.dec-archive{grid-column:1/-1;margin-top:.4rem;border-top:1px solid var(--line);padding-top:.6rem}
+.dec-archive>summary{cursor:pointer;font-weight:600}
+.decs-done{display:grid;gap:.5rem;margin-top:.5rem}
+.dec.dec-done{border:1.5px solid var(--ok);padding:.4rem .9rem}
+.dec-done>summary{cursor:pointer;padding:.2rem 0;color:var(--ink)}
+.dec-done[open]>summary{margin-bottom:.5rem}
+.dec-done .dno{font-family:var(--title);color:var(--dim)}
+.dec-done .opts-done{margin:.3rem 0;padding-left:1.1rem;color:var(--dim);font-size:.93rem}
+.dec-done .opts-done li.picked{color:var(--ok)}
+.dec-done .opts-done li.picked b{font-weight:700}
+.dec-done .opts-done .fx{color:var(--dim)}
+.dec-done .q-answer{border-left:3px solid var(--ok);padding:.1rem .8rem;margin:.4rem 0;background:color-mix(in srgb,var(--ok) 8%,var(--bg))}
+.dec-done .q-answer>b{display:block;font-size:.72rem;text-transform:uppercase;letter-spacing:.05em;color:var(--ok)}
+.chip.decided{display:inline-block;font:600 .64rem system-ui,sans-serif;text-transform:uppercase;letter-spacing:.05em;padding:.05rem .4rem;border-radius:4px;border:1px solid var(--ok);color:var(--ok);white-space:nowrap}
 .sketch{position:relative;border:2px dashed var(--dim);border-radius:14px;overflow:hidden}
 .sketch-mount{position:absolute;inset:0}
-.sk-tools{display:flex;justify-content:flex-end;margin-bottom:.5rem}
+.sk-tools{display:flex;justify-content:flex-end;align-items:center;gap:.75rem;margin-bottom:.5rem}
+.sk-notice{margin-right:auto;font-size:.88rem;color:var(--dim)}
+.sk-notice .btn{margin-left:.5rem}
 .sketch.full{position:fixed;inset:0;z-index:250;height:auto!important;border:none;border-radius:0;background:var(--bg)}
 .sk-tools .sk-full.on{position:fixed;top:1.25rem;left:1.25rem;z-index:260}
 .hint{color:var(--dim);font-size:.88rem;margin:.4rem 0 0}
@@ -127,7 +156,7 @@ html.dark .fig .m-dark{display:block}html.dark .fig .m-light{display:none}
 .lb .ctl{position:absolute;top:1rem;right:1rem;display:flex;gap:.4rem;z-index:5}
 .lb.sk .sk-mount{position:absolute;inset:0}
 .lb.sk .ctl{top:1.25rem;left:5.5rem;right:auto}
-.errs{display:none;position:fixed;left:1rem;bottom:1rem;z-index:400;max-width:60rem;white-space:pre-wrap;background:var(--bad);color:#fff;font-family:var(--mono);font-size:.8rem;padding:.5rem .8rem;border-radius:8px}
+.errs{display:none;position:fixed;left:1rem;bottom:1rem;z-index:400;max-width:60rem;white-space:pre-wrap;color:#fff;font-family:var(--mono);font-size:.8rem;padding:.5rem .8rem;border-radius:8px}
 .errs-x{float:right;margin:0 0 0 1rem;padding:0 .3rem;background:none;border:0;color:inherit;font:inherit;font-size:1rem;line-height:1;cursor:pointer}
 .errs-x:focus-visible{outline:2px solid #fff;outline-offset:2px}
 .sticky.add{display:flex;align-items:center;justify-content:center;align-self:start;min-height:0;padding:.3rem .8rem;background:transparent;color:var(--dim);
@@ -252,7 +281,7 @@ html.ephemeral::after{content:"";position:fixed;inset:0;border:4px solid #c93c37
 .stalebar .btn{margin-left:.6rem}
 /* Anything else as a panel from the bar, holding the board's own comments box */
 .anypop{position:fixed;top:4.2rem;right:16px;z-index:100;width:min(32rem,calc(100vw - 32px));display:none;flex-direction:column;gap:.5rem;padding:.7rem .8rem;background:var(--panel);color:var(--ink);border:1px solid var(--line);border-top:3px solid var(--accent);border-radius:8px;box-shadow:0 10px 28px rgba(0,0,0,.35)}
-.anypop.on{display:flex}
+.anypop.on{display:flex;max-height:calc(100vh - 4.2rem - 16px);overflow-y:auto}
 /* above the pins, the new badges and both right-hand drawers (60), below the comment box (320); it steps left of whichever drawer is open */
 body:not(.drawer-open):has(#liveSay.open) .anypop{right:calc(min(26rem,100vw) + 16px)}
 body.drawer-open .anypop{right:calc(var(--drawer-w,min(28rem,30vw)) + 16px)}
@@ -277,3 +306,73 @@ body.drawer-open .anypop{right:calc(var(--drawer-w,min(28rem,30vw)) + 16px)}
 .reply-sent .rs-copy{position:absolute;top:.3rem;right:.3rem;font-size:.75rem}
 .reply-sent .rs-text{white-space:pre-wrap;margin:0;padding:.5rem 4.5rem .5rem .6rem;border:1px solid var(--line);border-radius:6px;background:var(--bg);font:inherit;font-size:.92rem;overflow-wrap:anywhere}
 .reply-sent .rs-title .rs-text{font-weight:600}
+
+/* A card with labelled rows and a check box (the `fields`, `tick`, `title` and `stamp` of a decision): one entry to file, its fields pasted one by one. */
+.decs.ticks{grid-template-columns:1fr;gap:1.1rem;max-width:58rem}
+.dec.tick{border:1.5px solid var(--line);border-style:solid;border-radius:12px;background:var(--panel);padding:.8rem 1rem 1rem;transition:opacity .15s}
+.dec.tick h3{font-family:inherit;font-size:1.05rem;font-weight:700;margin:.15rem 0 .6rem;line-height:1.25}
+.dec.tick textarea:not(.fedit),.dec.tick .note-send,.dec.tick .ctx{display:none}
+/* a tick card's second box is the alternative: picking it opens the note, so the reason goes out with the pick */
+/* the live layer draws the note as an editable box (.mdlive) in place of the textarea; without it the textarea shows */
+.dec.tick .mdlive{display:none}
+.dec.tick:has(.opt+.opt input:checked) .mdlive,.dec.tick:has(.opt+.opt input:checked) textarea[data-md]:not(.mdlive-src){display:block;width:100%;box-sizing:border-box;min-height:3.2rem;margin:.1rem 0 .7rem;background:var(--bg);color:var(--ink);border:1.5px dashed var(--line);border-radius:8px;padding:.4rem .5rem}
+.dec.tick .opt{display:flex;align-items:center;gap:.6rem;border:0;padding:0;margin:0 0 .45rem;background:none}
+.dec.tick .opt .pk{display:inline-flex;align-items:center}
+.dec.tick .opt .pk::before{content:"";box-sizing:border-box;display:inline-block;width:1.2rem;height:1.2rem;margin-right:.55rem;border:2px solid var(--dim);border-radius:4px;background:var(--bg);text-align:center;font-size:.85rem;line-height:1rem;color:var(--bg)}
+.dec.tick .opt.sel .pk::before{content:"\2713";background:var(--ok);border-color:var(--ok)}
+.dec.tick .opt .fx{display:none}
+.dec.tick.done{opacity:.62;border-color:var(--ok)}
+.dec.tick .stamp{top:.55rem;right:.8rem;font-family:inherit;font-weight:700;font-size:.85rem;background:transparent;border:1.5px solid var(--ok);border-radius:6px;padding:.05rem .5rem}
+.dfields{display:grid;gap:.4rem;margin:.2rem 0 .3rem}
+.frow{display:grid;grid-template-columns:6.5rem minmax(0,1fr) auto;column-gap:.8rem;align-items:start;padding:.4rem .6rem;background:var(--bg);border:1px solid var(--line);border-radius:8px}
+.frow .fl{grid-column:1;grid-row:1;color:var(--dim);font-size:.74rem;letter-spacing:.06em;text-transform:uppercase;padding-top:.2rem}
+.frow .fv{grid-column:2;grid-row:1;color:var(--ink);font-weight:600;overflow-wrap:anywhere}
+.frow .fv a{color:var(--link,var(--accent,var(--ink)))}
+.frow .fv.long{font-family:var(--mono,monospace);font-weight:400;font-size:.84rem;line-height:1.45;white-space:pre-wrap}
+.frow .copy{grid-column:3;grid-row:1;position:static;font:600 .72rem/1 system-ui,sans-serif;padding:.35rem .6rem;border:1.5px solid var(--line);border-radius:6px;background:var(--panel);color:var(--ink);cursor:pointer}
+.frow .copy:hover,.frow .copy:focus-visible{color:var(--accent,var(--ink));border-color:var(--accent,var(--ink))}
+/* an `editable` row: the value is a box the reader types in, plain until the reader points at it, marked while it differs from the source's value */
+.frow textarea.fedit{grid-column:2;grid-row:1;display:block;width:100%;min-height:0;box-sizing:border-box;margin:0;padding:.1rem .35rem;font:inherit;font-weight:600;line-height:1.4;color:var(--ink);background:transparent;border:1px dashed transparent;border-radius:5px;resize:none;overflow:hidden}
+.frow textarea.fedit.long{font-family:var(--mono,monospace);font-weight:400;font-size:.84rem;line-height:1.45;white-space:pre-wrap}
+.frow textarea.fedit:hover{border-color:var(--line)}
+.frow textarea.fedit:focus{outline:none;border-color:var(--accent,var(--ink));background:var(--panel)}
+.frow.editable.changed{border-left:3px solid var(--accent,var(--ink))}
+.frow .flink{grid-column:2;grid-row:2;justify-self:start;font-size:.74rem;padding-left:.35rem;color:var(--link,var(--accent,var(--ink)))}
+.dec.edited .stamp::after{content:" · modifiée";font-weight:400}
+#liveSend .tickn{font-weight:700;margin:0 .45rem 0 .3rem;padding:.05rem .45rem;border-radius:999px;background:var(--ok);color:var(--bg)}
+@media (max-width:640px){.frow{grid-template-columns:1fr auto}.frow .fl{grid-column:1 / -1}.frow .fv{grid-column:1;grid-row:2}.frow .copy{grid-column:2;grid-row:2}.frow textarea.fedit{grid-column:1;grid-row:2}.frow .flink{grid-column:1;grid-row:3}}
+/* Narrow windows, a phone or a 2x desktop scale (the user's « mode vision », 2026-12-08: at 742px the bar was 3079px
+   wide and every button sat off screen). The section links fold behind "sections", the buttons wrap onto the
+   visible rows, and the fold opens the links as rows under them. Only a bar that has the toggle folds. */
+.bar .navtoggle{display:none}
+@media(max-width:60rem){
+.bar:has(#navToggle){flex-wrap:wrap;overflow-x:visible;row-gap:.35rem}
+.bar:has(#navToggle) .navtoggle{display:inline-flex}
+.bar:has(#navToggle)>a{display:none;order:9}
+.bar.navopen:has(#navToggle)>a{display:inline-block}
+.bar:has(#navToggle) .btn kbd{display:none}
+.bar:has(#navToggle) button.name{max-width:14rem}
+.bar .navtoggle[aria-expanded="true"]{color:var(--ink);border-color:var(--accent)}
+}
+/* Short windows, a 2x desktop scale leaves about 420px of height (the user's « mode vision », 2026-12-08: the reply
+   drawer's head, tabs and title ate the height, the live chat stacked under it crushed both, and the Claude pill
+   sat on the text). The drawer tightens, the box keeps a usable height, and with the chat open the chat takes the
+   full column above the reply instead of splitting it; closing the chat shows the reply again. */
+@media(max-height:40rem){
+body .drawer{gap:.35rem;padding:.45rem .6rem .6rem}
+body .drawer-head{font-size:1.05rem}
+body .drawer-head .btn{padding:.1rem .5rem}
+body .reply-tabs{padding-bottom:.3rem}
+body .reply-tab{font-size:.8rem;padding:.15rem .55rem}
+body .reply{padding:.5rem .65rem}
+body .reply-head{margin-bottom:.2rem}
+body .reply-head b{font-size:.95rem;line-height:1.25}
+body .reply .hint{font-size:.78rem;margin:0 0 .3rem}
+body .reply-box,body .reply-live{min-height:7rem}
+body.drawer-open:has(#liveSay.open) .drawer{bottom:0}
+body.drawer-open #liveSay.open{top:0;height:100vh}
+body #liveSay header{padding:.4rem .7rem}
+body #liveChat textarea,body #liveChat .mdlive{min-height:calc(2lh + .8rem + 2px)}
+}
+/* Under 60rem the drawer spans the window and the Claude pill sits on its bottom-left corner: keep that corner free. */
+@media(max-width:60rem){body.drawer-open .drawer{padding-bottom:3.2rem}body.drawer-open #liveTab kbd{display:none}}

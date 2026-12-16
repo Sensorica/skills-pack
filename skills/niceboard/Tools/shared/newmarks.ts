@@ -30,9 +30,9 @@ export class Stamps {
     return ` data-nk="${escapeHtml(this.key(kind, id, content))}"`
   }
 
-  /** The manifest for this build against the previous one, if there was one. */
-  diff(since: Manifest | null | undefined): Manifest {
-    return diffBuild(since ?? null, this.hashes)
+  /** The manifest for this build against the previous one, if there was one; `lang` is the board's language (a translation stamps nothing). */
+  diff(since: Manifest | null | undefined, lang?: string): Manifest {
+    return diffBuild(since ?? null, this.hashes, lang)
   }
 }
 

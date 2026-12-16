@@ -42,4 +42,13 @@
 .canchor{background:#f4ead2;border:2px dashed #8a6a3a;text-align:left;cursor:pointer;font:.8rem/1.25 system-ui,sans-serif}
 .canchor small{display:block;font-weight:700;color:#6b4a1c;margin-bottom:.3rem}
 .canchor b{font:700 1.05rem/1.1 var(--title)}
+/* a note opened in the viewer: the card as written, upright, and its strings under it */
+.nbnote{display:flex;flex-direction:column;align-items:center;gap:1.2rem;padding:1rem 0}
+.nbnote .sticky{transform:none;width:min(40rem,100%);box-sizing:border-box;font-size:1.05rem}
+.nbstr{width:min(40rem,100%);color:var(--ink);font:.95rem/1.4 system-ui,sans-serif}
+.nbstr h3{margin:.6rem 0 .3rem;font:700 .8rem/1 system-ui,sans-serif;letter-spacing:.06em;text-transform:uppercase;color:var(--dim)}
+.nbstr ul{list-style:none;margin:0;padding:0}
+.nbstr li{padding:.3rem 0 .3rem .7rem;border-left:4px solid var(--c,var(--line))}
+.nbstr li.hand{border-left-style:dashed}
+.nbstr .rel{display:inline-block;margin-right:.4rem;padding:.05rem .5rem;border-radius:999px;border:1px solid var(--c,var(--line));font-weight:600;font-size:.82rem}
 @media print{.viewbar{display:none}.corkwrap{display:none}}

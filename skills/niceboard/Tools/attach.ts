@@ -5,7 +5,8 @@
  * A pasted or dropped file goes to POST /live/attach and is written beside the board, in `attachments/`, named by the
  * screenshot rule (`<board>-<what>-<YYYY-MM-DD>-<HHMM>.<ext>`); the folder ignores itself, so nothing in it is ever
  * committed. A message carries its files as marker lines, `[image: <name>](attachments/<file>)` or
- * `[file: <name>](attachments/<file>)`: the drawer draws them (an image as a thumbnail that opens in the zoom viewer,
+ * `[file: <name>](attachments/<file>)`, or `[text: Pasted text · N lines](attachments/<file>)` for a long text pasted into the
+ * box: the drawer draws them (an image as a thumbnail that opens in the zoom viewer,
  * anything else as a chip), and the tail names each one by its absolute path on a FILE line, so the session reads it.
  */
 import { createHash } from "node:crypto"
@@ -18,7 +19,7 @@ export const ATTACH_DIR = "attachments"
 const IMAGE = /^(png|jpe?g|gif|webp|svg|avif|bmp)$/
 
 /** A marker line in a message: kind, the name shown, the file under attachments/. */
-export const MARKER = /^\[(image|file): ([^\]\n]{1,200})\]\((attachments\/[A-Za-z0-9._-]{1,200})\)$/
+export const MARKER = /^\[(image|file|text): ([^\]\n<]{1,200})\]\((attachments\/[A-Za-z0-9._-]{1,200})\)$/
 
 const pad = (n: number) => String(n).padStart(2, "0")
 /** Local date and time, as every file name the agent writes for the user. */
@@ -52,8 +53,12 @@ const human = (n: number) => (n < 1024 ? `${n} B` : n < 1048576 ? `${Math.round(
 /** The marker line a message carries for a file; a file that is not an image shows its size beside its name. */
 export function markerFor(file: string, shown: string, size?: number) {
   const kind = IMAGE.test(extname(file).slice(1).toLowerCase()) ? "image" : "file"
-  const label = (shown.replace(/[\]\n]/g, " ").trim().slice(0, 180) || basename(file)) + (kind === "file" && size != null ? ` · ${human(size)}` : "")
+  const label = (shown.replace(/[\]\n<]/g, " ").trim().slice(0, 180) || basename(file)) + (kind === "file" && size != null ? ` · ${human(size)}` : "")
   return `[${kind}: ${label}](${ATTACH_DIR}/${file})`
+}
+/** The marker line of a pasted text: its label (`Pasted text · 131 lines`) is all the message shows; the text is in the file. */
+export function textMarker(file: string, label: string) {
+  return `[text: ${label.replace(/[\]\n<]/g, " ").trim().slice(0, 180) || "Pasted text"}](${ATTACH_DIR}/${file})`
 }
 /** The absolute paths of the files a message carries, each checked to exist inside the board's attachments folder. */
 export function filesIn(boardDir: string, text: string): string[] {
@@ -70,7 +75,10 @@ function inside(dir: string, p: string) {
   try { const r = relative(realpathSync(dir), realpathSync(p)); return !!r && !r.startsWith("..") && !r.startsWith(sep) } catch { return false }
 }
 
-/** POST /live/attach?f=<board>&name=<file name>: the body is the file. Refuses empty, oversized and nameless files. */
+/**
+ * POST /live/attach?f=<board>&name=<file name>: the body is the file. Refuses empty, oversized and nameless files.
+ * `&kind=text&label=<words>` stores a pasted text: always a .txt file, whatever name came with it, marked `[text: <label>]`.
+ */
 export async function attachResponse(req: Request, boardFile: string): Promise<Response> {
   const nostore = { "cache-control": "no-store" }
   const url = new URL(req.url), original = (url.searchParams.get("name") || "").slice(0, 300)
@@ -81,13 +89,16 @@ export async function attachResponse(req: Request, boardFile: string): Promise<R
   if (body.length > ATTACH_MAX) return Response.json({ ok: false, error: `over ${ATTACH_MAX / 1048576} MB` }, { status: 413, headers: nostore })
   if (!original.trim()) return Response.json({ ok: false, error: "a file needs a name" }, { status: 400, headers: nostore })
   const dir = dirname(boardFile), stem = basename(boardFile).replace(/\.html$/, "")
+  const pasted = url.searchParams.get("kind") === "text", label = (url.searchParams.get("label") || "").slice(0, 200)
+  const marker = (file: string) => (pasted ? textMarker(file, label || original.replace(/\.[^.]*$/, "")) : markerFor(file, original, body.length))
   attachDir(dir)
   // the same bytes already attached to this board are that file again (a paste repeated, a file dropped twice; pm#100)
   const same = sameFile(dir, stem, body)
-  if (same) return Response.json({ ok: true, file: same, size: body.length, marker: markerFor(same, original, body.length), again: true }, { headers: nostore })
-  const file = attachName(dir, stem, original, req.headers.get("content-type") || "")
+  if (same) return Response.json({ ok: true, file: same, size: body.length, marker: marker(same), again: true }, { headers: nostore })
+  // a pasted text is a text file, whatever the name it came with: its extension is not the sender's to choose
+  const file = attachName(dir, stem, pasted ? `${slug(original) || "pasted-text"}.txt` : original, req.headers.get("content-type") || "")
   writeFileSync(join(dir, ATTACH_DIR, file), body)
-  return Response.json({ ok: true, file, size: body.length, marker: markerFor(file, original, body.length) }, { headers: nostore })
+  return Response.json({ ok: true, file, size: body.length, marker: marker(file) }, { headers: nostore })
 }
 
 /** A file of this board's attachments with exactly these bytes, if there is one: compared by size, then by digest. */
