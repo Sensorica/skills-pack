@@ -11,9 +11,24 @@ h2{font-size:1.3rem;margin:2.4rem 0 .6rem;padding-bottom:.3rem;border-bottom:1px
 .pill{display:inline-flex;align-items:center;gap:.2rem;padding:.1rem .55rem;border-radius:999px;border:1px solid var(--line);font-size:.78rem;white-space:nowrap}
 .pill code{background:none;padding:0}
 
+/* a mermaid figure in a page is built twice, light and dark; only the copy for the theme in front shows */
+.prose figure.mermaid{margin:0 0 1.2rem;border:1px solid var(--line);border-radius:6px;padding:.8rem;background:var(--panel);overflow-x:auto}
+.mermaid-dark{display:none}html.dark .mermaid-dark{display:block}html.dark .mermaid-light{display:none}
+/* Mermaid's dark edge labels are #ccc on a half-grey box (4.4:1); the page's own panel and ink pass AA in both themes */
+.prose figure.mermaid :is(.edgeLabel,.labelBkg,.edgeLabel p,.edgeLabel span){background-color:var(--panel)!important;color:var(--ink)!important}
+
 /* concepts: what the technical knowledge graph reads from each page */
 .concepts{display:inline-flex;flex-wrap:wrap;gap:.25rem;margin-left:.4rem;vertical-align:middle}
-.concept{font:600 .66rem system-ui,sans-serif;text-transform:lowercase;letter-spacing:.03em;padding:.05rem .45rem;border:1px solid var(--accent);border-radius:999px;color:var(--accent)}
+.concept{font:600 .66rem system-ui,sans-serif;text-transform:lowercase;letter-spacing:.03em;padding:.05rem .45rem;border:1px solid var(--accent);border-radius:999px;color:var(--accent);background:transparent;cursor:pointer;line-height:1.4}
+.concept:hover,.concept:focus-visible{background:var(--accent);color:var(--bg,#fff);outline:none}
+/* v2: the concept panel, nested pages, a page's purpose, a trace's guide, a stale sha */
+section.cpt{margin:0 0 1.2rem}section.cpt dl{margin:.3rem 0 0}section.cpt dd ul{margin:.1rem 0 .4rem;padding-left:1.1rem}
+.purpose{margin:.1rem 0 .4rem;font-style:italic;color:var(--dim,#888)}
+article.wiki.nested{margin-left:calc(var(--depth,0) * 1.2rem);padding-left:.8rem;border-left:2px solid var(--line,#ddd)}
+.wkids{font-size:.85rem;color:var(--dim,#888)}
+.rail nav a.sub[style]{padding-left:calc(1rem + var(--depth,0) * .8rem)}
+.tguide{margin:.3rem 0 .6rem;font-size:.85rem}.tguide summary{cursor:pointer;color:var(--accent)}.tconcepts{margin:.2rem 0}.tconcepts .concepts{margin-left:0}
+.stale.changed{color:var(--warn,#c98a1b)}.pill.sha.stale{border-color:var(--warn,#c98a1b)}
 .rconcepts{margin:1rem 0 .6rem;font-size:.78rem}.rconcepts .concepts{margin:.3rem 0 0}
 
 /* a wiki page: a subsystem in prose, every claim about the code a citation into the CodeMap */
@@ -24,7 +39,20 @@ h2{font-size:1.3rem;margin:2.4rem 0 .6rem;padding-bottom:.3rem;border-bottom:1px
 a.cite{text-decoration:none}
 a.cite code{border:1px solid color-mix(in srgb,var(--accent) 45%,var(--line));color:color-mix(in srgb,var(--accent) 55%,var(--ink))}
 a.cite:hover code{border-color:var(--accent);background:color-mix(in srgb,var(--accent) 14%,var(--panel))}
+/* a citation alone on its line shows the code it names: the cited lines at the sha, coloured, under a header that opens the CodeMap there */
+/* framed so a snippet reads apart from the prose: the line token as its border, a surface a step off the page behind it */
+.prose figure.snip{margin:.5rem 0 1rem;padding:.45rem .55rem .55rem;border:1px solid var(--line);border-radius:8px;background:color-mix(in srgb,var(--ink) 4%,var(--panel))}
+.snip figcaption{display:flex;align-items:baseline;gap:.5rem;font:.76rem system-ui,sans-serif}
+.snip pre{margin:.3rem 0 0;padding:.4rem 0;max-width:100%;background:var(--bg);border:1px solid var(--line);border-radius:6px;overflow:auto;font:.76rem/1.5 var(--mono);color:var(--ink)}
+.snip pre code{display:block;padding:0;background:none;border:0;font:inherit}
+.snip .ln{display:block;padding:0 .6rem 0 0;white-space:pre}
+.snip .ln i{display:inline-block;width:3.2em;padding-right:.7em;text-align:right;color:var(--dim);font-style:normal;user-select:none}
 .book{font-size:.8rem;margin-left:.5rem}
+/* a fenced block's Copy button (render/RenderMarkdown.ts): quiet in the board's tokens, like the bar's buttons, louder on hover and focus */
+.codeexplain .code{position:relative;margin:0 0 1rem}
+.codeexplain .code pre{margin:0;padding-right:4.8rem}
+.codeexplain .copy{position:absolute;top:.45rem;right:.45rem;font:600 .72rem/1 system-ui,sans-serif;padding:.3rem .55rem;border:1px solid var(--line);border-radius:6px;background:var(--panel);color:var(--dim);cursor:pointer}
+.codeexplain .copy:hover,.codeexplain .copy:focus-visible{color:var(--ink);border-color:var(--accent)}
 
 /* a component: the section the panel shows when its box is clicked */
 .spec{border-top:1px solid var(--line);padding:.6rem 0 .4rem;scroll-margin-top:5rem}
@@ -44,9 +72,11 @@ a.cite:hover code{border-color:var(--accent);background:color-mix(in srgb,var(--
 .cm .sec-h code{text-transform:none;letter-spacing:0}
 .tree .file .sn,.tree .file .tn{margin-left:auto;font:600 .7rem var(--mono);color:var(--accent)}
 .tree .file .tn{margin-left:.3rem;color:var(--dim)}
-.cm .ed{display:flex;flex-direction:column;min-width:0;background:var(--code-bg)}
+/* a file's findings badge (shared/findings.js) sits at the right end, after the step count and the threads when there are some */
+.tree .file .badge{margin-left:auto}.tree .file .sn~.badge,.tree .file .tn~.badge{margin-left:.3rem}
+.cm .ed{display:flex;flex-direction:column;min-width:0;min-height:0;background:var(--code-bg)}
 .cm .crumbs{font:.78rem var(--mono);color:var(--dim);padding:.35rem .7rem;border-bottom:1px solid var(--line);background:var(--panel)}
-.cm .view{flex:1;overflow:auto}
+.cm .view{flex:1;min-height:0;overflow:auto}
 .cm .empty{color:var(--dim);padding:1rem}
 table.code{width:100%;border-collapse:collapse;table-layout:fixed;font:12.5px/1.55 var(--mono)}
 table.code col.no{width:3.6rem}
@@ -79,3 +109,8 @@ ol.trace li.st.on .sgo{color:var(--accent);font-weight:700}
 .ck .opts button.miss{border:2px solid var(--bad);text-decoration:line-through}
 .ckr{margin:.2rem 0 0}
 @media (max-width:1100px){.cm{grid-template-columns:minmax(0,1fr);height:auto}.cm .side,.cm .steps{max-height:16rem;border:0;border-bottom:1px solid var(--line)}}
+
+/* a thread on a component, behind its 💬 button (not the architecture board's .cm: that is the CodeMap grid here) */
+.thrbox{margin-top:.4rem}
+.thrbox .thr-open{font:.74rem system-ui,sans-serif;color:var(--dim);background:none;border:0;padding:0;cursor:pointer}.thrbox .thr-open:hover{color:var(--accent)}
+.thrbox:has(.thr-mount:not([hidden])) .thr-open{display:none}

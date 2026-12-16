@@ -5,6 +5,11 @@ import { existsSync, mkdtempSync, readdirSync, readFileSync, rmSync, utimesSync,
 import { tmpdir } from "node:os"
 import { join } from "node:path"
 import { askOn, chatRound, liveResponse, repliesPath } from "./Live.ts"
+import { drawerGate } from "./shared/drawer-secret.ts"
+// a test never reads or creates the real secret in the user's state directory (demo#503)
+process.env.NICEBOARD_DRAWER_SECRET_FILE ??= `${process.env.TMPDIR || "/tmp"}/niceboard-test-secret-${process.pid}`
+// These tests exercise the endpoints directly, not the served page that carries the secret (Live.drawer-secret.test.ts covers that).
+drawerGate.enforce = false
 
 let dir = ""
 beforeEach(() => {
@@ -69,7 +74,7 @@ test("a board whose source names no round keeps one history", async () => {
 
 test("the first run on a board with history but no recorded round keeps it", async () => {
   source("aaa")
-  writeFileSync(join(dir, "b.replies.jsonl"), JSON.stringify({ at: "2026-11-12T07:00:00.000Z", time: "02:00", who: "you", text: "live before the change" }) + "\n")
+  writeFileSync(join(dir, "b.replies.jsonl"), JSON.stringify({ at: "2026-11-12T07:00:00.000Z", time: "02:00", who: "the agent", text: "live before the change" }) + "\n")
   expect(await shown()).toEqual(["live before the change"])
   expect(archives()).toEqual([])
 })

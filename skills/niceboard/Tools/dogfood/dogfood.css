@@ -8,7 +8,17 @@
 .dogfood #answer.blocked{border-color:var(--bad)}.dogfood #answer.blocked b{color:var(--bad)}
 .dogfood #identity dl{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(14rem,100%),1fr));gap:.5rem 1rem;margin:0;padding:.7rem 1rem;border:1px solid var(--line);border-radius:8px;background:var(--panel)}
 .dogfood #identity dt{font:.68rem var(--mono);text-transform:uppercase;letter-spacing:.06em;color:var(--dim)}
+.dogfood #identity dl>div{min-width:0}
 .dogfood #identity dd{margin:0;font-size:.88rem;overflow-wrap:anywhere}
+.dogfood .tgroups{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(16rem,100%),1fr));gap:.6rem 1.2rem}
+.dogfood .tgroup{padding:.5rem .8rem;border:1px solid var(--line);border-radius:8px;background:var(--panel);min-width:0}
+.dogfood .tgroup h3{margin:.1rem 0 .3rem;font-size:.95rem}.dogfood .tgroup ul{margin:0;padding-left:1.1rem;font-size:.88rem}
+.dogfood #triage-regressed{border-left:4px solid var(--bad)}.dogfood #triage-new{border-left:4px solid var(--warn)}.dogfood #triage-fixed{border-left:4px solid var(--ok)}
+.dogfood .dec{padding:.7rem .9rem;margin:.6rem 0;border:1px solid var(--line);border-left:4px solid var(--accent);border-radius:8px;background:var(--panel);max-width:48rem}
+.dogfood .dec h3{margin:.1rem 0 .3rem;font-size:1rem}.dogfood .dec .ctx{margin:.2rem 0;font-size:.9rem}
+.dogfood .opts{display:flex;flex-wrap:wrap;gap:.35rem;margin:.5rem 0 .3rem}
+.dogfood .pick.lean{border-style:dashed}.dogfood .why-lean{font-size:.78rem;margin:.2rem 0 0}
+.dogfood .rec h3{font-size:.95rem;margin:1rem 0 .2rem}
 .dogfood .caveats{margin:.5rem 0 0;padding:.5rem 1rem .5rem 1.8rem;border-left:3px solid var(--warn);background:var(--panel);border-radius:0 8px 8px 0;font-size:.86rem}
 .dogfood .chip{display:inline-block;font:.72rem var(--mono);padding:.05rem .45rem;border:1px solid currentColor;border-radius:999px;background:transparent;color:var(--dim);white-space:nowrap}
 .dogfood .v-pass,.dogfood .s-fixed{color:var(--ok)}.dogfood .v-fail,.dogfood .v-error,.dogfood .t-blocker,.dogfood .s-regressed{color:var(--bad)}

@@ -10,6 +10,16 @@ description: >
   submit contributions, file contributions, fill the contribution form,
   work package, venture contribution.
 argument-hint: "[ContributionReport | LogSession | SubmitContributions]"
+version: 1.0.0
+metadata:
+  hermes:
+    tags:
+    - ovn
+    - sensorica
+    - contribution
+    - time-tracking
+    related_skills:
+    - valueflows
 ---
 
 > **Make this skill yours.** It was written for another person's setup and exported from their library. Before you rely on it, and whenever it does not fit, adapt it to this machine and its user: replace paths, tools, project names, themes and conventions that do not exist here with the ones that do, drop the steps your user does not need, and ask your user when a choice is theirs to make. Edit this skill in place; it is now your user's copy.

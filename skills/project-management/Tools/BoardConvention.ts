@@ -40,6 +40,17 @@ export const STATUS_OPTIONS: readonly OptionSpec[] = [
 ];
 
 /**
+ * Priority is a single-select field, never labels. Order is rank: P0 first. A board
+ * config may replace the whole list with its own `priorities`, or set it to false.
+ */
+export const PRIORITY_OPTIONS: readonly OptionSpec[] = [
+  { name: "P0", color: "RED", description: "Broken now: blocks daily use or the merge gate" },
+  { name: "P1", color: "ORANGE", description: "Next up" },
+  { name: "P2", color: "YELLOW", description: "Later" },
+  { name: "P3", color: "GRAY", description: "Someday, or an idea" },
+];
+
+/**
  * Legacy names that become a convention option by rename, keeping the option id so
  * items keep their value. Only used when the canonical name is absent. Matching is
  * case-insensitive throughout, so "In progress" needs no alias.
@@ -89,6 +100,11 @@ export interface BoardConfig {
   number: number;
   /** Epic themes. Absent or empty: the Epic field and the Epics view are not managed. */
   epics?: OptionSpec[];
+  /**
+   * Priority options, in rank order. Absent: the default P0 to P3 (PRIORITY_OPTIONS).
+   * `false`: the Priority field is not managed.
+   */
+  priorities?: OptionSpec[] | false;
   /** Add an Estimate number field. See BoardConvention.md for when. */
   estimate?: boolean;
   /**
@@ -344,6 +360,27 @@ export function planConvention(state: ProjectState, config: BoardConfig): Plan {
   }
   const hasEpic = epics.length > 0;
 
+  // Priority is managed on every board unless the config opts out with `priorities: false`.
+  if (config.priorities !== false) {
+    const priorities = config.priorities?.length ? config.priorities : PRIORITY_OPTIONS;
+    const priorityField = state.fields.find((f) => f.name === "Priority");
+    if (!priorityField) {
+      mutations.push({
+        kind: "createField",
+        projectId: state.id,
+        name: "Priority",
+        dataType: "SINGLE_SELECT",
+        options: priorities.map((p) => ({ ...p })),
+        summary: `Priority: create with ${priorities.map((p) => p.name).join(", ")}`,
+      });
+    } else if (priorityField.dataType !== "SINGLE_SELECT") {
+      notes.push(`Priority exists as ${priorityField.dataType}, not SINGLE_SELECT. Not touched; rename or delete it by hand.`);
+    } else {
+      const m = planSingleSelect(priorityField, priorities, {}, notes);
+      if (m) mutations.push(m);
+    }
+  }
+
   if (config.estimate && !state.fields.some((f) => f.name === "Estimate")) {
     mutations.push({ kind: "createField", projectId: state.id, name: "Estimate", dataType: "NUMBER", summary: "Estimate: create number field" });
   }
@@ -581,7 +618,8 @@ const USAGE = `BoardConvention.ts - apply the ProjectManagement board convention
              executes it unless --dry-run; re-plans afterwards to prove zero remain
   --json     print the plan as JSON instead of text
 
-Config: { "owner", "number", "epics": [{ "name", "color", "description" }], "estimate"?,
+Config: { "owner", "number", "epics": [{ "name", "color", "description" }], "priorities"?: [...] | false,
+          "estimate"?,
           "profile"?: "public" | "private", "subIssueCap"?, "repos"?: ["owner/name"] }
 Convention: ../BoardConvention.md
 `;

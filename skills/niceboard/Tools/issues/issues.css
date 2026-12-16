@@ -15,7 +15,6 @@ h2{font-size:1.3rem;margin:2.4rem 0 .6rem;padding-bottom:.3rem;border-bottom:1px
 .rid{font:700 .8rem var(--mono);color:var(--accent)}
 /* the count on the row of its own epic: floated, it dropped onto the next line when a long title filled the width */
 .rail nav a{display:flex;align-items:baseline;gap:.5rem}.rail nav a b{margin-left:auto;flex:none;font-weight:600;color:var(--dim)}
-.views b{font-weight:600;color:var(--dim)}
 
 /* an epic: its title, why it exists, then its rows in dependency order */
 .epic .why{max-width:52rem;color:var(--dim)}
@@ -35,6 +34,8 @@ h2{font-size:1.3rem;margin:2.4rem 0 .6rem;padding-bottom:.3rem;border-bottom:1px
 .chip.kind.k-feature,.chip.kind.k-design,.chip.kind.k-research{border-color:var(--accent);color:var(--accent)}
 .chip.kind.k-docs,.chip.kind.k-chore{border-color:var(--line);color:var(--dim)}
 .chip.ms{border-style:dashed}
+.chip.as{border-style:dotted}
+.chip.repo{text-transform:none;letter-spacing:0;font-family:var(--mono);border-color:var(--accent);color:var(--accent)}
 button.chip.dep{cursor:pointer;font-family:var(--mono);text-transform:none;letter-spacing:0}
 button.chip.dep:hover{border-color:var(--accent);color:var(--accent)}
 .flag{font:600 .7rem system-ui,sans-serif;color:var(--bad)}
@@ -65,7 +66,7 @@ button.chip.dep:hover{border-color:var(--accent);color:var(--accent)}
 #graph .lg{display:inline-flex;align-items:center;gap:.35rem}
 #graph .sw{display:inline-block;width:1.1rem;height:.75rem;border:1.5px solid var(--line);border-radius:3px}
 .sw.v-create{border-color:var(--ok);background:color-mix(in srgb,var(--ok) 30%,var(--panel))}
-.sw.v-later{border-color:var(--warn);background:color-mix(in srgb,var(--warn) 30%,var(--panel))}
+.sw.v-later{border-color:var(--warn);background:color-mix(in srgb,var(--warn) 24%,var(--panel))}
 .sw.v-skip{border-color:var(--dim);background:color-mix(in srgb,var(--dim) 32%,var(--panel))}
 .sw.flag{border:2px solid var(--bad)}
 .fig{overflow:auto;text-align:center;border-radius:6px}
@@ -87,7 +88,8 @@ html.dark .fig .m-dark{display:block}html.dark .fig .m-light{display:none}
 :is(.fig,.dv-cam) svg :is(.flowchart-link,.edgePaths .path){stroke:var(--dim)!important}
 :is(.fig,.dv-cam) svg :is(.marker,.arrowheadPath) :is(path,polygon,circle),:is(.fig,.dv-cam) svg .arrowheadPath{fill:var(--dim)!important;stroke:var(--dim)!important}
 :is(.fig,.dv-cam) svg g.v-create :is(path,rect,polygon,ellipse){fill:color-mix(in srgb,var(--ok) 30%,var(--panel))!important;stroke:var(--ok)!important}
-:is(.fig,.dv-cam) svg g.v-later :is(path,rect,polygon,ellipse){fill:color-mix(in srgb,var(--warn) 30%,var(--panel))!important;stroke:var(--warn)!important}
+/* later at 24%: at 30% the light --ink on one project theme's dark yellow read 4.17:1 */
+:is(.fig,.dv-cam) svg g.v-later :is(path,rect,polygon,ellipse){fill:color-mix(in srgb,var(--warn) 24%,var(--panel))!important;stroke:var(--warn)!important}
 :is(.fig,.dv-cam) svg g.v-skip :is(path,rect,polygon,ellipse){fill:color-mix(in srgb,var(--dim) 32%,var(--panel))!important;stroke:var(--dim)!important}
 :is(.fig,.dv-cam) svg g.flag :is(path,rect,polygon,ellipse){stroke:var(--bad)!important;stroke-width:3px!important}
 :is(.fig,.dv-cam) svg .cluster :is(rect,path){fill:transparent!important;stroke:var(--dim)!important;stroke-dasharray:7 5}
@@ -96,15 +98,57 @@ html.dark .fig .m-dark{display:block}html.dark .fig .m-light{display:none}
 :is(.fig,.dv-cam) svg :is(.node,.rough-node) path:where(:first-child:not(:last-child)){stroke:color-mix(in srgb,var(--dim) 18%,var(--panel))!important}
 :is(.fig,.dv-cam) svg .cluster path:where(:first-child:not(:last-child)){stroke:transparent!important}
 /* the weight Mermaid measured the title with, so it fits its frame: drawn bold, it ran past it */
-:is(.fig,.dv-cam) svg .cluster-label,:is(.fig,.dv-cam) svg .cluster .nodeLabel{color:var(--dim)!important}
+/* an epic group's title is text, so it takes --ink: --dim fell to 3.56:1 on one project theme in dark and 4.45:1 on another in light */
+:is(.fig,.dv-cam) svg .cluster-label,:is(.fig,.dv-cam) svg .cluster .nodeLabel{color:var(--ink)!important}
 
 /* the question cards: one pick, a thread */
 .q{border:1px solid var(--line);border-left:3px solid var(--warn);border-radius:8px;padding:.8rem 1rem;margin:.9rem 0;background:var(--panel)}
 .q.settled{border-left-color:var(--ok)}
 .q-head{display:flex;flex-wrap:wrap;gap:.4rem;align-items:baseline}
-.q-ctx{color:var(--dim);font-size:.9rem}
+.q-ctx{color:var(--ink);font-size:.9rem}
+/* a table in a card's context: headers sit over their cells (left, or right for a `--:` column), a thin line between rows, room between columns, a numeric column as narrow as its figures; only here, never every table on a board */
+.q-ctx table{border-collapse:collapse;width:max-content;min-width:0;max-width:100%;margin:.5rem 0}
+.q-ctx :is(th,td){text-align:left;padding:.35rem 1rem .35rem 0;border-bottom:1px solid var(--line);vertical-align:top}
+.q-ctx :is(th,td):last-child{padding-right:0}
+.q-ctx th{color:var(--ink)}
+.q-ctx :is(th,td)[align=right]{text-align:right;white-space:nowrap}
+.q-ctx :is(th,td)[align=center]{text-align:center}
 .q .opts{display:grid;grid-template-columns:repeat(auto-fit,minmax(16rem,1fr));gap:.5rem;margin:.6rem 0}
 .q .opts button{text-align:left;font:inherit;color:var(--ink);background:var(--bg);border:1px solid var(--line);border-radius:6px;padding:.55rem .7rem;cursor:pointer}
 .q .opts button:hover{border-color:var(--accent)}
 .q .opts button.lean{border-style:dashed;border-color:var(--accent)}
 .q .opts button.on{background:color-mix(in srgb,var(--accent) 18%,var(--bg));border:2px solid var(--accent)}
+/* the questions settled in the source (`picked`, `answer`), folded at the foot of the Questions tab: decided, not open */
+.q-archive{margin-top:1.2rem;border-top:1px solid var(--line);padding-top:.6rem}
+.q-archive>summary{cursor:pointer;font-weight:600}
+.q-done{border:1px solid var(--line);border-left:3px solid var(--ok);border-radius:8px;margin:.4rem 0;padding:.3rem .7rem;background:var(--panel)}
+.q-done>summary{cursor:pointer}
+.opts-done{margin:.3rem 0;padding-left:1.1rem}
+.opts-done li.picked{font-weight:600;color:var(--ok)}
+.chip.decided{color:var(--ok);border-color:var(--ok)}
+.q-answer{border-left:3px solid var(--ok);padding:.1rem .8rem;margin:.4rem 0;background:color-mix(in srgb,var(--ok) 8%,var(--bg))}
+.q-answer>b{display:block;font-size:.72rem;text-transform:uppercase;letter-spacing:.05em;color:var(--ok)}
+
+/* a change to what exists: the current state beside the proposed one, an apply / later / skip verdict */
+.forge-state{font-size:.8rem;color:var(--dim);margin:.2rem 0 0}.forge-state.f-none,.forge-state.f-cache{color:var(--warn)}
+.ops-h{font-size:.95rem;margin:1.2rem 0 .2rem;color:var(--dim)}
+.row.v-apply{border-left-color:var(--ok)}
+.rtitle .was{color:var(--dim);font-weight:400}.rtitle .now{color:var(--ink)}
+.chip.num{font-family:var(--mono);text-transform:none;letter-spacing:0;color:var(--accent);border-color:var(--accent);text-decoration:none}
+.chip.op{text-transform:none;letter-spacing:0;border-style:dashed}.chip.op-strong{border-style:solid;color:var(--warn);border-color:var(--warn)}
+.chip.cur{text-transform:none;letter-spacing:0}.chip.c-open{color:var(--ok);border-color:var(--ok)}.chip.c-closed,.chip.c-merged{color:var(--dim)}.chip.c-missing,.chip.c-not-found{color:var(--bad);border-color:var(--bad)}.chip.c-unknown,.chip.c-not-read{color:var(--warn);border-color:var(--warn)}
+.owhy{max-width:52rem;color:var(--dim);font-size:.86rem}.owhy p{margin:.25rem 0}
+.verdict button.on[data-v="apply"]{background:color-mix(in srgb,var(--ok) 24%,var(--bg));border-color:var(--ok);font-weight:600}
+.panel .pops{display:grid;gap:.55rem;margin:.7rem 0}
+.cmp{display:grid;grid-template-columns:6.5rem 1fr;gap:.1rem .6rem;font-size:.86rem}.cmp .cl{grid-row:span 2}
+.cl{font:700 .68rem system-ui,sans-serif;text-transform:uppercase;letter-spacing:.07em;color:var(--dim)}
+.cmp .cb{color:var(--dim);text-decoration:line-through;text-decoration-color:color-mix(in srgb,var(--bad) 60%,transparent)}.cmp .ca{color:var(--ink);font-weight:600}
+.pdiff{margin:0;font:.78rem/1.45 var(--mono);white-space:pre-wrap;word-break:break-word;border:1px solid var(--line);border-radius:6px;padding:.4rem .5rem;background:var(--bg);max-height:28rem;overflow:auto}
+.pdiff span{display:block}.pdiff .d-add{background:color-mix(in srgb,var(--ok) 16%,transparent);color:var(--ink)}.pdiff .d-del{background:color-mix(in srgb,var(--bad) 14%,transparent);color:var(--ink)}.pdiff .d-ctx{color:var(--dim)}.pdiff .d-gap{color:var(--dim);text-align:center}
+.owl{display:grid;gap:.15rem;font-size:.78rem;color:var(--dim)}
+.owl input,.owl textarea{font:inherit;font-size:.86rem;color:var(--ink);background:var(--bg);border:1px solid var(--line);border-radius:6px;padding:.3rem .5rem}
+.rfrom{display:grid;gap:.15rem}.rfrom code{font-size:.76rem;white-space:pre-wrap;word-break:break-word;color:var(--dim)}
+.mslab select{font:inherit;color:var(--ink);background:var(--bg);border:1px solid var(--line);border-radius:6px;padding:.3rem .5rem;color-scheme:light}
+html.dark .mslab select{color-scheme:dark}
+/* an epic with its "new" badge showing: the badge sits above the heading, not on its first letters (shared/newmarks.js places it on the element's top-left corner); the room goes once the badge does */
+.epic>h2[data-newopen]{padding-top:1rem}

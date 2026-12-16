@@ -23,6 +23,7 @@
 import { execFileSync } from "node:child_process"
 import { existsSync, lstatSync, mkdirSync, readFileSync, readdirSync, statSync, symlinkSync, unlinkSync, writeFileSync } from "node:fs"
 import { basename, dirname, join, relative, resolve } from "node:path"
+import { langOf, type Lang } from "../shared/chrome.ts"
 import { DEFAULT_DARK, DEFAULT_LIGHT, MONO, TOKENS, type Palette } from "./theme.ts"
 
 /** A derivation: the two sets, plus what the deriver could and could not name. */
@@ -332,9 +333,19 @@ html,*{scrollbar-width:thin;scrollbar-color:color-mix(in srgb,var(--dim) 70%,var
 ::-webkit-scrollbar-corner{background:var(--bg)}
 `
 
+/**
+ * What the footer says when the page falls back on the skill's own theme, in the board's language: it is read by the
+ * person the board is for, so an English board never carries the French one (demo#540).
+ */
+const DEFAULT_THEME_SOURCE: Record<"outside" | "none", Record<Lang, string>> = {
+  outside: { en: "skill default (outside a repository)", fr: "défaut du skill (hors dépôt)" },
+  none: { en: "skill default (no theme source in the repository)", fr: "défaut du skill (aucune source de thème dans le dépôt)" },
+}
+
+/** `lang` is the board's language (its front matter's), English when a caller names none. */
 export function resolveTheme(
   outPath: string,
-  opts: { themeFile?: string; themesDir?: string } = {},
+  opts: { themeFile?: string; themesDir?: string; lang?: string } = {},
 ): { css: string; source: string } {
   const t = resolveThemeOnly(outPath, opts)
   return { css: t.css + SCROLLBAR_CSS, source: t.source }
@@ -342,14 +353,15 @@ export function resolveTheme(
 
 function resolveThemeOnly(
   outPath: string,
-  opts: { themeFile?: string; themesDir?: string } = {},
+  opts: { themeFile?: string; themesDir?: string; lang?: string } = {},
 ): { css: string; source: string } {
+  const lang = langOf(opts.lang)
   if (opts.themeFile) {
     return { css: readFileSync(opts.themeFile, "utf8"), source: opts.themeFile }
   }
 
   const root = repoRoot(dirname(resolve(outPath)))
-  if (!root) return { css: TOKENS, source: "défaut du skill (hors dépôt)" }
+  if (!root) return { css: TOKENS, source: DEFAULT_THEME_SOURCE.outside[lang] }
 
   const etat = join(root, ".local", "state", "theme.css")
   if (existsSync(etat)) {
@@ -376,7 +388,7 @@ function resolveThemeOnly(
   }
 
   const trouve = sourceDuTheme(root)
-  if (!trouve) return { css: TOKENS, source: "défaut du skill (aucune source de thème dans le dépôt)" }
+  if (!trouve) return { css: TOKENS, source: DEFAULT_THEME_SOURCE.none[lang] }
 
   const rel = relative(root, trouve.chemin)
   const css = cssFromPalette(derive(trouve.texte, trouve.chemin)!, rel, home)

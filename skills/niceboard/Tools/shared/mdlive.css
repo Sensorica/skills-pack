@@ -12,3 +12,13 @@
 .mdlive .md-bullet{color:var(--accent);font-weight:700}
 .mdlive .md-q{color:var(--dim);border-left:3px solid var(--line);padding-left:.4em}
 .mdlive .md-fence{color:var(--dim)}
+/* The constructs the CommonMark and GFM parser finds (NB.mdSource, shared/mdgfm.ts): a span may run over several lines there,
+   so a quote's rule and a code block's ground are drawn on every line it covers */
+.mdlive .md-q,.mdlive .md-pre{-webkit-box-decoration-break:clone;box-decoration-break:clone}
+.mdlive .md-del{text-decoration:line-through;text-decoration-color:var(--dim)}
+.mdlive .md-task .md-bullet{font-family:var(--mono,ui-monospace,monospace)}
+.mdlive .md-done{color:var(--dim)}
+.mdlive .md-table{font-family:var(--mono,ui-monospace,monospace);font-size:.92em}
+.mdlive .md-table .md-tr:first-child{font-weight:700}
+.mdlive .md-html,.mdlive .md-def{color:var(--dim);font-family:var(--mono,ui-monospace,monospace);font-size:.92em}
+.mdlive .md-hr{color:var(--dim)}

@@ -38,10 +38,19 @@
 
   // one line at a time: block markers lead the line, fences switch code on and off
   function html(text) {
-    var lines = String(text).split("\n"), inFence = false
+    var lines = String(text).split("\n"), inFence = false, lang = ""
+    // the code inside a tagged fence is coloured, line by line, by the page's markdown bundle (NB.mdHighlight, shared/mdclient.ts)
+    // when it carries one: the same shallow rules as a chat message and the build. A line is escaped by it, and its text is the
+    // line, so the box's text stays the source. Without the bundle, or for a tag it does not know, the line is plain.
+    function code(l) { var H = root.NB && root.NB.mdHighlight; return H && lang ? H(l, lang) : esc(l) }
+    // the page's markdown bundle reads the text with the CommonMark and GFM parser its Preview uses (NB.mdSource, shared/mdgfm.ts):
+    // tables, task lists, strikethrough, nested lists, setext headings, every rule of the spec. Without the bundle, the lines below.
+    var S = root.NB && root.NB.mdSource
+    if (S) { try { var h = S(String(text)); if (h != null) return h } catch (e) {} }
     return lines.map(function (l) {
-      if (/^\s*(```|~~~)/.test(l)) { inFence = !inFence; return '<span class="md-line md-fence">' + mark(l) + "</span>" }
-      if (inFence) return '<span class="md-line md-pre">' + esc(l) + "</span>"
+      var fm = /^\s*(```|~~~)\s*([\w+#.-]*)/.exec(l)
+      if (fm) { inFence = !inFence; lang = inFence ? fm[2].toLowerCase() : ""; return '<span class="md-line md-fence">' + mark(l) + "</span>" }
+      if (inFence) return '<span class="md-line md-pre">' + code(l) + "</span>"
       var h = /^(#{1,6})(\s+)(.*)$/.exec(l)
       if (h) return '<span class="md-line md-h md-h' + h[1].length + '">' + mark(h[1] + h[2]) + inline(h[3]) + "</span>"
       var q = /^(\s*>\s?)(.*)$/.exec(l)
@@ -62,17 +71,31 @@
     var start = pre.toString().length
     return { start: start, end: start + r.toString().length }
   }
-  // at the boundary between two text nodes the caret takes the start of the next one, so after a newline it sits on
-  // the new line rather than at the end of the one before
-  function setCaret(box, n) {
+  // [node, offset] for the n-th character of the box's text. At the boundary between two text nodes it takes the start of
+  // the next one, so after a newline it sits on the new line rather than at the end of the one before
+  function locate(box, n) {
     var doc = box.ownerDocument, walk = doc.createTreeWalker(box, 4), node, left = n, last = null
     while ((node = walk.nextNode())) {
-      if (left < node.length) { var r = doc.createRange(); r.setStart(node, left); r.collapse(true); var s = doc.getSelection(); s.removeAllRanges(); s.addRange(r); return }
+      if (left < node.length) return [node, left]
       left -= node.length; last = node
     }
-    if (last && !box.querySelector("br.md-end")) { var r2 = doc.createRange(); r2.setStart(last, last.length); r2.collapse(true); var s1 = doc.getSelection(); s1.removeAllRanges(); s1.addRange(r2); return }
-    var end = doc.createRange(); end.selectNodeContents(box); end.collapse(false); var s2 = doc.getSelection(); s2.removeAllRanges(); s2.addRange(end)
+    var end = box.querySelector("br.md-end")
+    if (last && !end) return [last, last.length]
+    // On the empty last line the caret sits BEFORE the end <br>, never after it. A caret after it is a position Chrome composes
+    // into badly: the first key of a composition there (a dead key, an IME) replaces the <br>, the composition is dropped
+    // without a compositionend, and its character stays as plain text while the IME's commit is typed again. On a French
+    // keyboard that turned every fence typed on a new line into "` ``" (the dead backtick, then the space the
+    // dropped composition no longer swallowed). Measured in Chrome 158 with the IME events a dead key sends (mdlive.ime.test.ts).
+    if (end) return [box, Array.prototype.indexOf.call(box.childNodes, end)]
+    return [box, box.childNodes.length]
   }
+  // the selection from character a to b of the box's text (a caret when they are equal)
+  function setRange(box, a, b) {
+    var doc = box.ownerDocument, s = doc.getSelection(), from = locate(box, a), to = a === b ? from : locate(box, b), r = doc.createRange()
+    r.setStart(from[0], from[1]); r.setEnd(to[0], to[1])
+    s.removeAllRanges(); s.addRange(r)
+  }
+  function setCaret(box, n) { setRange(box, n, n) }
 
   // a browser without plaintext-only editing (Firefox before 136) throws on it or reads it back as something else
   function plainEditable(doc) {
@@ -91,7 +114,14 @@
     box.setAttribute("contenteditable", "plaintext-only")
     box.setAttribute("role", "textbox"); box.setAttribute("aria-multiline", "true")
     ;["aria-label", "aria-labelledby", "aria-describedby"].forEach(function (a) { if (ta.getAttribute(a)) box.setAttribute(a, ta.getAttribute(a)) })
-    if (ta.placeholder) { box.dataset.placeholder = ta.placeholder; box.setAttribute("aria-placeholder", ta.placeholder) }
+    // the placeholder follows the textarea's, then and later: a page that renames who the box writes to sets it on the textarea
+    function hint() {
+      var p = ta.getAttribute("placeholder")
+      if (p) { box.dataset.placeholder = p; box.setAttribute("aria-placeholder", p) } else { delete box.dataset.placeholder; box.removeAttribute("aria-placeholder") }
+    }
+    hint()
+    var MO = doc.defaultView && doc.defaultView.MutationObserver
+    if (MO) new MO(hint).observe(ta, { attributes: true, attributeFilter: ["placeholder"] })
     box.spellcheck = true
     // a label of the textarea (for= or wrapping it) names the box, unless the textarea already carries its own name, and a
     // click on its text puts the caret in the box; a link or a control inside the label keeps its own click
@@ -149,11 +179,26 @@
     }
     Object.defineProperty(ta, "value", { configurable: true, get: raw, set: function (v) { desc.set.call(ta, v); paint(doc.activeElement === box ? (selectionOf(box) || { end: 0 }).end : null) } })
 
+    // The textarea's selection speaks for the box the reader sees. The textarea is hidden: its own caret is wherever it was
+    // left, so a page that asks where the caret is, or puts it somewhere (the / picker, demo#563), would read and move a
+    // caret nobody sees. Outside the box the textarea's own selection answers, as before.
+    var TA = root.HTMLTextAreaElement.prototype, nStart = Object.getOwnPropertyDescriptor(TA, "selectionStart"), nEnd = Object.getOwnPropertyDescriptor(TA, "selectionEnd")
+    Object.defineProperty(ta, "selectionStart", { configurable: true, get: function () { var s = selectionOf(box); return s ? s.start : nStart.get.call(ta) }, set: function (n) { ta.setSelectionRange(n, Math.max(n, ta.selectionEnd)) } })
+    Object.defineProperty(ta, "selectionEnd", { configurable: true, get: function () { var s = selectionOf(box); return s ? s.end : nEnd.get.call(ta) }, set: function (n) { ta.setSelectionRange(Math.min(n, ta.selectionStart), n) } })
+    ta.setSelectionRange = function (a, b, dir) {
+      var len = raw().length, from = Math.max(0, Math.min(a, len)), to = Math.max(from, Math.min(b, len))
+      TA.setSelectionRange.call(ta, from, to, dir)
+      if (doc.activeElement === box || selectionOf(box)) setRange(box, from, to)
+    }
+
     // the box's text is the source, character for character: what the reader typed becomes the textarea's value, then
     // the page hears `input`. While a composition is open (an IME, a dead key) the box is never redrawn, or the
     // composed character would be lost; the composition's end redraws it
     var composing = false
     function pull(e) {
+      // an input outside any composition means none is open, whatever the last compositionstart said: a composition the browser
+      // dropped without its compositionend must not leave the box unpainted for the rest of the session
+      if (composing && e && e.isComposing === false) composing = false
       var t = box.textContent
       if (t === raw()) return
       var before = raw(), sel = selectionOf(box)

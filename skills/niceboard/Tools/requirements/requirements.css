@@ -38,6 +38,7 @@ figure.mermaid{max-width:100%;overflow:auto;margin:.8rem 0;padding:.8rem;border:
 .mermaid-dark{display:none}html.dark .mermaid-dark{display:block}html.dark .mermaid-light{display:none}
 
 table.req,table.trace{width:100%;border-collapse:collapse;margin:.8rem 0;font-size:.9rem}
+@media(max-width:48rem){table.req,table.trace{display:block;overflow-x:auto}}
 table.req th,table.trace th{text-align:left;font-size:.72rem;text-transform:uppercase;letter-spacing:.06em;color:var(--dim);padding:.35rem .55rem;border-bottom:1px solid var(--line)}
 table.req td,table.trace td{padding:.55rem;border-bottom:1px solid var(--line);vertical-align:top}
 table.req tr{cursor:pointer;scroll-margin-top:5rem}
@@ -82,7 +83,21 @@ textarea:focus,select:focus,input:focus{outline:2px solid var(--accent);outline-
 
 .q{border:1px solid var(--line);border-left:3px solid var(--warn);border-radius:8px;padding:.7rem .9rem;margin:.7rem 0;background:var(--panel);scroll-margin-top:5rem}
 .q.settled{border-left-color:var(--ok)}
-.q-head .rid{margin-right:.3rem}.q-ctx{color:var(--dim);font-size:.88rem}.q-ctx p{margin:.3rem 0}
+.q-head .rid{margin-right:.3rem}.q-ctx{color:var(--ink);font-size:.88rem}
+/* a table in a card's context: headers sit over their cells (left, or right for a `--:` column), a thin line between rows, room between columns, a numeric column as narrow as its figures; only here, never every table on a board */
+.q-ctx table{border-collapse:collapse;width:max-content;min-width:0;max-width:100%;margin:.5rem 0}
+.q-ctx :is(th,td){text-align:left;padding:.35rem 1rem .35rem 0;border-bottom:1px solid var(--line);vertical-align:top}
+.q-ctx :is(th,td):last-child{padding-right:0}
+.q-ctx th{color:var(--ink)}
+.q-ctx :is(th,td)[align=right]{text-align:right;white-space:nowrap}
+.q-ctx :is(th,td)[align=center]{text-align:center}.q-ctx p{margin:.3rem 0}
+/* a question settled in the source (picked, answer): decided, no pick button, the option chosen marked, the answer shown */
+.q-decided{border-left-color:var(--ok)}
+details.q-decided{padding:.3rem .8rem}details.q-decided>summary{display:list-item;list-style-position:inside;cursor:pointer;padding:.2rem 0}details.q-decided[open]>summary{margin-bottom:.3rem}
+.chip.decided{display:inline-block;font:600 .64rem system-ui,sans-serif;text-transform:uppercase;letter-spacing:.05em;padding:.05rem .4rem;border-radius:4px;border:1px solid var(--ok);color:var(--ok)}
+.opts-done{margin:.3rem 0;padding-left:1.1rem}.opts-done li.picked{font-weight:600;color:var(--ok)}
+.q-answer{border-left:3px solid var(--ok);padding:.1rem .8rem;margin:.4rem 0;background:color-mix(in srgb,var(--ok) 8%,var(--bg))}
+.q-answer>b{display:block;font-size:.72rem;text-transform:uppercase;letter-spacing:.05em;color:var(--ok)}
 .opts{display:flex;flex-wrap:wrap;gap:.35rem;margin-top:.5rem}
 .opts button{font:.82rem system-ui,sans-serif;color:var(--ink);background:var(--bg);border:1px solid var(--line);border-radius:6px;padding:.25rem .6rem;cursor:pointer;text-align:left}
 .opts button.lean{border-color:var(--accent)}
@@ -104,7 +119,7 @@ table.trace tr.uncovered td:first-child{box-shadow:inset 3px 0 0 var(--warn)}
 
 #comment{min-height:4rem}
 .src{color:var(--dim);font-size:.78rem;margin-top:2rem}
-.errs{display:none;position:fixed;left:1rem;bottom:1rem;max-width:40rem;background:var(--bad);color:#fff;padding:.6rem 2.2rem .6rem .8rem;border-radius:6px;white-space:pre-wrap;font:.8rem var(--mono);z-index:99}
+.errs{display:none;position:fixed;left:1rem;bottom:1rem;max-width:40rem;color:#fff;padding:.6rem 2.2rem .6rem .8rem;border-radius:6px;white-space:pre-wrap;font:.8rem var(--mono);z-index:99}
 .errs-x{position:absolute;top:.3rem;right:.4rem;background:none;border:0;color:#fff;font-size:1.1rem;cursor:pointer;line-height:1}
 [hidden]{display:none!important}
 

@@ -7,6 +7,7 @@ import { tmpdir } from "node:os"
 import { join } from "node:path"
 import { Window } from "happy-dom"
 import { CONTEXTMENU_HTML, CONTEXTMENU_JS } from "./contextmenu.ts"
+import { PLACE_JS } from "./place.ts"
 import { PINS_JS, pinButtonHtml, pinPopHtml, pinsLayerHtml } from "./pins.ts"
 import { ERRS_HTML } from "../render/ErrorBanner.ts"
 import { buildBoard, parseBoard } from "../Board.ts"
@@ -29,7 +30,7 @@ function setup(opts: Opts = {}) {
   const copied: string[] = []
   Object.defineProperty(w.navigator, "clipboard", { value: { writeText: (t: string) => { copied.push(t); return Promise.resolve() } }, configurable: true })
   // the order a page has: the menu (in ERRS_HTML), then the shared page helpers, then the template's runtime
-  new Function("window", "document", CONTEXTMENU_JS + "\n" + SHARED + (pins ? "\n" + PINS_JS : ""))(w, w.document)
+  new Function("window", "document", PLACE_JS + "\n" + CONTEXTMENU_JS + "\n" + SHARED + (pins ? "\n" + PINS_JS : ""))(w, w.document)
   const d = w.document
   let P: any = null
   if (pins) {
@@ -277,7 +278,7 @@ describe("contextmenu: the registry", () => {
 
   test("inlined twice (a page that runs its scripts again), it installs once", () => {
     const t = setup()
-    new Function("window", "document", CONTEXTMENU_JS)(t.w, t.d)
+    new Function("window", "document", PLACE_JS + "\n" + CONTEXTMENU_JS)(t.w, t.d)
     t.right(t.$("#first"))
     expect(t.d.querySelectorAll(".nbcm").length).toBe(1)
     expect(t.acts()).toEqual(["comment", "ask", "copy-link", "copy-text"])
@@ -374,5 +375,38 @@ describe("every template carries the menu through the banner block", () => {
     const b = run(buildBatchBoard("---\ntemplate: batch\nbatch: q.batch.json\n---\n\n# Batch\n", { out: join(dir, "q.html"), source: "q.md", sourcePath: join(dir, "q.md"), themeFile: join(dir, "t.css"), drawer: false } as any), "http://localhost/q.html?ephemeral")
     expect(b.w.NB.contextmenu.installed).toBe(true)
     expect(b.ids(b.$("h1"))).toEqual(["copy-text"])
+  })
+})
+
+// Quoting a message of the drawer chat: the quote is a real `>` blockquote, its words appear
+// once, and it links to that message, not to the list of messages.
+describe("contextmenu: quoting a chat message", () => {
+  const MSG = `<div id="liveMsgs"><div class="m me" id="liveMsg-20261119212900"><small>the agent · 21:29</small><p>2) The Keep mine bar should only appear when a &lt;b&gt; &amp; c differ.</p></div></div>`
+  function quoted(select = "") {
+    const t = setup({ body: MSG })
+    const chips: any[] = []
+    t.w.liveAddRef = (r: any) => { chips.push(r); return true }
+    t.w.NB.chatref = { cut: (x: string) => x, refOf: () => ({ kind: "section", label: "the whole list", board: "/b.html", anchor: "liveMsgs" }) }
+    const el = t.$("#liveMsgs p")
+    if (select) { const r = t.d.createRange(); r.selectNodeContents(el); t.w.getSelection().removeAllRanges(); t.w.getSelection().addRange(r) }
+    t.right(el)
+    t.item("ask").click()
+    return { value: t.$("#liveChat textarea").value as string, chips }
+  }
+  test("the whole message goes in as one blockquote ending in a link to that message, with no reference chip and no second copy", () => {
+    const { value, chips } = quoted()
+    expect(value).toBe("> 2) The Keep mine bar should only appear when a <b> & c differ. [↩ the agent 21:29](#liveMsg-20261119212900)\n\n")
+    expect(value.split("Keep mine bar").length - 1).toBe(1)
+    expect(value).not.toContain("#liveMsgs")
+    expect(chips).toEqual([])
+  })
+  test("what is stored is the text as written: a literal > < &, never an escaped one", () => {
+    const { value } = quoted()
+    expect(value).toStartWith("> ")
+    expect(value).not.toMatch(/&gt;|&lt;|&amp;/)
+  })
+  test("a selection inside the message is the quote, with the same link", () => {
+    const { value } = quoted("select")
+    expect(value).toMatch(/^> 2\) The Keep mine bar .* \[↩ the agent 21:29\]\(#liveMsg-20261119212900\)\n\n$/)
   })
 })

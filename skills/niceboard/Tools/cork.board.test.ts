@@ -1,6 +1,6 @@
 // Links between stickies, from the source to the page.
 import { describe, expect, test } from "bun:test"
-import { mkdtempSync, writeFileSync } from "node:fs"
+import { mkdtempSync, readFileSync, writeFileSync } from "node:fs"
 import { tmpdir } from "node:os"
 import { join } from "node:path"
 import { Window } from "happy-dom"
@@ -189,5 +189,89 @@ describe("folding never breaks a board that builds", () => {
     const hostile = foldStrings(W("- title: A\n  kind: idea\n"), ex("A", 'B" }]\n  body: pwned'))
     expect(hostile).toMatchObject({ folded: 0, missing: ['B" }]\n  body: pwned'] })
     expect(linksOf(hostile.src, "A").body).toBeUndefined()
+  })
+})
+
+describe("a corkboard note opens its full sticky in the shared viewer (pm#151, the user 2026-11-16 20:44)", () => {
+  const SRC2 = SRC.replace("  body: un socle solide", "  body: |\n    un socle solide\n\n    et un **second** paragraphe\n  so: donc on le garde")
+  const html = build(SRC2)
+  const mods = [...html.matchAll(/<script type="module">\n([\s\S]*?)<\/script>/g)].map((m) => m[1]!)
+  const runtime = mods[0]!, corkJs = mods.find((s) => s.includes("NB_CORK"))!
+  const viewer = [...html.matchAll(/<script>\n([\s\S]*?)<\/script>/g)].map((m) => m[1]!).find((s) => s.includes("dvOpen"))!
+  const GLOBALS = ["window", "document", "location", "localStorage", "getComputedStyle", "DOMParser", "Event", "navigator", "setTimeout", "clearTimeout", "CustomEvent"]
+  function page() {
+    const w = new Window({ url: "http://localhost/b.html" }) as any
+    w.document.write(html.replace(/<script[\s\S]*?<\/script>/g, ""))
+    w.BRAINSTORM_KEY = "brainstorm:b.html"
+    for (const js of [runtime, corkJs, viewer]) new Function(...GLOBALS, js)(...GLOBALS.map((k) => (k === "window" ? w : w[k])))
+    return w
+  }
+  const note = (w: any, key: string) => w.document.querySelector(`.cnote[data-key="n:${key}"]`)
+  const press = (w: any, el: any, key: string) => el.dispatchEvent(new w.KeyboardEvent("keydown", { key, bubbles: true, cancelable: true }))
+  const dv = (w: any) => w.document.getElementById("dv")
+
+  test("a click opens the viewer on the sticky's whole content: title, body paragraphs, so", () => {
+    const w = page()
+    expect(dv(w).classList.contains("on")).toBe(false)
+    note(w, "s1").dispatchEvent(new w.MouseEvent("click", { bubbles: true }))
+    expect(dv(w).classList.contains("on")).toBe(true)
+    const t = dv(w).querySelector(".dv-cam").textContent
+    expect(t).toContain("Notre propre harnais")
+    expect(t).toContain("un socle solide")
+    expect(t).toContain("second")
+    expect(t).toContain("donc on le garde")
+    expect(dv(w).querySelector(".dv-cam .sticky.k-idea")).not.toBeNull()
+  })
+
+  test("Enter opens it too, and lists the strings in and out with their relation and the other sticky", () => {
+    const w = page()
+    press(w, note(w, "s2"), "Enter")
+    expect(dv(w).classList.contains("on")).toBe(true)
+    const strings = [...dv(w).querySelectorAll(".dv-cam .nbstr li")].map((li: any) => li.textContent.replace(/\s+/g, " ").trim())
+    expect(strings.some((s) => s.includes("précise") && s.includes("Notre propre harnais"))).toBe(true)
+    // s2 is tied from s3 as well ("contredit"): that one comes in
+    expect(strings.some((s) => s.includes("contredit") && s.includes("Contre : notre Sel vit dans Claude Code"))).toBe(true)
+    expect(dv(w).querySelector(".dv-cam .nbstr .in")).not.toBeNull()
+    expect(dv(w).querySelector(".dv-cam .nbstr .out")).not.toBeNull()
+  })
+
+  test("Esc closes it and the focus goes back to the note", () => {
+    const w = page(), n = note(w, "s1")
+    n.focus(); press(w, n, "Enter")
+    expect(dv(w).classList.contains("on")).toBe(true)
+    press(w, w.document.body, "Escape")
+    expect(dv(w).classList.contains("on")).toBe(false)
+    expect(w.document.activeElement).toBe(n)
+  })
+
+  test("a click outside the sticky, on the dim stage, closes it; a click on the sticky itself does not", () => {
+    const w = page()
+    note(w, "s1").dispatchEvent(new w.MouseEvent("click", { bubbles: true }))
+    dv(w).querySelector(".nbnote .sticky").dispatchEvent(new w.MouseEvent("click", { bubbles: true }))
+    expect(dv(w).classList.contains("on")).toBe(true)
+    dv(w).querySelector(".dv-stage").dispatchEvent(new w.MouseEvent("click", { bubbles: true }))
+    expect(dv(w).classList.contains("on")).toBe(false)
+  })
+
+  test("a drag that moved the note opens nothing", () => {
+    const w = page(), n = note(w, "s1"), cork = n.closest(".cork")
+    const ptr = (type: string, x: number, y: number) => cork.dispatchEvent(Object.assign(new w.MouseEvent(type, { bubbles: true, clientX: x, clientY: y, button: 0 }), { pointerId: 1 }))
+    n.dispatchEvent(Object.assign(new w.MouseEvent("pointerdown", { bubbles: true, clientX: 10, clientY: 10, button: 0 }), { pointerId: 1 }))
+    ptr("pointermove", 80, 90)
+    ptr("pointerup", 80, 90)
+    n.dispatchEvent(new w.MouseEvent("click", { bubbles: true }))
+    expect(dv(w).classList.contains("on")).toBe(false)
+  })
+
+  test("an anchor still leads to its sticky's card; it does not open the viewer", () => {
+    const w = page()
+    const a = w.document.querySelector(".canchor")
+    a.dispatchEvent(new w.MouseEvent("click", { bubbles: true }))
+    expect(dv(w).classList.contains("on")).toBe(false)
+  })
+
+  test("the viewer opens a note only from the corkboard: the diagram's own click is unchanged by the outside-click rule", () => {
+    const src = readFileSync(join(import.meta.dir, "render/DiagramViewer.ts"), "utf8")
+    expect(src.includes("data-zoom-outside")).toBe(true)
   })
 })

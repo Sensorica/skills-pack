@@ -1,10 +1,11 @@
+import { PLACE_JS } from "./shared/place.ts"
 import { Window } from "happy-dom"
 import { zIndexes, zIndexOf } from "./shared/stacking.ts"
 import { describe, expect, test } from "bun:test"
 import { mkdtempSync, writeFileSync, mkdirSync, readFileSync, readdirSync } from "node:fs"
 import { homedir, tmpdir } from "node:os"
 import { join } from "node:path"
-import { BoardError, buildBoard, buildBoardWith, buildPlain, diffBuild, manifestPath, readManifest, caption, frontmatterTable, handDrawn, isFlowchart, readableLayout, linkCodePaths, linkContext, mermaidBody, needsSketch, parseBoard, relinkSource, SHARED_JS, toMarkdown } from "./Board.ts"
+import { BoardError, buildBoard, buildBoardWith, buildPlain, diffBuild, manifestPath, secondManifestWarning, siblingManifests, readManifest, caption, frontmatterTable, handDrawn, isFlowchart, readableLayout, linkCodePaths, linkContext, mermaidBody, needsSketch, parseBoard, relinkSource, SHARED_JS, toMarkdown } from "./Board.ts"
 
 const SRC = `---
 type: brainstorm
@@ -98,6 +99,8 @@ describe("malformed blocks fail the build, naming the block and its line", () =>
     ["decisions", "- q: x\n  context: c\n  options: [{pick: a, effect: e}]\n", /board-decisions at line 5: item 1: a decision needs at least two options/],
     ["decisions", "- q: x\n  context: c\n  options: [{pick: a, effect: e}, {pick: b, effect: f}]\n  lean: 4\n  lean_why: w\n", /lean 4 is not an option index/],
     ["decisions", "- q: x\n  options: [{pick: a, effect: e}, {pick: b, effect: f}]\n", /item 1\.context" must be a non-empty string/],
+    ["decisions", "- q: x\n  context: c\n  image: \"../a.jpg\"\n  options: [{pick: a, effect: e}, {pick: b, effect: f}]\n", /item 1\.image: an image is https or a relative path inside the board's folder/],
+    ["decisions", "- q: x\n  context: c\n  image: \"/abs/a.jpg\"\n  options: [{pick: a, effect: e}, {pick: b, effect: f}]\n", /item 1\.image: an image is https or a relative path inside the board's folder/],
     ["decisions", "- q: x\n  context: c\n  image: \"javascript:alert(1)\"\n  options: [{pick: a, effect: e}, {pick: b, effect: f}]\n", /item 1\.image: an image is https or a relative path/],
     ["decisions", "- q: x\n  context: c\n  image: \"http://x.test/a.jpg\"\n  options: [{pick: a, effect: e}, {pick: b, effect: f}]\n", /item 1\.image: an image is https or a relative path/],
     ["decisions", "- q: x\n  context: c\n  image: \"/\\\\cdn.test/a.jpg\"\n  options: [{pick: a, effect: e}, {pick: b, effect: f}]\n", /item 1\.image: an image is https or a relative path/],
@@ -287,7 +290,7 @@ describe("a reader's own stickies, in the built page", () => {
     w.document.write(html.replace(/<script[\s\S]*?<\/script>/g, ""))
     if (stored) w.localStorage.setItem(KEY, stored)
     w.BRAINSTORM_KEY = "brainstorm:x.html"
-    new Function(...GLOBALS, runtime)(...GLOBALS.map((k) => (k === "window" ? w : w[k])))
+    new Function(...GLOBALS, PLACE_JS + "\n" + runtime)(...GLOBALS.map((k) => (k === "window" ? w : w[k])))
     const mine = () => [...w.document.querySelectorAll('.stickies[data-block="b1"] .sticky.mine')] as any[]
     const added = () => (JSON.parse(w.localStorage.getItem(KEY)).added.b1 as { html: string }[]).map((i) => i.html)
     return { w, mine, added }
@@ -442,7 +445,7 @@ describe("comments pinned on the board, in the built page", () => {
     w.document.write(html.replace(/<script[\s\S]*?<\/script>/g, ""))
     if (stored) w.localStorage.setItem(KEY, stored)
     w.BRAINSTORM_KEY = "brainstorm:x.html"
-    new Function(...GLOBALS, runtime)(...GLOBALS.map((k) => (k === "window" ? w : w[k])))
+    new Function(...GLOBALS, PLACE_JS + "\n" + runtime)(...GLOBALS.map((k) => (k === "window" ? w : w[k])))
     return w
   }
 
@@ -544,7 +547,7 @@ describe("review fixes", () => {
     w.document.write(html.replace(/<script[\s\S]*?<\/script>/g, ""))
     if (stored) w.localStorage.setItem("brainstorm:x.html:v1", stored)
     w.BRAINSTORM_KEY = "brainstorm:x.html"
-    new Function(...GLOBALS, runtime)(...GLOBALS.map((k) => (k === "window" ? w : w[k])))
+    new Function(...GLOBALS, PLACE_JS + "\n" + runtime)(...GLOBALS.map((k) => (k === "window" ? w : w[k])))
     return w
   }
 
@@ -562,6 +565,47 @@ describe("review fixes", () => {
   })
 })
 
+describe("every markdown element of a zone takes a pin", () => {
+  const dir = mkdtempSync(join(tmpdir(), "board-mdpins-"))
+  writeFileSync(join(dir, "t.css"), ":root{--bg:#fff}")
+  const src = "# T\n\n## Z\n\nThe lede.\n\n### Third heading\n\n#### Fourth heading\n\n##### Fifth heading\n\n###### Sixth heading\n\n> A quoted line\n\nAfter.\n"
+  const html = buildBoard(parseBoard(src), { out: join(dir, "x.html"), source: "x.md", themeFile: join(dir, "t.css"), noDiagrams: true, noSketch: true })
+  const runtime = html.match(/<script type="module">\n([\s\S]*?)\n<\/script>/)![1]!
+  const GLOBALS = ["window", "document", "location", "localStorage", "getComputedStyle", "DOMParser", "Event", "navigator"]
+  function open() {
+    const w = new Window({ url: "http://localhost/x.html" }) as any
+    w.document.write(html.replace(/<script[\s\S]*?<\/script>/g, ""))
+    w.BRAINSTORM_KEY = "brainstorm:x.html"
+    new Function(...GLOBALS, PLACE_JS + "\n" + runtime)(...GLOBALS.map((k) => (k === "window" ? w : w[k])))
+    return w
+  }
+  function pinOn(w: any, el: any, text: string) {
+    w.document.querySelector("#pinMode").click()
+    el.dispatchEvent(new w.MouseEvent("click", { bubbles: true, cancelable: true }))
+    w.document.querySelector("#pinpop textarea").value = text
+    w.document.querySelector('#pinpop [data-act="save"]').click()
+  }
+
+  for (const tag of ["h3", "h4", "h5", "h6"]) {
+    test(`a ${tag} inside a markdown zone takes a pin`, () => {
+      const w = open()
+      pinOn(w, w.document.querySelector(`#z1 .md ${tag}`), `on the ${tag}`)
+      expect(w.brainstormAnswers()).toContain(`on the ${tag}`)
+    })
+  }
+
+  test("a quoted line takes one pin, not one on the quote and one on its paragraph", () => {
+    const w = open()
+    const q = w.document.querySelector("#z1 .md blockquote")
+    pinOn(w, q.querySelector("p"), "on the quote")
+    const stored = JSON.parse(w.localStorage.getItem("brainstorm:x.html:v1"))
+    expect(JSON.stringify(stored).match(/on the quote/g)!.length).toBe(1)
+    const inside = [...w.document.querySelectorAll("#z1 .md blockquote, #z1 .md blockquote p")].filter((n: any) => n.matches('.md p, .md blockquote:not(:has(p, li, tr, pre, h3, h4, h5, h6))'))
+    expect(inside.length).toBe(1)
+    expect(inside[0].tagName).toBe("P")
+  })
+})
+
 describe("markdown written inline in a sticky", () => {
   const dir = mkdtempSync(join(tmpdir(), "board-inline-"))
   writeFileSync(join(dir, "t.css"), ":root{--bg:#fff}")
@@ -571,7 +615,7 @@ describe("markdown written inline in a sticky", () => {
   const w = new Window({ url: "http://localhost/x.html" }) as any
   w.document.write(html.replace(/<script[\s\S]*?<\/script>/g, ""))
   w.BRAINSTORM_KEY = "brainstorm:x.html"
-  new Function(...GLOBALS, runtime)(...GLOBALS.map((k) => (k === "window" ? w : w[k])))
+  new Function(...GLOBALS, PLACE_JS + "\n" + runtime)(...GLOBALS.map((k) => (k === "window" ? w : w[k])))
 
   test("a run turns bold, italic or code the moment its closing mark is typed", () => {
     expect(w.brainstormInlineRule("say **sdasd**")).toEqual({ tag: "strong", len: 9, inner: "sdasd" })
@@ -653,7 +697,7 @@ describe("inline markdown: the cases the review reproduced", () => {
     const w = new Window({ url: "http://localhost/x.html" }) as any
     w.document.write(html.replace(/<script[\s\S]*?<\/script>/g, ""))
     w.BRAINSTORM_KEY = "brainstorm:x.html"
-    new Function(...GLOBALS, runtime)(...GLOBALS.map((k) => (k === "window" ? w : w[k])))
+    new Function(...GLOBALS, PLACE_JS + "\n" + runtime)(...GLOBALS.map((k) => (k === "window" ? w : w[k])))
     return w
   }
   // put the caret at `off` in `node`, write `text` there, and fire the input event typing would fire
@@ -723,7 +767,8 @@ describe("a board that may travel names no path on this machine", () => {
     writeFileSync(join(dir, "t.css"), ":root{}")
     const html = buildBoard(parseBoard("# T\n\n## Z\n\n```board-sketch\nheight: 20rem\n```\n"), { out: join(dir, "p.html"), source: "p.md", themeFile: join(dir, "t.css"), noDiagrams: true })
     expect(html).toContain("BrainstormSketch=")
-    expect(html.includes(homedir())).toBe(false)
+    // the page may name the folder this test built it in (its theme file), and a temp folder inside a checkout sits under the home
+    expect(html.replaceAll(dir, "<dir>").includes(homedir())).toBe(false)
   }, 120_000)
 })
 
@@ -830,7 +875,7 @@ describe("live drawer switch and pin anchors, in the built page", () => {
     w.document.write(page.replace(/<script[\s\S]*?<\/script>/g, ""))
     if (stored) w.localStorage.setItem(KEY, stored)
     w.BRAINSTORM_KEY = "brainstorm:x.html"
-    new Function(...GLOBALS, runtime)(...GLOBALS.map((k) => (k === "window" ? w : w[k])))
+    new Function(...GLOBALS, PLACE_JS + "\n" + runtime)(...GLOBALS.map((k) => (k === "window" ? w : w[k])))
     return w
   }
   // a figure with two parts, set into a zone the way mermaid's svg is
@@ -843,6 +888,19 @@ describe("live drawer switch and pin anchors, in the built page", () => {
     host.querySelectorAll("text.actor").forEach((n: any) => Object.defineProperty(n, "ownerSVGElement", { value: svg }))
     return host
   }
+
+  test("narrow windows: the sections button folds the bar's links and a link closes the fold (2026-12-08, mode vision)", () => {
+    expect(html).toMatch(/<button type="button" class="name"[^>]*>[^<]*<\/button><button type="button" class="btn navtoggle" id="navToggle" aria-expanded="false"/)
+    expect(html).toContain(".bar:has(#navToggle)>a{display:none;order:9}")
+    const w = open(null)
+    const bar = w.document.querySelector(".bar"), nt = w.document.querySelector("#navToggle")
+    nt.click()
+    expect(bar.classList.contains("navopen")).toBe(true)
+    expect(nt.getAttribute("aria-expanded")).toBe("true")
+    bar.querySelector(":scope>a").click()
+    expect(bar.classList.contains("navopen")).toBe(false)
+    expect(nt.getAttribute("aria-expanded")).toBe("false")
+  })
 
   test("a place-in-zone pin stored before diagram parts were pickable keeps its place when a figure sits above it", () => {
     const w = open(JSON.stringify({ pins: [{ id: "p9", a: { z: "z1", i: 1 }, where: "Findings", label: "", text: "hello" }] }))
@@ -943,6 +1001,25 @@ describe("live drawer switch and pin anchors, in the built page", () => {
     expect(dv.querySelectorAll(".dv-pins .pin").length).toBe(1)
   })
 
+  test("a pin drawn in the reopened viewer stays visible after a resize: the board's own placement never touches the viewer's pins", () => {
+    const w = open(null)
+    const fig = figure(w, ["Alice", "Bob"])
+    w.document.querySelector("#z1 h2").after(fig)
+    let { dv, parts } = openViewer(w, fig)
+    dv.querySelector(".dv-comment").click()
+    pressAsBrowser(w, dv, parts[1])
+    const ta = w.document.querySelector("#pinpop textarea")
+    ta.value = "Bob is the wrong actor."
+    ta.dispatchEvent(new w.KeyboardEvent("keydown", { key: "Enter", ctrlKey: true, bubbles: true }))
+    dv.dispatchEvent(new w.CustomEvent("dv:close"))
+    dv.querySelector(".dv-cam").innerHTML = ""
+    ;({ dv, parts } = openViewer(w, fig))
+    w.dispatchEvent(new w.Event("resize"))
+    const pin = dv.querySelector(".dv-pins .pin")
+    expect(pin === null).toBe(false)
+    expect(pin.style.display).not.toBe("none")
+  })
+
   test("in the full-page viewer, a press on the empty stage pins the whole figure", () => {
     const w = open(null)
     const fig = figure(w, ["Alice", "Bob"])
@@ -966,7 +1043,7 @@ describe("live drawer switch and pin anchors, in the built page", () => {
     w.document.write(html.replace(/<script[\s\S]*?<\/script>/g, ""))
     w.BRAINSTORM_KEY = "brainstorm:x.html"
     const title = w.document.title
-    new Function(...GLOBALS, runtime)(...GLOBALS.map((k) => (k === "window" ? w : w[k])))
+    new Function(...GLOBALS, PLACE_JS + "\n" + runtime)(...GLOBALS.map((k) => (k === "window" ? w : w[k])))
     expect(w.document.documentElement.classList.contains("ephemeral")).toBe(true)
     expect(w.document.querySelector(".eph-badge")?.textContent).toBe("EPHEMERAL · nothing kept")
     expect(w.document.title).toBe("[ephemeral] " + title)
@@ -1093,7 +1170,8 @@ hint: Your words; the pass fixes typos only.
   const dir = mkdtempSync(join(tmpdir(), "board-facts-"))
   writeFileSync(join(dir, "t.css"), ":root{--bg:#fff}")
   const b = parseBoard(FACTS)
-  const html = buildBoard(b, { out: join(dir, "f.html"), source: "f.md", themeFile: join(dir, "t.css"), noDiagrams: true, noSketch: true })
+  // built with the drawer off; the reply box is the same with it on (Board.replydrawer.test.ts, myrepo#561)
+  const html = buildBoard(b, { out: join(dir, "f.html"), source: "f.md", themeFile: join(dir, "t.css"), noDiagrams: true, noSketch: true, drawer: false })
 
   test("a fact sticky has its own class and legend, and sorts first", () => {
     expect(html).toContain('class="sticky k-fact"')
@@ -1128,7 +1206,7 @@ hint: Your words; the pass fixes typos only.
       w.document.write(html.replace(/<script[\s\S]*?<\/script>/g, ""))
       if (stored) w.localStorage.setItem(KEY, stored)
       w.BRAINSTORM_KEY = "brainstorm:f.html"
-      new Function(...GLOBALS, runtime)(...GLOBALS.map((k) => (k === "window" ? w : w[k])))
+      new Function(...GLOBALS, PLACE_JS + "\n" + runtime)(...GLOBALS.map((k) => (k === "window" ? w : w[k])))
       return w
     }
     const w = open(null)
@@ -1153,7 +1231,7 @@ hint: Your words; the pass fixes typos only.
       w.document.write(html.replace(/<script[\s\S]*?<\/script>/g, ""))
       if (stored) w.localStorage.setItem(KEY, stored)
       w.BRAINSTORM_KEY = "brainstorm:f.html"
-      new Function(...GLOBALS, runtime)(...GLOBALS.map((k) => (k === "window" ? w : w[k])))
+      new Function(...GLOBALS, PLACE_JS + "\n" + runtime)(...GLOBALS.map((k) => (k === "window" ? w : w[k])))
       return w
     }
     const w = open(null)
@@ -1186,7 +1264,7 @@ hint: Your words; the pass fixes typos only.
       w.document.write(html.replace(/<script[\s\S]*?<\/script>/g, ""))
       if (stored) w.localStorage.setItem(KEY, stored)
       w.BRAINSTORM_KEY = "brainstorm:f.html"
-      new Function(...GLOBALS, runtime)(...GLOBALS.map((k) => (k === "window" ? w : w[k])))
+      new Function(...GLOBALS, PLACE_JS + "\n" + runtime)(...GLOBALS.map((k) => (k === "window" ? w : w[k])))
       return w
     }
     const width = (x: any) => x.document.documentElement.style.getPropertyValue("--drawer-w")
@@ -1226,6 +1304,71 @@ describe("fenced code in a zone", () => {
     expect(withCode).toContain('<div class="code"><button class="copy" type="button">Copy</button><pre><code class="lang-markdown">')
     expect(withCode.match(/closest\("button\.copy"\)/g)?.length).toBe(1)
     expect(buildBoard(parseBoard("# T\n\n## Z\n\nplain\n"), opts)).not.toContain('closest("button.copy")')
+  })
+
+  test("a code block in the hero alone still ships the copy script, so its Copy button works", () => {
+    const dir = mkdtempSync(join(tmpdir(), "board-code-"))
+    writeFileSync(join(dir, "t.css"), ":root{--bg:#fff}")
+    const opts = { out: join(dir, "c.html"), source: "c.md", themeFile: join(dir, "t.css"), noDiagrams: true, noSketch: true }
+    for (const lang of ["ts", "markdown"]) {
+      const html = buildBoard(parseBoard(`# T\n\n\`\`\`${lang}\nconst a = 1\n\`\`\`\n\n## Z\n\nplain\n`), opts)
+      expect(html.split('<header class="hero">')[1]!.split("</header>")[0], lang).toContain('<button class="copy" type="button">Copy</button>')
+      expect(html.match(/closest\("button\.copy"\)/g)?.length, lang).toBe(1)
+    }
+  })
+})
+
+describe("a markdown block on a board: Source / Preview", () => {
+  const opts = (dir: string) => ({ out: join(dir, "c.html"), source: "c.md", themeFile: join(dir, "t.css"), noDiagrams: true, noSketch: true })
+  const build = (src: string) => {
+    const dir = mkdtempSync(join(tmpdir(), "board-mdb-"))
+    writeFileSync(join(dir, "t.css"), ":root{--bg:#fff}")
+    return buildBoard(parseBoard(src), opts(dir))
+  }
+  const panel = (html: string, cls: string) => {
+    const w = new Window({ url: "http://localhost/b.html" }) as any
+    w.document.write(`<html><body>${html}</body></html>`)
+    return w.document.querySelector(cls) as any
+  }
+
+  test("a markdown or md block gets the toggle and a pre-rendered preview, Source first, and the board ships the script and style", () => {
+    for (const lang of ["markdown", "md"]) {
+      const html = build(`# T\n\n## Z\n\n\`\`\`${lang}\n## Summary\n\n<details><summary><b>Fold</b></summary>\n\n- [x] done\n\n</details>\n\`\`\`\n`)
+      expect(html, lang).toContain('role="tablist"')
+      expect(html, lang).toContain('<button type="button" role="tab" class="mdb-tab" id="mdb1-tab-src" aria-selected="true" aria-controls="mdb1-src" tabindex="0">Source</button>')
+      expect(html, lang).toContain('aria-selected="false" aria-controls="mdb1-prev" tabindex="-1">Preview</button>')
+      const prev = panel(html, ".mdb-preview")
+      expect(prev.querySelector("details summary b").textContent).toBe("Fold")
+      expect(prev.querySelector('li.task input[checked][disabled]')).not.toBeNull()
+      expect(panel(html, ".mdb-src .code button.copy")).not.toBeNull()
+      expect(html, lang).toContain('.mdb-tab[aria-selected="true"]')
+      expect(html, lang).toContain('.mdb-bar [role="tab"]')
+      // offline: nothing in the page is fetched
+      expect(html, lang).not.toMatch(/<script[^>]*\ssrc=|<link[^>]*rel="stylesheet"/)
+    }
+  })
+
+  test("a block of another language gets no toggle, and a board without a markdown block carries none of its style", () => {
+    const html = build("# T\n\n## Z\n\n```ts\nconst a = 1\n```\n")
+    expect(html).not.toContain('class="mdb"')
+    expect(html).not.toContain('role="tablist"')
+    expect(html).toContain('<div class="code"><button class="copy" type="button">Copy</button>')
+    // and no style or runtime for a toggle it does not have
+    expect(html).not.toContain(".mdb-tab")
+    expect(html).not.toContain("mdb-bar")
+  })
+
+  test("a script, an onerror or an onclick in the block never reaches the preview as markup", () => {
+    const html = build("# T\n\n## Z\n\n```markdown\n<script>alert(1)</script>\n\n<img src=x onerror=alert(1)>\n\n<b onclick=\"alert(1)\">x</b>\n\n[y](javascript:alert(1))\n```\n")
+    const prev = panel(html, ".mdb-preview")
+    expect(prev.querySelector("script, img, style, iframe")).toBeNull()
+    for (const n of prev.querySelectorAll("*")) for (const a of n.attributes) {
+      expect(a.name.startsWith("on"), a.name).toBe(false)
+      if (a.name === "href") expect(a.value).not.toMatch(/javascript:/i)
+    }
+    expect(prev.innerHTML).not.toContain("<script")
+    // the source still shows exactly what was written, escaped
+    expect(panel(html, ".mdb-src pre").textContent).toContain("<script>alert(1)</script>")
   })
 })
 
@@ -1417,6 +1560,97 @@ describe("what changed since the last build", () => {
     expect(html).toContain('<body data-lang="fr">')
   })
 
+  // the user, 2026-11-23 16:49: a board translated from en to fr wore "nouveau" on all 29 elements (#722)
+  describe("a translation is not news (#722)", () => {
+    const withLang = (lang: string, body = SRC) => "---\nlang: " + lang + "\n---\n" + body.replace(/^---\n[\s\S]*?\n---\n/, "")
+    // the same board in another language: every sticky's words, so every hash, move
+    const translate = (body: string) => body.replace("a `code` body", "un corps `code`").replace('so: "So: act."', 'so: "Donc: agir."').replace("The lede of findings.", "Le chapeau des constats.")
+
+    test("a build records the board's language in its manifest, and none when it names none", () => {
+      expect(buildBoardWith(parseBoard(withLang("en")), opts).manifest.lang).toBe("en")
+      expect(buildBoardWith(parseBoard(SRC), opts).manifest.lang).toBeUndefined()
+    })
+
+    test("a lang-only rebuild with every row rewritten stamps zero elements, and records the new language", () => {
+      const first = buildBoardWith(parseBoard(withLang("en")), opts).manifest
+      const fr = buildBoardWith(parseBoard(translate(withLang("fr"))), { ...opts, since: first })
+      expect(fr.manifest.elements).not.toEqual(first.elements)
+      expect(stamped(fr.html)).toEqual([])
+      expect(fr.manifest.stamped).toEqual([])
+      expect(fr.manifest.lang).toBe("fr")
+    })
+
+    test("a stamp carried from before the translation goes with it, so no old badge reappears in the new words", () => {
+      const first = buildBoardWith(parseBoard(withLang("en")), opts).manifest
+      const edited = buildBoardWith(parseBoard(withLang("en", SRC + CARD)), { ...opts, since: first }).manifest
+      expect(edited.stamped).toEqual(["calls/card/Second call?"])
+      expect(buildBoardWith(parseBoard(translate(withLang("fr", SRC + CARD))), { ...opts, since: edited }).manifest.stamped).toEqual([])
+    })
+
+    test("after the translation the next real change is stamped as usual", () => {
+      const first = buildBoardWith(parseBoard(withLang("en")), opts).manifest
+      const fr = buildBoardWith(parseBoard(translate(withLang("fr"))), { ...opts, since: first }).manifest
+      const next = buildBoardWith(parseBoard(translate(withLang("fr")) + CARD), { ...opts, since: fr })
+      expect(stamped(next.html)).toEqual(["calls/card/Second call?"])
+    })
+
+    test("the same language still stamps a content change", () => {
+      const first = buildBoardWith(parseBoard(withLang("fr")), opts).manifest
+      const changed = buildBoardWith(parseBoard(withLang("fr", SRC.replace('so: "So: act."', 'so: "So: act now."'))), { ...opts, since: first })
+      expect(stamped(changed.html)).toEqual(["findings/sticky/Risk one"])
+    })
+
+    test("a manifest from before languages were recorded diffs as it always did", () => {
+      const old = buildBoardWith(parseBoard(withLang("en")), opts).manifest
+      delete old.lang
+      expect(buildBoardWith(parseBoard(translate(withLang("fr"))), { ...opts, since: old }).manifest.stamped.length).toBeGreaterThan(0)
+      expect(diffBuild(old, old.elements, "fr").stamped).toEqual([])
+    })
+  })
+
+  describe("a second manifest for the same source is reported (#722)", () => {
+    const here = (...names: string[]) => (p: string) => names.some((n) => p.endsWith("/" + n))
+
+    test("built to another output name than the one beside the default, it names both files", () => {
+      const w = secondManifestWarning("/r/stt.md", "/r/stt.board.html", here("stt.manifest.json"))!
+      expect(w).toContain("/r/stt.manifest.json")
+      expect(w).toContain("/r/stt.board.manifest.json")
+      expect(secondManifestWarning("/r/stt.md", "/r/stt.html", here("stt.board.manifest.json"))).toContain("/r/stt.board.manifest.json")
+    })
+
+    test("the manifest this build uses is never its own sibling, and nothing beside means no warning", () => {
+      expect(siblingManifests("/r/stt.md", "/r/stt.board.html", here("stt.board.manifest.json"))).toEqual([])
+      expect(secondManifestWarning("/r/stt.md", "/r/stt.board.html", here())).toBeNull()
+    })
+
+    test("the command line warns on stderr, deletes nothing, and still builds", () => {
+      const d = mkdtempSync(join(tmpdir(), "board-two-"))
+      const src = join(d, "c.md")
+      writeFileSync(src, SRC)
+      const run = (...extra: string[]) => Bun.spawnSync(["bun", join(import.meta.dir, "Board.ts"), src, ...extra, "--no-diagrams", "--no-sketch", "--theme", join(dir, "t.css")], { stdout: "pipe", stderr: "pipe" })
+      const first = run("--out", join(d, "c.html"))
+      expect(first.exitCode).toBe(0)
+      expect(first.stderr.toString()).not.toContain("also belongs to")
+      const second = run()
+      expect(second.exitCode).toBe(0)
+      const err = second.stderr.toString()
+      expect(err).toContain(join(d, "c.manifest.json"))
+      expect(err).toContain(join(d, "c.board.manifest.json"))
+      expect(readManifest(join(d, "c.manifest.json"))).not.toBeNull()
+    })
+
+    // a lifecycle board is built by a parent and then by a --no-sync child (BOARD_SYNC_CHILD): only the parent says it
+    test("a sync child does not repeat the warning", () => {
+      const d = mkdtempSync(join(tmpdir(), "board-child-"))
+      const src = join(d, "c.md")
+      writeFileSync(src, SRC)
+      const run = (env: Record<string, string>) => Bun.spawnSync(["bun", join(import.meta.dir, "Board.ts"), src, "--no-diagrams", "--no-sketch", "--theme", join(dir, "t.css")], { stdout: "pipe", stderr: "pipe", env: { ...process.env, ...env } })
+      writeFileSync(join(d, "c.manifest.json"), JSON.stringify({ build: "x", stamped: [], elements: {} }))
+      expect(run({}).stderr.toString()).toContain("also belongs to")
+      expect(run({ BOARD_SYNC_CHILD: "1" }).stderr.toString()).not.toContain("also belongs to")
+    })
+  })
+
   test("the command line writes the manifest beside the board and diffs against it on the next run", () => {
     const d = mkdtempSync(join(tmpdir(), "board-cli-"))
     const src = join(d, "c.md"), out = join(d, "c.board.html")
@@ -1450,7 +1684,7 @@ describe("new badges in the built page", () => {
     for (const [k, v] of Object.entries(opt.stored ?? {})) w.localStorage.setItem(k, v)
     w.BRAINSTORM_KEY = "brainstorm:x.html"
     const runtime = html.match(/<script type="module">\n([\s\S]*?)\n<\/script>/)![1]!
-    new Function(...GLOBALS, runtime)(...GLOBALS.map((k) => (k === "window" ? w : w[k])))
+    new Function(...GLOBALS, PLACE_JS + "\n" + runtime)(...GLOBALS.map((k) => (k === "window" ? w : w[k])))
     const marks = () => [...w.document.querySelectorAll(".newmarks .newmark")] as any[]
     return { w, marks, bar: () => w.document.getElementById("newAll") }
   }
@@ -1637,7 +1871,7 @@ describe("the comment box can be dragged by its header", () => {
     w.document.write(html.replace(/<script[\s\S]*?<\/script>/g, ""))
     for (const [k, v] of Object.entries(session ?? {})) w.sessionStorage.setItem(k, v)
     w.BRAINSTORM_KEY = "brainstorm:x.html"
-    new Function(...GLOBALS, runtime)(...GLOBALS.map((k) => (k === "window" ? w : w[k])))
+    new Function(...GLOBALS, PLACE_JS + "\n" + runtime)(...GLOBALS.map((k) => (k === "window" ? w : w[k])))
     const pop = w.document.querySelector("#pinpop"), grip = pop.querySelector(".pp-where")
     const comment = (k: string) => {
       w.document.querySelector("#pinMode").click()
@@ -1796,7 +2030,7 @@ describe("Anything else opens as a panel from the bar", () => {
     w.document.write(html.replace(/<script[\s\S]*?<\/script>/g, ""))
     if (stored) w.localStorage.setItem(KEY, JSON.stringify(stored))
     w.BRAINSTORM_KEY = "brainstorm:x.html"
-    new Function(...GLOBALS, runtime)(...GLOBALS.map((k) => (k === "window" ? w : w[k])))
+    new Function(...GLOBALS, PLACE_JS + "\n" + runtime)(...GLOBALS.map((k) => (k === "window" ? w : w[k])))
     return w
   }
   const key = (w: any, k: string, target: any = w.document.body) => { const e = new w.KeyboardEvent("keydown", { key: k, bubbles: true, cancelable: true }); target.dispatchEvent(e); return e }
@@ -1878,3 +2112,24 @@ describe("the Anything else panel's box wears the board's tokens", () => {
   })
 })
 
+
+describe("a brainstorm board colours its fenced code (U32)", () => {
+  const hasPygments = Bun.spawnSync(["pygmentize", "-V"], { stdout: "pipe", stderr: "pipe" }).exitCode === 0
+  const withPygments = hasPygments ? test : test.skip
+  const dir = mkdtempSync(join(tmpdir(), "board-hl-"))
+  writeFileSync(join(dir, "t.css"), ":root{--bg:#000}")
+  const build = (md: string) => buildBoard(parseBoard(md), { out: join(dir, "h.html"), source: "h.md", themeFile: join(dir, "t.css"), noDiagrams: true, noSketch: true })
+
+  test("the page carries the colour of every token class, painted from the page's variables", () => {
+    const html = build("# T\n\n## Z\n\n```ts\nconst a = 1\n```\n")
+    for (const cls of ["tk", "ts", "tn", "tc", "tf", "tb", "to", "hl-key", "hl-cmt"]) {
+      expect(html, cls).toMatch(new RegExp(`\\.${cls}\\s*\\{[^}]*var\\(--`))
+    }
+  })
+
+  withPygments("a ts block in a zone is coloured, as a PHP signature is", () => {
+    const html = build("# T\n\n## Z\n\n```ts\nexport interface A { id: string }\n```\n\n```php\nif (! $db->getLock($n, 2)) { return; }\n```\n")
+    expect(html).toContain('<span class="tk">interface</span>')
+    expect(html).toContain('<span class="tk">if</span>')
+  })
+})

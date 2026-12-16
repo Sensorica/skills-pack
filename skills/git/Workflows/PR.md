@@ -219,7 +219,7 @@ gh pr ready {PR_URL}
 ```
 
 - **Team repos:** run CI / checks. If all pass and work is merge-ready: mark ready. Otherwise leave as draft.
-- **`--merge-when-ready` (or `-mwr`) on this invocation:** once the PR is ready, merge it through the forge and fast-forward local main (`Reference/PRGuidelines.md` § Merge authorisation). Without the flag, stop at ready and say the merge waits on the user.
+- **Merge:** on the user's own repositories (GitHub owner `the user`), once the PR is ready and its gates pass, merge it (on `owner/repo` through the merge tool `Reference/PRGuidelines.md` § Merge authorisation names) unless it carries `demo:hold`. On any other repository, merge only on the user's word naming the PR or the repository, otherwise stop at ready and say the merge waits on the user (`Reference/PRGuidelines.md` § Merge authorisation).
 - **External repos:** leave as-is. Add a comment if follow-up is needed.
 - **Offer an author board (optional, never required).** When the PR has 3 or more commits, a meeting is ahead, the project is one that uses boards, or a reviewer is open to one, offer one line: "Build an author board for this PR?" On yes, run `PRBoard.md` in author mode. On no, move on and do not re-offer.
 

@@ -1,0 +1,49 @@
+/* shared/findings.css: the agent's findings on code (shared/findings.js), the same card on every board that carries
+   them: the PR board's diff and the CodeExplain board's CodeMap. A card under its line, the severity badge, the keep,
+   dismiss and reply chips, a dismissed finding folded to its title, and the list a panel shows. Lifted from pr/pr.css,
+   which keeps what only a pull request has (review comments, threads with the forge, the publish step). */
+.badge { padding: 0 .35rem; border-radius: 999px; font: 700 .68rem/1.4 var(--sans); background: var(--line); color: var(--ink) }
+.badge.critical { background: #7a0f1f; color: #fff; box-shadow: 0 0 0 1px var(--bad) } .badge.high { background: var(--bad); color: #fff } .badge.medium { background: var(--warn); color: #000 } .badge.low { background: var(--accent); color: #fff } .badge.nit { background: var(--idle); color: #fff }
+/* a card's buttons take the page's type and ink, whatever the board's own button rule (zero specificity: a chip keeps its size) */
+:where(.ann button, button.fitem) { font: inherit; color: inherit }
+/* a finding or a comment, inline under its line */
+.ann { max-width: 62rem; border: 1px solid var(--line); border-left: 4px solid var(--accent); border-radius: 6px; background: var(--panel); padding: .45rem .7rem; margin: .1rem 0 }
+.ann + .ann { margin-top: .4rem }
+.ann.critical { border-left-color: #7a0f1f; border-left-width: 5px } .ann.high { border-left-color: var(--bad) } .ann.medium { border-left-color: var(--warn) } .ann.low { border-left-color: var(--accent) } .ann.nit { border-left-color: var(--idle) }
+.ann.dismissed { opacity: .55 }
+.ann-h { display: flex; align-items: center; gap: .5rem; flex-wrap: wrap }
+.ann-h b { font-weight: 650 }
+/* a header that wraps moves a chip to the next line whole, never squeezes it until its word breaks (draf/t) */
+.ann-h .chip, .ann-h .state-chip { white-space: nowrap; flex-shrink: 0 }
+.ann-h .cx { flex-shrink: 0; width: 1.5rem; height: 1.5rem; border: 1px solid transparent; border-radius: 5px; background: none; color: var(--dim); font-size: 1rem; line-height: 1; cursor: pointer }
+.ann-h .cx:hover, .ann-h .cx:focus-visible { border-color: var(--line); color: var(--ink) }
+.ann-h .who { font-size: .72rem; text-transform: uppercase; letter-spacing: .06em; color: var(--dim) }
+.ann .body > :first-child { margin-top: .3rem } .ann .body > :last-child { margin-bottom: 0 }
+.ann .body p { margin: .35rem 0 }
+.acts-row { display: flex; gap: .35rem; margin-top: .4rem; flex-wrap: wrap }
+/* the findings' buttons and the PR board's: a <button> only, so the span chips of shared/threads.js (status chips) keep threads.css alone */
+button.chip { padding: .1rem .55rem; border: 1px solid var(--line); border-radius: 999px; background: var(--bg); cursor: pointer; font-size: .78rem }
+button.chip:hover { border-color: var(--accent) }
+button.chip.on { border-color: var(--accent); background: var(--hl); color: var(--ink); font-weight: 600 }
+.ann textarea { display: block; width: 100%; margin-top: .4rem; padding: .4rem .5rem; border: 1px solid var(--line); border-radius: 6px; background: var(--bg); color: var(--ink); font: .88rem/1.45 var(--sans); resize: vertical; min-height: 2.6rem }
+.ann textarea:focus { outline: 2px solid color-mix(in srgb, var(--accent) 60%, transparent); outline-offset: 0 }
+.badge.rev { background: none; border: 1px solid var(--warn); color: color-mix(in srgb, var(--warn) 60%, var(--ink)) }
+button.chip.go { font-weight: 600 }
+button.chip:disabled { opacity: .5; cursor: default; border-color: var(--line) }
+.cnote { font-size: .75rem; align-self: center }
+.state-chip { padding: 0 .45rem; border-radius: 999px; font: 600 .68rem/1.5 var(--sans); border: 1px solid var(--line); color: color-mix(in srgb, var(--dim) 55%, var(--ink)) }
+.state-chip.sent { border-color: var(--accent); color: color-mix(in srgb, var(--accent) 45%, var(--ink)) }
+.state-chip.answered { border-color: var(--accent); background: color-mix(in srgb, var(--accent) 25%, transparent); color: var(--ink) }
+.state-chip.folded, .state-chip.review { border-color: var(--ok); background: color-mix(in srgb, var(--ok) 25%, transparent); color: var(--ink) }
+/* a dismissed finding folds to its title; a click on the title opens it again */
+.ann.dismissed .body, .ann.dismissed textarea, .ann.dismissed .reply, .ann.dismissed .done-note { display: none }
+.ann.dismissed.open .body, .ann.dismissed.open .reply { display: block }
+.ann.dismissed .ann-h b { cursor: pointer }
+.flist { list-style: none; margin: 0; padding: 0 }
+.flist li { list-style: none }
+.fitem { display: grid; grid-template-columns: auto 1fr; gap: .1rem .5rem; width: 100%; padding: .45rem .5rem; border: 0; border-radius: 6px; background: none; cursor: pointer; text-align: left }
+.fitem:hover { background: var(--hl) }
+.fitem .badge { align-self: start; margin-top: .15rem }
+.fitem .loc { grid-column: 2; font: .74rem var(--mono); color: var(--dim); overflow: hidden; text-overflow: ellipsis; white-space: nowrap }
+.fitem.dismissed .t { text-decoration: line-through; color: var(--dim) }
+.fitem .state { grid-column: 2; font-size: .72rem; color: var(--accent) }

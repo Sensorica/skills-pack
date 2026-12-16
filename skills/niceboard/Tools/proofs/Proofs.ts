@@ -18,16 +18,20 @@
  *
  * CLI: `bun proofs/Proofs.ts <source.md> [--out <html>]`, or through Board.ts.
  */
+import { chantierMeta } from "../chantier.ts"
 import { VIEWER_CSS, VIEWER_SCRIPT, viewerHtml } from "../render/DiagramViewer.ts"
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs"
 import { basename, dirname, join, relative, resolve, sep } from "node:path"
 import { escapeHtml, inline, render } from "../render/RenderMarkdown.ts"
 import { resolveTheme } from "../render/projectTheme.ts"
 import { iconLink, resolveIcon } from "../projectIcon.ts"
-import { BoardError, SHARED_JS } from "../Board.ts"
+import { BoardError, MDCLIENT_TAG, SHARED_JS } from "../Board.ts"
 import { ERRS_HTML, ERRS_SCRIPT } from "../render/ErrorBanner.ts"
 import { lifecycleHtml, lifecycleOf, LifecycleError } from "../shared/lifecycle.ts"
 import { MOTION_CSS } from "../shared/motion.ts"
+import { measuredLocal } from "../shared/measured.ts"
+import { previewFlags, writeBoardFile } from "../shared/writeboard.ts"
+import { langOf } from "../shared/chrome.ts"
 
 const HERE = import.meta.dir
 export class ProofsError extends Error {}
@@ -124,7 +128,7 @@ export function buildProofs(src: string, opts: ProofsOptions): string {
   const shotSrc = (url: string) => /^https?:\/\//.test(url) ? url : relative(dirname(resolve(opts.out)), resolve(dirname(gatesPath), url)).split(sep).join("/")
   const r = readinessOf(g, doc.kind)
   const byId = new Map(g.gates.map((x) => [x.id, x]))
-  const t = resolveTheme(opts.out, { themeFile: opts.themeFile })
+  const t = resolveTheme(opts.out, { themeFile: opts.themeFile, lang: doc.frontmatter.lang })
   const theme = opts.public && t.source.startsWith("/") ? { ...t, source: basename(t.source) } : t
   const title = doc.title.replace(/[*_`]/g, "")
   const lc = lifecycleOf(doc.frontmatter, { sourcePath: opts.sourcePath, out: opts.out })
@@ -159,10 +163,10 @@ ${x.detail ? `<p class="detail">${escapeHtml(x.detail)}</p>` : ""}${measured(x).
   const css = [read("../shared/tokens.css"), read("../shared/spec.css"), read("../shared/lifecycle.css"), read("proofs.css")].join("")
   const nb = (f: string) => read(f).replaceAll("</script", "\\x3C/script")
   return `<!doctype html>
-<html lang="en">
+<html lang="${langOf(doc.frontmatter.lang)}">
 <head>
 <meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="viewport" content="width=device-width, initial-scale=1">${chantierMeta(src)}
 <title>${escapeHtml(title)}</title>
 <!-- template: ${doc.kind} · theme: ${escapeHtml(theme.source)} · source: ${escapeHtml(opts.source)} -->
 ${iconLink(resolveIcon(opts.out, { iconFile: opts.iconFile }), opts.public)}
@@ -173,10 +177,10 @@ ${css}
 ${VIEWER_CSS}
 </style>
 </head>
-<body class="proofs">
+<body class="proofs" data-lang="${langOf(doc.frontmatter.lang)}">
 <nav class="bar"><a class="name" href="#top">${escapeHtml(title)}</a><span class="sp"></span><span id="saved"></span><button class="btn" id="reset" type="button">reset</button><button class="btn" id="copyAll" type="button" title="Ctrl+Shift+Enter">copy my answers</button></nav>
 <main id="top">
-<header>${lc ? lifecycleHtml(lc) : ""}<div class="kicker">${k.kicker}</div><h1>${inline(doc.title)}</h1><p class="target">${escapeHtml(g.release)} · measured ${escapeHtml(g.measuredAt.slice(0, 16).replace("T", " "))} UTC · ${tally}</p>${doc.intro ? `<div class="prose">${render(doc.intro)}</div>` : ""}</header>
+<header>${lc ? lifecycleHtml(lc) : ""}<div class="kicker">${k.kicker}</div><h1>${inline(doc.title)}</h1><p class="target">${escapeHtml(g.release)} · measured ${escapeHtml(measuredLocal(g.measuredAt))} · ${tally}</p>${doc.intro ? `<div class="prose">${render(doc.intro)}</div>` : ""}</header>
 ${answer}
 <section id="gates">${g.gates.map(card).join("\n")}</section>
 <h2 id="anything-else">Anything else</h2>
@@ -187,7 +191,7 @@ ${answer}
 ${viewerHtml()}
 ${ERRS_HTML}
 <script>${ERRS_SCRIPT}window.BRAINSTORM_KEY=${scriptJson(`brainstorm:${basename(opts.out)}`)};window.PROOFS_MODEL=${scriptJson(model)};${opts.drawer === false ? "window.BRAINSTORM_DRAWER=false;" : ""}</script>
-<script>
+${MDCLIENT_TAG}<script>
 ${SHARED_JS}
 ${nb("../shared/lifecycle.js")}
 </script>
@@ -213,7 +217,7 @@ if (import.meta.main) {
   const out = resolve(at("--out") ?? src.replace(/\.md$/, ".html"))
   try {
     mkdirSync(dirname(out), { recursive: true })
-    writeFileSync(out, buildProofs(readFileSync(src, "utf8"), { out, source: basename(src), sourcePath: resolve(src), themeFile: at("--theme"), iconFile: at("--icon"), public: argv.includes("--public"), drawer: argv.includes("--no-drawer") ? false : undefined }))
+    writeBoardFile(out, buildProofs(readFileSync(src, "utf8"), { out, source: basename(src), sourcePath: resolve(src), themeFile: at("--theme"), iconFile: at("--icon"), public: argv.includes("--public"), drawer: argv.includes("--no-drawer") ? false : undefined }), previewFlags(argv))
     console.log(out)
   } catch (e) {
     console.error(e instanceof ProofsError || e instanceof BoardError || e instanceof LifecycleError ? `Board: ${e.message}` : e)

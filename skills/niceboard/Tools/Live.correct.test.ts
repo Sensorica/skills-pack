@@ -1,6 +1,7 @@
 // When the session corrects the reply its reader wrote on a facts board, the correction lands in the box they write in,
 // not only beside it: `Live.ts correct` puts the corrected text into the board's reply state (what the page loads)
 // and into an open page, and keeps their text one undo away.
+import { PLACE_JS } from "./shared/place.ts"
 import { describe, expect, test } from "bun:test"
 import { Window } from "happy-dom"
 import { existsSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs"
@@ -8,12 +9,18 @@ import { tmpdir } from "node:os"
 import { join } from "node:path"
 import { buildBoard, parseBoard } from "./Board.ts"
 import { correctReply, drain, inject, liveResponse, saveState, stateOf } from "./Live.ts"
+import { drawerGate } from "./shared/drawer-secret.ts"
+// a test never reads or creates the real secret in the user's state directory (demo#503)
+process.env.NICEBOARD_DRAWER_SECRET_FILE ??= `${process.env.TMPDIR || "/tmp"}/niceboard-test-secret-${process.pid}`
+// These tests exercise the endpoints directly, not the served page that carries the secret (Live.drawer-secret.test.ts covers that).
+drawerGate.enforce = false
 
 const FACTS = "# Facts\n\n## The thread\n\n```board-stickies\n- title: A fact\n  kind: fact\n```\n\n## Your reply\n\n```board-reply\nto: Ada\nlang: English\n```\n"
 function fixture() {
   const dir = mkdtempSync(join(tmpdir(), "live-correct-"))
   writeFileSync(join(dir, "t.css"), ":root{--bg:#fff}")
-  const html = buildBoard(parseBoard(FACTS), { out: join(dir, "f.html"), source: "f.md", themeFile: join(dir, "t.css"), noDiagrams: true, noSketch: true })
+  // built with the drawer off; the reply box is the same with it on (Board.replydrawer.test.ts, demo#561)
+  const html = buildBoard(parseBoard(FACTS), { out: join(dir, "f.html"), source: "f.md", themeFile: join(dir, "t.css"), noDiagrams: true, noSketch: true, drawer: false })
   writeFileSync(join(dir, "f.html"), html)
   return { dir, html }
 }
@@ -31,6 +38,20 @@ describe("correctReply", () => {
     const note = JSON.parse(readFileSync(join(dir, "f.correct.json"), "utf8"))
     expect(note).toMatchObject({ box: 1, text: "Hi Ada, the fix is in.", original: "Hi Ada, teh fix is in." })
     expect(note.at).toBe(s.savedAt)
+  })
+  test("a box that kept its text through a Send is corrected from that text, and the corrected text counts as delivered", () => {
+    const { dir } = fixture()
+    saveState(dir, "f.html", JSON.stringify({ reply: { "1": "Hi Ada, teh fix is in." }, replySent: { "1": { text: "Hi Ada, teh fix is in.", at: "2026-11-09T22:01:00.000Z" } } }))
+    expect(correctReply(dir, "f.html", 1, "Hi Ada, the fix is in.").original).toBe("Hi Ada, teh fix is in.")
+    const s = stateOf(dir, "f.html")!.state
+    expect(s.reply["1"]).toBe("Hi Ada, the fix is in.")
+    expect(s.replySent["1"]).toEqual({ text: "Hi Ada, the fix is in.", at: "2026-11-09T22:01:00.000Z" })
+  })
+  test("a text changed since the Send is not marked delivered by the correction", () => {
+    const { dir } = fixture()
+    saveState(dir, "f.html", JSON.stringify({ reply: { "1": "Hi Ada, teh fix is in, and more." }, replySent: { "1": { text: "Hi Ada, teh fix is in.", at: "2026-11-09T22:01:00.000Z" } } }))
+    correctReply(dir, "f.html", 1, "Hi Ada, the fix is in, and more.")
+    expect(stateOf(dir, "f.html")!.state.replySent["1"].text).toBe("Hi Ada, teh fix is in.")
   })
   test("refuses a box the board does not have, and a box nobody has written in yet", () => {
     const { dir } = fixture()
@@ -65,7 +86,7 @@ describe("the open page", () => {
     w.document.write(html.replace(/<script[\s\S]*?<\/script>/g, ""))
     if (stored) w.localStorage.setItem("brainstorm:f.html:v1", stored)
     w.BRAINSTORM_KEY = "brainstorm:f.html"
-    new Function(...GLOBALS, runtime)(...GLOBALS.map((k) => (k === "window" ? w : w[k])))
+    new Function(...GLOBALS, PLACE_JS + "\n" + runtime)(...GLOBALS.map((k) => (k === "window" ? w : w[k])))
     return w
   }
   test("the board puts the correction in the reader's box, saves it, and offers one undo back to what they wrote", () => {
@@ -80,6 +101,27 @@ describe("the open page", () => {
     undo.dispatchEvent(new w.Event("click"))
     expect(ta.value).toBe("Hi Ada, teh fix")
     expect(d.querySelector('.reply[data-r="1"] .reply-undo')).toBeNull()
+  })
+  test("a correction of a reply the last Send carried keeps it delivered, and undoing it makes their own text new again", () => {
+    const { html } = fixture()
+    const w = open(html), d = w.document, ta = d.querySelector(".reply-box")
+    ta.value = "Hi teh fix"; ta.dispatchEvent(new w.Event("input"))
+    w.brainstormReplyTaken(w.brainstormReplies(), "2026-11-19T20:41:00.000Z")
+    expect(w.brainstormReplySet(1, "Hi the fix", "Hi teh fix", "2999-01-01T00:00:00.000Z")).toBe(true)
+    expect(w.brainstormReplies()).toEqual({})
+    expect(w.brainstormAnswers()).toContain("Already received: my reply to Ada")
+    d.querySelector('.reply[data-r="1"] .reply-undo').dispatchEvent(new w.Event("click"))
+    expect(ta.value).toBe("Hi teh fix")
+    expect(Object.keys(w.brainstormReplies())).toEqual(["1"])
+  })
+  test("after a correction the box keeps the corrected text through a reload, their text one undo away", () => {
+    const { html } = fixture()
+    const w = open(html), ta = w.document.querySelector(".reply-box")
+    ta.value = "Hi teh fix"; ta.dispatchEvent(new w.Event("input"))
+    w.brainstormReplyTaken(w.brainstormReplies())
+    w.brainstormReplySet(1, "Hi the fix", "Hi teh fix", "2999-01-01T00:00:00.000Z")
+    const again = open(html, w.localStorage.getItem("brainstorm:f.html:v1"))
+    expect(again.document.querySelector(".reply-box").value).toBe("Hi the fix")
   })
   test("an undone correction stays undone: a new tab holding the same board state does not apply it again", () => {
     const { html } = fixture()

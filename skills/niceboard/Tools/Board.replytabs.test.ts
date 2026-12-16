@@ -1,5 +1,6 @@
 // A facts board with several replies: the drawer shows one tab per reply box, named after whom it answers, and the box
 // of the tab in front takes the drawer's whole height. A board with a single reply keeps the drawer as it was.
+import { PLACE_JS } from "./shared/place.ts"
 import { describe, expect, test } from "bun:test"
 import { Window } from "happy-dom"
 import { mkdtempSync, writeFileSync } from "node:fs"
@@ -11,7 +12,8 @@ const reply = (to: string) => `\`\`\`board-reply\nto: "${to}"\nlang: English\n\`
 const SRC = (n: number) => `# Facts\n\n## The thread\n\n\`\`\`board-stickies\n- title: A fact\n  kind: fact\n\`\`\`\n\n${["Ada on #9", "Grace on !42", "Alan"].slice(0, n).map((t, i) => `## Reply ${i + 1}\n\n${reply(t)}`).join("\n")}`
 const dir = mkdtempSync(join(tmpdir(), "rtabs-"))
 writeFileSync(join(dir, "t.css"), ":root{--bg:#fff}")
-const build = (n: number) => buildBoard(parseBoard(SRC(n)), { out: join(dir, "f.html"), source: "f.md", themeFile: join(dir, "t.css"), noDiagrams: true, noSketch: true })
+// the reply panel and its tabs render the same with the live drawer on and off (Board.replydrawer.test.ts, demo#561)
+const build = (n: number) => buildBoard(parseBoard(SRC(n)), { out: join(dir, "f.html"), source: "f.md", themeFile: join(dir, "t.css"), noDiagrams: true, noSketch: true, drawer: false })
 
 const KEY = "brainstorm:f.html:v1"
 const GLOBALS = ["window", "document", "location", "localStorage", "getComputedStyle", "DOMParser", "Event", "navigator"]
@@ -21,7 +23,7 @@ function open(html: string, stored: string | null = null) {
   w.document.write(html.replace(/<script[\s\S]*?<\/script>/g, ""))
   if (stored) w.localStorage.setItem(KEY, stored)
   w.BRAINSTORM_KEY = "brainstorm:f.html"
-  new Function(...GLOBALS, runtime)(...GLOBALS.map((k) => (k === "window" ? w : w[k])))
+  new Function(...GLOBALS, PLACE_JS + "\n" + runtime)(...GLOBALS.map((k) => (k === "window" ? w : w[k])))
   return w
 }
 const shown = (w: any) => [...w.document.querySelectorAll("#replyDrawer .reply")].filter((r: any) => !r.hidden).map((r: any) => r.dataset.r)

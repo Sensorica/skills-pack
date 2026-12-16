@@ -18,7 +18,7 @@ function repo(): { dir: string; sha: string; src: string; build: (text?: string)
   const sha = git(dir, "rev-parse", "HEAD")
   mkdirSync(join(dir, ".local"))
   const src = SAMPLE.replace("sha: SHA", `sha: ${sha}`)
-  const build = (text = src) => { writeFileSync(join(dir, ".local", "cx.md"), text); return buildCodeExplain(text, { out: join(dir, ".local", "cx.html"), source: "cx.md", sourcePath: join(dir, ".local", "cx.md"), noDiagrams: true }) }
+  const build = (text = src) => { writeFileSync(join(dir, ".local", "cx.md"), text); return buildCodeExplain(text, { out: join(dir, ".local", "cx.html"), source: "cx.md", sourcePath: join(dir, ".local", "cx.md"), noDiagrams: true, lookup: { roots: [], knowledgeDir: join(dir, "no-archive") }, warn: () => {} }) }
   return { dir, sha, src, build }
 }
 const modelOf = (html: string) => JSON.parse(/window\.CX_MODEL=(\{.*?\});(?:window|<\/script>)/s.exec(html)![1]!.replaceAll("\\u003c", "<"))
@@ -120,6 +120,14 @@ async function runPage(html: string) {
   return w
 }
 
+test("a mermaid figure shows one copy, the one for the theme in front", () => {
+  const css = readFileSync(join(import.meta.dir, "codeexplain.css"), "utf8")
+  expect(css).toContain(".mermaid-dark{display:none}")
+  expect(css).toContain("html.dark .mermaid-dark{display:block}")
+  expect(css).toContain("html.dark .mermaid-light{display:none}")
+  expect(css).toMatch(/figure\.mermaid :is\(\.edgeLabel[^}]*background-color:var\(--panel\)[^}]*color:var\(--ink\)/)
+})
+
 describe("the three surfaces lead into each other", () => {
   const html = repo().build()
 
@@ -178,12 +186,154 @@ describe("the three surfaces lead into each other", () => {
   })
 })
 
+describe("a component's panel carries its thread", () => {
+  const r = repo()
+  const html = r.build()
+
+  test("the panel shows a thread control; a thread written there leaves with the answers", async () => {
+    const w = await runPage(html)
+    w.document.querySelector('#components [data-open="store"]').click()
+    const panel = w.document.getElementById("panel")
+    const open = panel.querySelector('[data-thr-open="c:store"]')
+    expect(open).toBeTruthy()
+    open.click()
+    const box = panel.querySelector(".thr-mount textarea")
+    expect(box).toBeTruthy()
+    box.value = "Why is the store a file?"
+    box.dispatchEvent(new w.Event("input", { bubbles: true }))
+    panel.querySelector('[data-act="discuss"]').click()
+    const md = w.brainstormAnswers()
+    expect(md).toContain("Discuss with me")
+    expect(md).toContain("**Store**: Why is the store a file?")
+    expect(w.brainstormItems().some((i: any) => i.key.includes("c:store"))).toBe(true)
+  })
+
+  test("an answer keyed to a component is on the board, and reaches the panel with the thread", async () => {
+    const html2 = r.build(r.src + "\n```board-threads\n- on: c:store\n  to: e1\n  text: Because a file is enough for now.\n```\n")
+    expect(html2).toContain("Because a file is enough for now.")
+    const w = await runPage(html2)
+    w.document.querySelector('#components [data-open="store"]').click()
+    expect(w.document.getElementById("panel").querySelector('.thr-mount[data-anchor="c:store"]')).toBeTruthy()
+  })
+
+  test("a thread on a component the board lacks stops the build", () => {
+    expect(() => r.build(r.src + "\n```board-threads\n- on: c:ghost\n  to: e1\n  text: x\n```\n")).toThrow()
+  })
+
+  test("an answer to the reader's question on a component shows under it in the panel, and the page section follows", async () => {
+    // the answer names the question it answers (`to:`, a prefix of the reader's words), as on a line thread
+    const html2 = r.build(r.src + "\n```board-threads\n- on: c:store\n  to: Why is the store a file?\n  text: Because a file is enough for now.\n```\n")
+    const w = await runPage(html2)
+    w.document.querySelector('#components [data-open="store"]').click()
+    const panel = w.document.getElementById("panel")
+    panel.querySelector('[data-thr-open="c:store"]').click()
+    const box = panel.querySelector(".thr-mount textarea")
+    box.value = "Why is the store a file?"
+    box.dispatchEvent(new w.Event("input", { bubbles: true }))
+    panel.querySelector('[data-act="discuss"]').click()
+    const inPanel = panel.querySelector('.thr-mount[data-anchor="c:store"]')
+    expect(inPanel.hidden).toBe(false)
+    expect(inPanel.textContent).toContain("Because a file is enough for now.")
+    // the component's section on the page holds the same thread: it opens and shows the same answer
+    const inPage = [...w.document.querySelectorAll('.thr-mount[data-anchor="c:store"]')].find((m: any) => !panel.contains(m))
+    expect(inPage).toBeTruthy()
+    expect(inPage.hidden).toBe(false)
+    expect(inPage.textContent).toContain("Because a file is enough for now.")
+  })
+})
+
 describe("Board.ts compiles a CodeExplain source", () => {
   test("the CLI picks the template from the frontmatter", () => {
     const r = repo()
     const src = join(r.dir, ".local", "cli.md"), out = join(r.dir, ".local", "cli.html")
     writeFileSync(src, r.src)
-    execFileSync("bun", [join(import.meta.dir, "../Board.ts"), src, "--out", out, "--no-diagrams"], { encoding: "utf8" })
+    // a non-public build looks for the other explain boards (the Catalogue's roots, the registry) and the Knowledge
+    // Archive (under PAI_DIR): empty folders here, so the test never walks the machine's real ones
+    const env = { ...process.env, NICEBOARD_ROOTS: mkdtempSync(join(tmpdir(), "cx-roots-")), PAI_DIR: mkdtempSync(join(tmpdir(), "cx-home-")) }
+    execFileSync("bun", [join(import.meta.dir, "../Board.ts"), src, "--out", out, "--no-diagrams"], { encoding: "utf8", env })
     expect(readFileSync(out, "utf8")).toContain("<!-- template: codeexplain")
+  })
+})
+
+// Switching the board's theme recolours it and nothing else (#810): the CodeMap keeps its scroll and its drawn trace,
+// so an open guide or a scrolled code pane survives the switch. The switch (shared/page.js themeSwitch, apply) writes
+// data-theme on <html> and toggles html.dark; the test writes the same, since happy-dom cannot resolve the theme's
+// backgrounds that decide whether the button is shown, and lets every observer of those attributes run.
+describe("Back and Forward step through the tabs the reader opened", () => {
+  const html = repo().build()
+  const shown = (w: any) => (w.document.getElementById("codemap").hidden ? "explore" : "codemap")
+  const pop = (w: any, state: unknown) => w.dispatchEvent(new w.PopStateEvent("popstate", { state }))
+  async function open() {
+    const w = await runPage(html)
+    const pushed: unknown[] = []
+    const push = w.history.pushState.bind(w.history)
+    w.history.pushState = (s: unknown, t: string, u?: string) => { pushed.push(s); push(s, t, u) }
+    return { w, pushed }
+  }
+
+  test("a tab click pushes one entry, and the load pushed none", async () => {
+    const { w, pushed } = await open()
+    expect(w.history.state).toEqual({ nbView: "explore" })
+    w.document.querySelector('.views button[data-view="codemap"]').click()
+    expect(pushed).toEqual([{ nbView: "codemap" }])
+    expect(w.location.hash).toBe("")
+  })
+
+  test("popstate with nbView shows that tab and pushes nothing", async () => {
+    const { w, pushed } = await open()
+    w.document.querySelector('.views button[data-view="codemap"]').click()
+    pop(w, { nbView: "explore" })
+    expect(shown(w)).toBe("explore")
+    pop(w, { nbView: "codemap" })
+    expect(shown(w)).toBe("codemap")
+    expect(pushed).toHaveLength(1)
+  })
+
+  test("popstate without nbView leaves the tab alone", async () => {
+    const { w } = await open()
+    w.document.querySelector('.views button[data-view="codemap"]').click()
+    pop(w, null); pop(w, {})
+    expect(shown(w)).toBe("codemap")
+  })
+
+  test("following a link inside the page to another tab is one step too", async () => {
+    const { w, pushed } = await open()
+    w.document.querySelector('#p-saving [data-cite="src/server.ts:4-5"]').click()
+    expect(shown(w)).toBe("codemap")
+    expect(pushed).toEqual([{ nbView: "codemap" }])
+    pop(w, { nbView: "explore" })
+    expect(shown(w)).toBe("explore")
+  })
+})
+
+describe("a theme switch keeps the CodeMap where the reader left it", () => {
+  test("the code pane's scroll and the drawn trace survive light, then dark", async () => {
+    const w = await runPage(repo().build())
+    const d = w.document
+    d.querySelector('.views button[data-view="codemap"]').click()
+    const view = d.getElementById("view"), steps = d.getElementById("steps")
+    view.scrollTop = 120
+    const drawn = steps.firstElementChild
+    drawn.setAttribute("data-mark", "before-switch")
+    const scrolled = view.scrollTop
+    for (const want of ["light", "dark"]) {
+      d.documentElement.setAttribute("data-theme", want)
+      d.documentElement.classList.toggle("dark", want === "dark")
+      await new Promise((r) => setTimeout(r, 20))
+      expect(view.scrollTop).toBe(scrolled)
+      expect(steps.firstElementChild).toBe(drawn)
+      expect(drawn.getAttribute("data-mark")).toBe("before-switch")
+      expect(d.getElementById("codemap").hidden).toBe(false)
+    }
+  })
+})
+
+describe("Mermaid figures in prose", () => {
+  test("the page's CSS shows one of the two theme copies, never both", () => {
+    const html = repo().build()
+    const style = [...html.matchAll(/<style>([\s\S]*?)<\/style>/g)].map((m) => m[1]).join("\n")
+    expect(style).toMatch(/\.mermaid-dark\{display:none\}/)
+    expect(style).toMatch(/html\.dark \.mermaid-dark\{display:block\}/)
+    expect(style).toMatch(/html\.dark \.mermaid-light\{display:none\}/)
   })
 })

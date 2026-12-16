@@ -7,3 +7,10 @@
 .tf { color: color-mix(in srgb, #4fb3d9 65%, var(--ink)) }
 .tb { color: color-mix(in srgb, var(--warn) 45%, var(--ink)) }
 .to { color: color-mix(in srgb, var(--ink) 78%, var(--accent)) }
+
+/* the shallow highlighter's classes, used when Pygments is missing or does not know the language; same palette */
+.hl-cmd { color: var(--accent); font-weight: 600 }
+.hl-flag { color: var(--warn) }
+.hl-str { color: var(--ok) }
+.hl-cmt { color: var(--dim); font-style: italic }
+.hl-key { color: var(--accent) }

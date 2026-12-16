@@ -2,6 +2,8 @@
 
 Code explanation with adaptive depth based on audience level. Breaks down code structure, control flow, and behavior with progressive learning and practical examples.
 
+Each explanation is written on the CodeExplain niceboard (`Board.md`): what follows says what its page and its trace hold, never a terminal answer.
+
 ## Usage
 
 ```

@@ -2,6 +2,8 @@
 
 Framework-specific explanation with Context7 MCP integration for official documentation access. Covers framework patterns, best practices, comparative analysis, and migration guidance.
 
+Each explanation is written on the CodeExplain niceboard (`Board.md`): what follows says what its pages hold about how this repository uses the framework, never a terminal answer.
+
 ## Usage
 
 ```

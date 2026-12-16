@@ -1,3 +1,4 @@
+import { PLACE_JS } from "./shared/place.ts"
 import { describe, expect, test } from "bun:test"
 import { Window } from "happy-dom"
 import { mkdtempSync, writeFileSync } from "node:fs"
@@ -22,7 +23,7 @@ describe("the kind of a sticky the reader adds", () => {
     w.document.write(html.replace(/<script[\s\S]*?<\/script>/g, ""))
     if (stored) w.localStorage.setItem(KEY, stored)
     w.BRAINSTORM_KEY = "brainstorm:x.html"
-    new Function(...GLOBALS, runtime)(...GLOBALS.map((k) => (k === "window" ? w : w[k])))
+    new Function(...GLOBALS, PLACE_JS + "\n" + runtime)(...GLOBALS.map((k) => (k === "window" ? w : w[k])))
     const mine = () => [...w.document.querySelectorAll('.stickies[data-block="b1"] .sticky.mine')] as any[]
     return { w, mine }
   }

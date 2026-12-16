@@ -11,4 +11,5 @@ pinCases({
   target: "table.req tr[data-id] td.st .stmt",
   key: "r:",
   prose: { target: ".group .prose p", key: /^p:[^:]+:[0-9a-z]+$/ },
+  diagram: true,
 })

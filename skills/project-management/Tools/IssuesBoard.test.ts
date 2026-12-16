@@ -2,13 +2,13 @@ import { describe, expect, test } from "bun:test";
 import { existsSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { basename, dirname, join } from "node:path";
-import { apply, bodyOf, describe as describePlan, dryRun, parsePlan, PlanError } from "./IssuesBoard.ts";
+import { apply, bodyOf, describe as describePlan, dryRun, inspect, parsePlan, PlanError } from "./IssuesBoard.ts";
 
 const ISSUE = (id: string, over: Record<string, unknown> = {}) => ({ id, title: `Title ${id}`, body: `Body ${id}.`, epic: "E1", kind: "feature", size: "S", milestone: null, depends_on: [], verdict: "create", reworded: false, ...over });
 const PLAN = (over: Record<string, unknown> = {}) => ({ repo: "acme/widgets", board: 3, parent: 10, issues: [ISSUE("I1"), ISSUE("I2", { depends_on: ["I1"], verdict: "later", milestone: "v1" })], ...over });
 
 /** A fake gh: answers reads, numbers each created issue from 100, and records every call. */
-function fakeGh(opts: { milestones?: string[]; parentState?: string; failCreateAt?: number; start?: number; failLink?: boolean; failStatus?: boolean; createReply?: string } = {}) {
+function fakeGh(opts: { noAssignee?: string; milestones?: string[]; parentState?: string; failCreateAt?: number; start?: number; failLink?: boolean; failStatus?: boolean; createReply?: string } = {}) {
   const calls: string[][] = [];
   /** each created issue's body, read when gh is called: apply deletes its temp files before it returns */
   const bodies: string[] = [];
@@ -28,6 +28,10 @@ function fakeGh(opts: { milestones?: string[]; parentState?: string; failCreateA
       bodies.push(readFileSync(args[args.indexOf("--body-file") + 1]!, "utf8"));
       if (opts.createReply !== undefined) return opts.createReply;
       return `https://github.com/acme/widgets/issues/${next++}\n`;
+    }
+    if (a === "api" && args[1]!.startsWith("repos/acme/widgets/assignees/")) {
+      if (args[1]!.endsWith(`/${opts.noAssignee}`)) throw new Error("gh: Not Found");
+      return "";
     }
     if (a === "api" && /issues\/\d+$/.test(args[1]!)) return JSON.stringify({ id: 9000 + Number(args[1]!.split("/").pop()) });
     if (a === "api" && args[1] === "-X") { if (opts.failLink) throw new Error("gh: sub-issue refused"); return "{}"; }
@@ -80,6 +84,16 @@ describe("the plan is the whole authority", () => {
     expect(() => bodyOf(i2!, {})).toThrow(/no issue number yet/);
   });
 
+  test("assignees are read as logins, and a plan without them has none", () => {
+    const p = parsePlan(JSON.stringify(PLAN({ issues: [ISSUE("I1", { assignees: ["alice", "bob-x"] }), ISSUE("I2")] })));
+    expect(p.issues.map((i) => i.assignees)).toEqual([["alice", "bob-x"], []]);
+    for (const bad of ["alice", [7], ["a b"], [""]]) expect(() => parsePlan(JSON.stringify(PLAN({ issues: [ISSUE("I1", { assignees: bad })] })))).toThrow(/I1.*assignees must be a list of logins/);
+  });
+
+  test("the dry run's create line names the assignees", () => {
+    expect(describePlan(parsePlan(JSON.stringify(PLAN({ issues: [ISSUE("I1", { assignees: ["alice", "bob"], milestone: "v1" })] }))))[0]).toBe('I1: create "Title I1" in milestone v1, assigned to alice, bob');
+  });
+
   test("the dry run's lines name every write a real run makes", () => {
     expect(describePlan(parsePlan(JSON.stringify(PLAN())))).toEqual([
       'I1: create "Title I1"', "I1: sub-issue of #10", "I1: board 3 -> Ready",
@@ -104,6 +118,29 @@ describe("dry run first, then the writes", () => {
       expect(existsSync(`${p}.dryrun.json`)).toBe(false);
       expect(gh.writes()).toEqual([]);
     }
+  });
+
+  test("a dry run refuses a login that cannot be assigned in the repository, and records no receipt", async () => {
+    const p = planFile(PLAN({ issues: [ISSUE("I1", { assignees: ["alice", "ghost"] })] })), gh = fakeGh({ noAssignee: "ghost" });
+    await expect(dryRun(p, gh.run)).rejects.toThrow(/I1: ghost cannot be assigned in acme\/widgets/);
+    expect(existsSync(`${p}.dryrun.json`)).toBe(false);
+    expect(gh.writes()).toEqual([]);
+  });
+
+  test("the dry run's assignee check skips an issue already recorded in applied.json", async () => {
+    const plan = parsePlan(JSON.stringify(PLAN({ issues: [ISSUE("I1", { assignees: ["ghost"] }), ISSUE("I2", { assignees: ["ghost"] })] })));
+    const gh = fakeGh({ noAssignee: "ghost" });
+    const { problems } = await inspect(plan, gh.run, { issues: { I1: { number: 100, linked: true, status: true } } } as any);
+    expect(problems.filter((x) => /cannot be assigned/.test(x))).toEqual(["I2: ghost cannot be assigned in acme/widgets"]);
+  });
+
+  test("the real run creates the issue with each assignee as its own --assignee", async () => {
+    const p = planFile(PLAN({ issues: [ISSUE("I1", { assignees: ["alice", "bob"] }), ISSUE("I2")] })), gh = fakeGh();
+    await dryRun(p, gh.run);
+    await apply(p, gh.run, quiet);
+    const creates = gh.calls.filter((c) => c[0] === "issue" && c[1] === "create");
+    const flags = (c: string[]) => c.flatMap((x, k) => (x === "--assignee" ? [c[k + 1]] : []));
+    expect([flags(creates[0]!), flags(creates[1]!)]).toEqual([["alice", "bob"], []]);
   });
 
   test("a real run without a dry run writes nothing", async () => {

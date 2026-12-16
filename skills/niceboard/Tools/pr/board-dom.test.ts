@@ -661,3 +661,36 @@ describe("the Repo side view's tree", () => {
     })
   })
 })
+
+// A part dragged into the drawer's chat names a PR line `board#path:line` and a file header `board#path`
+// (shared/chatref.js): the router reads a changed file's bare path as it reads #f=, so that link lands too.
+describe("the bare #path:line and #path of a changed file", () => {
+  function at(hash: string) {
+    const w = new Window({ url: `http://localhost/pr7.html?ephemeral${hash}`, width: 1400, height: 900 }) as any
+    w.matchMedia = () => ({ matches: false, addEventListener() {}, removeEventListener() {} })
+    w.document.write(html)
+    const scope = new Proxy(w, { has: (t, k) => typeof k === "string" && !BUILTINS.has(k) && k in t })
+    for (const s of Array.from(w.document.querySelectorAll("script")) as any[]) new Function("window", "scope", "with (scope) {\n" + s.textContent + "\n}")(w, scope)
+    return { w, $: (s: string) => w.document.querySelector(s) }
+  }
+  test("#path:line opens the file on that line, and the address becomes its #f= form", () => {
+    const t = at("#src/relay.rs:3")
+    expect(t.$("#tabs .tab.on").dataset.tab).toBe("file:src/relay.rs")
+    expect(t.w.location.hash).toBe("#f=src%2Frelay.rs:3")
+  })
+  test("#path opens the file, an encoded path too", () => {
+    expect(at("#src/net/peer.rs").$("#tabs .tab.on").dataset.tab).toBe("file:src/net/peer.rs")
+    expect(at("#src%2Fnet%2Fpeer.rs:2").$("#tabs .tab.on").dataset.tab).toBe("file:src/net/peer.rs")
+  })
+  test("a link followed in the page moves to the file, as #f= does", () => {
+    const t = at("")
+    t.w.location.hash = "#src/net/peer.rs:2"
+    t.w.dispatchEvent(new t.w.Event("hashchange"))
+    expect(t.$("#tabs .tab.on").dataset.tab).toBe("file:src/net/peer.rs")
+  })
+  test("a bare hash that is no changed file is left alone", () => {
+    const t = at("#nowhere.rs:4")
+    expect(String(t.$("#tabs .tab.on")?.dataset.tab)).not.toMatch(/nowhere/)
+    expect(t.$('#tabs [data-tab*="nowhere"]')).toBeNull()
+  })
+})

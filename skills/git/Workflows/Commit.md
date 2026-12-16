@@ -7,7 +7,11 @@ Generate conventional commit messages from staged file analysis and commit chang
 - **ONLY analyze staged files** - Use `git diff --staged` exclusively. Never analyze unstaged changes.
 - **NEVER use `git commit -a`** - This would include unstaged changes, violating the staged-only rule.
 - **NEVER add Co-Authored-By lines** - The user does not want AI co-author attribution.
-- **NEVER sign commits as Claude or any AI** - No AI attribution of any kind in commit messages. The AI disclosure (`Reference/PRGuidelines.md` § AI disclosure) is forge *body* text only and never enters a commit message.
+- **NEVER sign commits as Claude or any vendor** - No model or vendor attribution in commit messages. The AI disclosure blockquote is forge *body* text only and never enters a commit message.
+- **End a commit I wrote with the the agent trailer** - After a blank line and any other footer: `Assisted-by: the agent (the user's AI assistant)`, exact text.
+  Not on a commit of the user's own edits that I only staged.
+  Scope (our own repos plus peer overrides such as `holochain/*`; the client work upstreams wait for the user's word): `Reference/PRGuidelines.md` § Commit trailer.
+  With `git commit -m`, pass the trailer as a second `-m` or use `--trailer "Assisted-by: the agent (the user's AI assistant)"`.
 
 ## Flags
 
@@ -74,6 +78,7 @@ Format: `type(scope): description`
 - Scope is optional but recommended when changes are localized
 - Body paragraph (after blank line) for complex changes explaining WHY
 - Footer for breaking changes: `BREAKING CHANGE: description`
+- Last footer line, when I wrote the change: `Assisted-by: the agent (the user's AI assistant)` (Critical Rules above)
 - Keep subject line under 72 characters
 
 ### Step 4: Execute Based on Flag

@@ -60,6 +60,6 @@
     if (!t) return toast("Nothing written yet")
     navigator.clipboard.writeText(t).then(function () { toast("Answers copied") }, function () { toast("The browser blocked the clipboard") })
   })
-  document.addEventListener("keydown", function (e) { if (e.key === "Enter" && e.shiftKey && (e.ctrlKey || e.metaKey) && !document.getElementById("liveSend")) { e.preventDefault(); $("#copyAll").click() } })
+  document.addEventListener("keydown", function (e) { if ((e.key === "Enter" || e.code === "NumpadEnter") && e.shiftKey && (e.ctrlKey || e.metaKey) && !document.getElementById("liveSend")) { e.preventDefault(); $("#copyAll").click() } })
   if (!E && (Object.keys(st.note).length || st.member.pick || String(st.other || "").trim())) savedEl.textContent = "kept in this browser"
 })()

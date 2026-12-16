@@ -14,6 +14,9 @@
 //     flat      (string) => the string on one line, no U+200B (default: whitespace collapsed)
 //     key       the storage key; the box's remembered place is kept in sessionStorage under key + ":pop"
 //     pickable  (target) => the element a click at `target` comments on, or null
+//     divert    optional (el, text) => true when the template answers a pick of `el` with a comment system of its own (a row
+//               whose thread is its code line's): picking ends and no box opens, on a click and on "Comment here";
+//               `text` is the quote "Comment on the selection" carries (empty on a click), which the template writes in its own box
 //     anchorOf  (el) => the anchor stored with a pin: { z, key | i, zk? }. `key` is what identifies the element across
 //               rebuilds (its prefix is the template's own), `z` and `i` are a place-in-zone fallback
 //     element   (pin) => the element the pin is on now, or null when it is nowhere. Sets pin.moved when it could only
@@ -36,6 +39,8 @@
 // st.taken { "p:<id>": text }, st.draft { a, pin, where, label, text }.
 ;(function (root) {
   "use strict"
+  // the board chrome's words, in the board's language (shared/i18n.js, shared/chrome.json)
+  function L(key, vars) { return root.NB && root.NB.t ? root.NB.t(key, vars) : key }
   function create(cfg) {
     var doc = root.document
     function $(s) { return doc.querySelector(s) }
@@ -53,7 +58,7 @@
     // ── taken: once a send is received, each pin in it is remembered as the words that were taken (st.taken, by pin id) ──
     function pinKey(p) { return "p:" + p.id }
     function isTaken(key, text) { var t = st().taken; return t[key] != null && t[key] === text }
-    function markText(key) { var e = fx[key]; return e && e.text ? "taken: " + e.text : "taken, not yet answered" }
+    function markText(key) { var e = fx[key]; return e && e.text ? L("pin.taken", { text: e.text }) : L("pin.takenNoAnswer") }
     function setEffects(map) { fx = map || {}; drawPins(); taken() }
 
     // ── the zoom viewer: its copy of a figure is picked and pinned through its twin in the board's own figure ──
@@ -82,7 +87,7 @@
         var r = cp.getBoundingClientRect(), n = count[k] = (count[k] || 0) + 1
         var b = doc.createElement("button")
         b.type = "button"; b.className = "pin"; b.textContent = String(i + 1); b.title = pin.text
-        b.setAttribute("aria-label", "comment " + (i + 1) + ": " + pin.text)
+        b.setAttribute("aria-label", L("pin.comment", { n: i + 1, text: pin.text }))
         if (isTaken(pinKey(pin), pin.text)) { b.classList.add("taken"); b.title = pin.text + "\n" + markText(pinKey(pin)) }
         b.style.left = (r.right - 12 - (n - 1) * 30) + "px"; b.style.top = (r.top - 10) + "px"
         b.addEventListener("pointerdown", function (e) { e.stopPropagation() })
@@ -96,7 +101,7 @@
         if (!dvBtn && btn) {
           var ctl = DV.querySelector(".dv-ctl")
           dvBtn = doc.createElement("button"); dvBtn.type = "button"; dvBtn.className = "dv-btn dv-comment"
-          dvBtn.title = "pick a part of the diagram and leave a comment on it (key: c, Esc to cancel)"; dvBtn.innerHTML = '<span class="l">comment on…</span><kbd>c</kbd>'
+          dvBtn.title = L("pin.viewerTitle"); dvBtn.innerHTML = '<span class="l">' + L("pin.btn") + '</span><kbd>c</kbd>'
           dvBtn.addEventListener("click", function (e) { e.stopPropagation(); setPicking(!picking) })
           if (ctl) ctl.insertBefore(dvBtn, ctl.firstChild)
         }
@@ -110,7 +115,8 @@
     function placePins() {
       if (!pinsBox) return
       var count = {}, lost = []
-      $$(".pin").forEach(function (p) {
+      // the board's own pins only: the zoom viewer draws its pins in its own layer, without data-id, and places them itself
+      Array.prototype.forEach.call(pinsBox.querySelectorAll(".pin[data-id]"), function (p) {
         var pin = st().pins.filter(function (x) { return x.id === p.dataset.id })[0], el = pin && cfg.element(pin)
         if (el && cfg.away && cfg.away(el)) { p.style.display = "none"; return }
         if (!el || !el.getClientRects().length) { p.style.display = "none"; if (pin) lost.push(pin); return }
@@ -134,24 +140,24 @@
       if (!(lost.length + extraCount())) return
       var bar = $(".bar"); if (!bar || !bar.parentNode) return
       tray = doc.createElement("section"); tray.id = "pinTray"; tray.className = "pintray"
-      var h = doc.createElement("h2"); h.textContent = "Comments whose place changed (" + (lost.length + extraCount()) + ")"; tray.appendChild(h)
+      var h = doc.createElement("h2"); h.textContent = L("pin.lostHead", { n: lost.length + extraCount() }); tray.appendChild(h)
       // Take into account: hands every item here to the listening session, which folds what is still
       // relevant into the board; once the send is received, the items sent unchanged leave the tray.
       // the live layer loads after this runtime, so the button is always drawn and asks for it on click
       {
         var hb = doc.createElement("button"); hb.type = "button"; hb.className = "btn tray-take"
-        hb.textContent = "take into account"; hb.title = "send these to Claude to fold what is still relevant into the board; they leave this tray once received"
+        hb.textContent = L("pin.take"); hb.title = L("pin.takeTitle")
         hb.addEventListener("click", function () { handOverTray(lost, hb) })
         h.appendChild(hb)
       }
-      var lede = doc.createElement("p"); lede.className = "lede"; lede.textContent = cfg.trayLede || "These were left on parts of the board that are no longer there: a zone, a card, a sticky or an answer that was removed or reworded. They are kept, and they go out with your answers."; tray.appendChild(lede)
+      var lede = doc.createElement("p"); lede.className = "lede"; lede.textContent = cfg.trayLede || L("pin.lostLede"); tray.appendChild(lede)
       lost.forEach(function (pin) {
         var row = doc.createElement("div"); row.className = "tray-item"
         var where = doc.createElement("p"); where.className = "tray-where"
-        where.textContent = (st().pins.indexOf(pin) + 1) + ". On " + (pin.where || "the board") + (pin.label ? ": “" + pin.label + "”" : "")
+        where.textContent = (st().pins.indexOf(pin) + 1) + ". " + L("pin.on", { where: pin.where || L("pin.onBoard") }) + (pin.label ? ": “" + pin.label + "”" : "")
         var ta = doc.createElement("textarea"); ta.setAttribute("data-md", ""); ta.value = pin.text
         ta.addEventListener("input", function () { pin.text = ta.value; save(); taken() })
-        var del = doc.createElement("button"); del.type = "button"; del.className = "btn tray-del"; del.textContent = "delete"
+        var del = doc.createElement("button"); del.type = "button"; del.className = "btn tray-del"; del.textContent = L("pin.del")
         del.addEventListener("click", function () { st().pins = st().pins.filter(function (x) { return x !== pin }); save(); drawPins() })
         row.appendChild(where); row.appendChild(ta); row.appendChild(del); tray.appendChild(row)
       })
@@ -165,13 +171,13 @@
       ex.lines.forEach(function (l) { lines.push(l) })
       // a board opened without the live server: the items go to the clipboard, to paste to Claude, and stay in the tray
       if (typeof root.liveHandOver !== "function") {
-        if (root.navigator.clipboard) root.navigator.clipboard.writeText(lines.join("\n")).then(function () { b.textContent = "copied: paste it to Claude" }, function () { b.textContent = "copy failed" })
+        if (root.navigator.clipboard) root.navigator.clipboard.writeText(lines.join("\n")).then(function () { b.textContent = L("pin.copied") }, function () { b.textContent = L("pin.copyFailed") })
         return
       }
-      b.disabled = true; b.textContent = "sending…"
+      b.disabled = true; b.textContent = L("pin.sending")
       root.liveHandOver(lines.join("\n"), function (err, stage) {
-        if (err) { b.disabled = false; b.textContent = "not sent, try again"; return }
-        if (stage === "sent") { b.textContent = "sent, waiting for Claude"; return }
+        if (err) { b.disabled = false; b.textContent = L("pin.notSent"); return }
+        if (stage === "sent") { b.textContent = L("pin.sentWaiting"); return }
         // received: what went out unchanged leaves the tray; anything edited since stays for the next round
         st().pins = st().pins.filter(function (p) { return !pins.some(function (x) { return x.id === p.id && x.text === p.text }) })
         ex.settle()
@@ -185,8 +191,8 @@
       st().pins.forEach(function (pin, i) {
         var b = doc.createElement("button")
         b.type = "button"; b.className = "pin"; b.dataset.id = pin.id; b.textContent = String(i + 1)
-        b.title = pin.text; b.setAttribute("aria-label", "comment " + (i + 1) + ": " + pin.text)
-        if (isTaken(pinKey(pin), pin.text)) { var mt = markText(pinKey(pin)); b.classList.add("taken"); b.title = pin.text + "\n" + mt; b.setAttribute("aria-label", "comment " + (i + 1) + " (" + mt + "): " + pin.text) }
+        b.title = pin.text; b.setAttribute("aria-label", L("pin.comment", { n: i + 1, text: pin.text }))
+        if (isTaken(pinKey(pin), pin.text)) { var mt = markText(pinKey(pin)); b.classList.add("taken"); b.title = pin.text + "\n" + mt; b.setAttribute("aria-label", L("pin.commentTaken", { n: i + 1, mark: mt, text: pin.text })) }
         b.addEventListener("click", function (e) { e.stopPropagation(); var el = cfg.element(pin); openPop(pin.moved ? null : el, pin, b.getBoundingClientRect()) })
         pinsBox.appendChild(b)
       })
@@ -204,12 +210,37 @@
       save()
     }
     function dropDraft() { if (st().draft) { delete st().draft; save() } }
+    // ── who a pinned comment goes to (multi-agent Live: the reader chooses which agent a comment is sent to): on a served
+    // page the live layer exposes NB.liveTo, and the box gets a « To » choice. Its default is
+    // the agent that holds the part (the closest data-owner, an implementation step's owner), else the page's own pick; it stays changeable.
+    var toBox = null
+    function toSelect() {
+      var L = root.NB && root.NB.liveTo
+      if (!L || !pop) return null
+      if (!toBox) {
+        toBox = doc.createElement("p"); toBox.className = "pp-to"
+        var lab = doc.createElement("label"); lab.className = "liveTo"
+        var w = doc.createElement("span"); w.textContent = L.word()
+        var sel = doc.createElement("select"); sel.setAttribute("aria-label", L.word())
+        lab.appendChild(w); lab.appendChild(sel); toBox.appendChild(lab)
+        pop.insertBefore(toBox, pop.querySelector(".pp-btns"))
+      }
+      return toBox.querySelector("select")
+    }
+    function drawTo(el, pin) {
+      var sel = toSelect()
+      if (!sel) return
+      var L = root.NB.liveTo, o = el && el.closest ? el.closest("[data-owner]") : null
+      root.NB.liveTo.fill(sel, (pin && pin.to) || (o && L.forOwner(o.getAttribute("data-owner"))) || L.current())
+    }
+    function chosenTo() { var sel = toBox && toBox.querySelector("select"); return sel && sel.value ? sel.value : null }
     function openPop(el, pin, near) {
       closePop()
       current = { el: el, pin: pin }
+      drawTo(el, pin)
       if (el) el.classList.add("pin-target")
       var w = el ? cfg.whereOf(el) : { zone: pin.where || "", label: pin.label || "" }
-      pop.querySelector(".pp-where").textContent = "On " + w.zone + (w.label ? ": “" + w.label + (w.label.length >= 80 ? "…" : "") + "”" : "")
+      pop.querySelector(".pp-where").textContent = L("pin.on", { where: w.zone }) + (w.label ? ": “" + w.label + (w.label.length >= 80 ? "…" : "") + "”" : "")
       var ta = pop.querySelector("textarea")
       ta.value = pin ? pin.text : ""
       pop.querySelector('[data-act="del"]').style.display = pin ? "" : "none"
@@ -224,20 +255,14 @@
     // header goes back to the default spot, beside the part. Pointer events, so mouse, pen and touch all drag.
     var popNear = null, POPKEY = (cfg.key || "board") + ":pop", popPos = null
     try { popPos = JSON.parse(root.sessionStorage.getItem(POPKEY) || "null") } catch (e) { popPos = null }
-    function clampPop(x, y) {
-      return { x: Math.min(Math.max(8, x), Math.max(8, root.innerWidth - pop.offsetWidth - 8)), y: Math.min(Math.max(8, y), Math.max(8, root.innerHeight - pop.offsetHeight - 8)) }
-    }
+    // placement is shared/place.js (NB.place): beside the part, flipped above or to the left when there is no room,
+    // clamped inside the viewport, and scrolling inside itself when taller than it. Re-placed when the window is resized
+    // or scrolled and when the typed text makes the box grow.
+    function clampPop(x, y) { return root.NB.place.clamp(pop, x, y) }
     function placePop() {
       if (!pop || !pop.classList.contains("on")) return
-      var p
-      if (popPos) p = clampPop(popPos.x, popPos.y)
-      else {
-        var near = popNear || { left: 8, top: 8, bottom: 8 }
-        var x = near.left, y = near.bottom + 8
-        if (y + pop.offsetHeight > root.innerHeight - 8) y = near.top - pop.offsetHeight - 8
-        p = clampPop(x, y)
-      }
-      pop.style.left = p.x + "px"; pop.style.top = p.y + "px"
+      if (popPos) clampPop(popPos.x, popPos.y)
+      else root.NB.place.apply(pop, popNear || { left: 8, top: 8, right: 8, bottom: 8 })
     }
     function keepPopPos(p) {
       popPos = p
@@ -245,19 +270,21 @@
     }
     function newPin(text) {
       var w = cfg.whereOf(current.el)
-      return { id: "p" + Date.now().toString(36), a: cfg.anchorOf(current.el), where: w.zone, label: w.label, text: text }
+      var p = { id: "p" + Date.now().toString(36), a: cfg.anchorOf(current.el), where: w.zone, label: w.label, text: text }, to = chosenTo()
+      if (to) p.to = to
+      return p
     }
     // a click elsewhere closes the box without losing what was typed: a new comment is saved as a pin
     function keepDraft() {
       var ta = pop.querySelector("textarea"), text = ta.value.trim()
-      if (text && current.pin) current.pin.text = text
+      if (text && current.pin) { current.pin.text = text; if (chosenTo()) current.pin.to = chosenTo() }
       else if (text && current.el) st().pins.push(newPin(text))
       if (text) { save(); drawPins(); drawViewerPins() }
       closePop()
     }
     if (pop) {
       var grip = pop.querySelector(".pp-where"), drag = null
-      grip.title = "drag to move this box; double-click to put it back"
+      grip.title = L("pin.grip")
       grip.addEventListener("pointerdown", function (e) {
         if (e.button !== 0 || (e.target.closest && e.target.closest("textarea, button"))) return
         e.preventDefault(); e.stopPropagation()
@@ -268,8 +295,7 @@
       })
       grip.addEventListener("pointermove", function (e) {
         if (!drag || e.pointerId !== drag.id) return
-        var p = clampPop(e.clientX - drag.dx, e.clientY - drag.dy)
-        pop.style.left = p.x + "px"; pop.style.top = p.y + "px"
+        clampPop(e.clientX - drag.dx, e.clientY - drag.dy)
       })
       var endDrag = function (e) {
         if (!drag || e.pointerId !== drag.id) return
@@ -281,8 +307,9 @@
       grip.addEventListener("pointercancel", endDrag)
       grip.addEventListener("dblclick", function (e) { e.preventDefault(); e.stopPropagation(); keepPopPos(null); placePop() })
       root.addEventListener("resize", placePop)
+      root.addEventListener("scroll", function (e) { if (!(e.target && e.target.nodeType === 1 && pop.contains(e.target))) placePop() }, true)
       var pta = pop.querySelector("textarea")
-      pta.addEventListener("input", function () { fit(pta); keepDraftState(pta.value) })
+      pta.addEventListener("input", function () { fit(pta); keepDraftState(pta.value); placePop() })
       // Ctrl+Enter or Ctrl+click (Cmd on a Mac) anywhere in the box saves it
       pta.addEventListener("keydown", function (e) {
         if (e.key === "Enter" && (e.ctrlKey || e.metaKey) && current) { e.preventDefault(); keepDraft() }
@@ -292,7 +319,7 @@
         if (!act && (e.ctrlKey || e.metaKey) && current) { e.preventDefault(); keepDraft(); return }
         if (!act || !current) return
         var text = pta.value.trim()
-        if (act === "save" && current.pin) { if (text) current.pin.text = text; else st().pins = st().pins.filter(function (x) { return x !== current.pin }) }
+        if (act === "save" && current.pin) { if (text) { current.pin.text = text; if (chosenTo()) current.pin.to = chosenTo() } else st().pins = st().pins.filter(function (x) { return x !== current.pin }) }
         else if (act === "save" && text && current.el) st().pins.push(newPin(text))
         else if (act === "del" && current.pin) st().pins = st().pins.filter(function (x) { return x !== current.pin })
         if (act === "save" || act === "del") { save(); drawPins(); drawViewerPins() }
@@ -303,7 +330,7 @@
     // ── picking ──
     function setPicking(on) {
       picking = on; doc.body.classList.toggle("picking", on);
-      [btn, dvBtn].forEach(function (b) { if (!b) return; b.classList.toggle("on", on); var l = b.querySelector(".l"), k = b.querySelector("kbd"); if (l) l.textContent = on ? "pick a part…" : "comment on…"; else b.textContent = on ? "pick a part… (Esc)" : "comment on…"; if (k) k.textContent = on ? "Esc" : "c" })
+      [btn, dvBtn].forEach(function (b) { if (!b) return; b.classList.toggle("on", on); var l = b.querySelector(".l"), k = b.querySelector("kbd"); if (l) l.textContent = on ? L("pin.pick") : L("pin.btn"); else b.textContent = on ? L("pin.pickEsc") : L("pin.btn"); if (k) k.textContent = on ? "Esc" : "c" })
       if (!on && hovered) { hovered.classList.remove("pin-hover"); hovered = null }
     }
     doc.addEventListener("mouseover", function (e) {
@@ -328,8 +355,10 @@
         var cp = viewerPart(from), twin = viewerTwin(cp)
         e.preventDefault(); e.stopPropagation()
         if (!twin) {
-          var whole = DV.dvFigure && DV.dvFigure.closest(".figwrap")
-          if (!whole) return
+          // the board's figure frame, else whatever the template keys the figure as (a prose block)
+          var whole = DV.dvFigure && (DV.dvFigure.closest(".figwrap") || cfg.pickable(DV.dvFigure))
+          // never a silent click: picking ends and says why
+          if (!whole) { setPicking(false); say(L("pin.noPart")); return }
           setPicking(false)
           openPop(whole, null, e.target.getBoundingClientRect())
           return
@@ -343,6 +372,7 @@
       if (!el) return
       e.preventDefault(); e.stopPropagation()
       setPicking(false)
+      if (cfg.divert && cfg.divert(el)) return
       openPop(el, null, el.getBoundingClientRect())
     }, true)
     if (btn) btn.addEventListener("click", function (e) { e.stopPropagation(); setPicking(!picking) })
@@ -359,8 +389,12 @@
       // the words stored with the pin are what the reader commented on; the page only confirms them. A template whose
       // element can stand in for another (a pin on a box shown on another level) keeps the stored words (wordsOf)
       var el = cfg.element(p), w = cfg.wordsOf ? cfg.wordsOf(p, el) : el && !p.moved ? cfg.whereOf(el) : { zone: p.where, label: p.label }
-      return "- " + (i + 1) + ". [" + p.id + "] On **" + w.zone + "**" + (w.label ? ", “" + w.label + "”" : "") + (p.moved ? " (no longer on the board)" : "") + ": " + p.text.replace(/\n/g, "\n  ")
+      // a comment for one agent says so inside its id's brackets, so each agent reading the send knows which lines are its own
+      return "- " + (i + 1) + ". [" + p.id + (p.to && p.to !== "all" ? " · to " + String(p.to).replace(/[\[\]\n]/g, " ") : "") + "] On **" + w.zone + "**" + (w.label ? ", “" + w.label + "”" : "") + (p.moved ? " (no longer on the board)" : "") + ":" + tail(p.text)
     }
+    // The words after the label, a newline indented under the list item. A comment that BEGINS with a fenced block goes on lines of
+    // its own: a fence only opens at the start of a line, and after "On **zone**: " the session would read three backticks of inline code.
+    function tail(t) { return (/^\s*(```|~~~)/.test(t) ? "\n  " : " ") + t.replace(/\n/g, "\n  ") }
     // the pins a send would carry now: written, and not taken since their last edit
     function items() {
       var out = []
@@ -385,12 +419,12 @@
       setTimeout(function () { t.style.display = "none"; t.textContent = was }, 6000)
     }
     function sendOne(key, text, lines, b) {
-      if (!root.liveHandOver) { if (b) b.textContent = "only on a served board"; say("not sent: this board is not served, so nothing can be sent from it. Your words are still saved on this page."); return }
+      if (!root.liveHandOver) { if (b) b.textContent = L("pin.onlyServed"); say(L("pin.notServed")); return }
       var txt = ["## My answers: " + doc.title, ""].concat(lines).join("\n")
-      if (b) { b.disabled = true; b.textContent = "sending…" }
+      if (b) { b.disabled = true; b.textContent = L("pin.sending") }
       root.liveHandOver(txt, function (err, stage) {
-        if (err) { if (b) { b.disabled = false; b.textContent = "not sent, try again" } say("not sent, the live server is not answering: your words are still saved on this page"); return }
-        if (stage === "sent") { st().taken[key] = text; save(); drawPins(); taken(); if (b) { b.disabled = false; b.textContent = "send this note" } }
+        if (err) { if (b) { b.disabled = false; b.textContent = L("pin.notSent") } say(L("pin.serverSilent")); return }
+        if (stage === "sent") { st().taken[key] = text; save(); drawPins(); taken(); if (b) { b.disabled = false; b.textContent = L("pin.sendNote") } }
       })
     }
 
@@ -445,6 +479,8 @@
       var el = cfg.pickable(t)
       if (!el || !pop) return false
       setPicking(false)
+      // a diverted pick opens the template's own comment, so the quote goes there with it, never dropped
+      if (cfg.divert && cfg.divert(el, text || "")) return true
       openPop(el, null, el.getBoundingClientRect())
       if (text) { var ta = pop.querySelector("textarea"); ta.value = text; fit(ta); ta.dispatchEvent(new root.Event("input", { bubbles: true })); ta.focus() }
       return true

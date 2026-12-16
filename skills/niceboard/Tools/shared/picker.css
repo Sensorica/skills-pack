@@ -1,0 +1,16 @@
+/* shared/picker.css: the entity picker (shared/picker.js), the look of the shared editor's palette (editor.css § search) */
+.nb-pick { position: fixed; inset: 0; z-index: 60; display: flex; justify-content: center; align-items: flex-start; padding: 10vh 16px 0; background: rgba(0, 0, 0, .35) }
+.nb-pick[hidden] { display: none }
+.nb-pick-box { display: flex; flex-direction: column; width: min(40rem, 100%); max-height: 72vh; background: var(--panel); color: var(--ink); border: 1px solid var(--line); border-radius: 8px; box-shadow: 0 12px 36px rgba(0, 0, 0, .45) }
+.nb-pick-q { margin: .55rem; padding: .4rem .6rem; border: 1px solid var(--line); border-radius: 4px; background: var(--bg); color: var(--ink); font: inherit; font-size: 1rem }
+.nb-pick-list { margin: 0; padding: 0 0 .4rem; list-style: none; overflow: auto }
+.nb-pick-r { display: flex; align-items: center; gap: .6rem; width: 100%; padding: .35rem .8rem; border: 0; background: none; color: var(--ink); text-align: left; cursor: pointer; font: inherit }
+.nb-pick-r:hover, .nb-pick-r.on { background: color-mix(in srgb, var(--accent) 18%, transparent) }
+.nb-pick-t { display: flex; flex-direction: column; min-width: 0 }
+.nb-pick-t b { font-weight: 600; overflow-wrap: anywhere }
+.nb-pick-s { color: var(--dim); font-size: .8rem; overflow-wrap: anywhere }
+.nb-pick-k { flex: none; margin-left: auto; padding: 0 .4rem; border: 1px solid var(--line); border-radius: 3px; color: var(--dim); font-size: .72rem; line-height: 1.5 }
+.nb-pick-foot { margin: 0; padding: 0 .8rem .55rem; color: var(--dim); font-size: .85rem }
+.nb-pick-foot:empty { display: none }
+.bar #find kbd { margin-left: .3rem }
+@media (max-width: 640px) { .bar #find kbd { display: none } }

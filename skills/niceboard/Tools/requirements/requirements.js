@@ -6,7 +6,7 @@
 // keyed by shared/pinkeys.js), on unless the source says `pins: off`. `?ephemeral` reads and writes nothing, for checks.
 (function () {
   "use strict"
-  var M = window.REQ_MODEL, X = window.ReqExport, KEY = window.BRAINSTORM_KEY + ":v1", E = /[?&]ephemeral\b/.test(location.search), FR = M.lang === "fr"
+  var M = window.REQ_MODEL, X = window.ReqExport, KEY = window.BRAINSTORM_KEY + ":v1", E = /[?&]ephemeral\b/.test(location.search), L = window.NB.t
   var $ = function (s, r) { return (r || document).querySelector(s) }, $$ = function (s, r) { return Array.prototype.slice.call((r || document).querySelectorAll(s)) }
   var blank = function () { return { pri: {}, status: {}, notes: {}, pick: {}, other: "", view: "table", order: "priority", threads: {}, taken: {}, pins: [], draft: null } }
   var st = blank()
@@ -25,7 +25,7 @@
     if (!E) {
       st.savedAt = new Date().toISOString()
       var json = JSON.stringify(st)
-      try { localStorage.setItem(KEY, json); savedEl.textContent = "kept in this browser" } catch (e) { savedEl.textContent = "not kept: storage blocked" }
+      try { localStorage.setItem(KEY, json); savedEl.textContent = L("bar.saved") } catch (e) { savedEl.textContent = L("bar.notSaved") }
       window.NB.threads.backup(json)
     }
     stats()
@@ -38,8 +38,8 @@
   var ACTIONS = [
     // the export headings stay as they were: the session that folds a Send reads them
     // two gestures, named for what they do to the statement: a suggestion adds to the discussion and keeps the statement; a rewording replaces all of it
-    { intent: "discuss", label: FR ? "💬 Suggérer ou discuter (garde l'énoncé)" : "💬 Suggest or discuss (keeps the statement)", heading: "Discuss with me" },
-    { intent: "reword", label: FR ? "✎ Remplacer tout l'énoncé par ces mots" : "✎ Replace the whole statement with these words", heading: "Proposed rewordings" },
+    { intent: "discuss", label: L("req.act.discuss"), heading: "Discuss with me" },
+    { intent: "reword", label: L("req.act.reword"), heading: "Proposed rewordings" },
   ]
   var T = window.NB.threads.create({
     state: function () { return st },
@@ -170,6 +170,7 @@
 
   // ── open questions: one pick, a thread ──
   function paintQ(q) {
+    if (q.classList.contains("q-decided")) return // settled in the source: the server rendered it, a pick never touches it
     var id = q.dataset.q, i = st.pick[id]
     $$(".opts button", q).forEach(function (b) { b.classList.toggle("on", Number(b.dataset.opt) === i) })
     q.classList.toggle("settled", i !== undefined)
@@ -191,23 +192,23 @@
   function headText(r) {
     var s = statusOf(r), n = X.rewordOf(r, st)
     if (s === "reworded" && n && n !== r.statement.trim()) return esc(n)
-    return r.revised ? esc(r.revised) + ' <span class="rev">revised</span>' : r.html.statement
+    return r.revised ? esc(r.revised) + ' <span class="rev">' + L("req.revised") + '</span>' : r.html.statement
   }
   function panelHead(id) { var h3 = $("h3", panelEl); if (h3) h3.innerHTML = headText(byId[id]) }
   function panel(id) {
     var r = byId[id], h = r.html, list = rows().map(function (tr) { return tr.dataset.id }), at = list.indexOf(id)
     var s = statusOf(r), n = X.rewordOf(r, st), was = (s === "reworded" && n && n !== r.statement.trim()) || r.revised
-    P.open('<div class="phead"><span class="rid">' + esc(r.id) + ' · ' + esc(r.group) + '</span><button class="x" type="button" aria-label="close the panel (Esc)" title="close (Esc)" data-close>×</button></div><h3>' + headText(r) + '</h3><dl>' +
-      '<dt>Priority</dt><dd>' + $(".prio", document.getElementById(id)).outerHTML + (h.why ? '<div class="dim">my lean, ' + X.NAMES[r.priority] + ': ' + h.why + '</div>' : '') + '</dd>' +
-      '<dt>Kind</dt><dd>' + $(".kind", document.getElementById(id)).outerHTML + '</dd>' +
-      '<dt>Status</dt><dd>' + $(".stat", document.getElementById(id)).outerHTML + '</dd>' +
-      '<dt>Thread</dt><dd><div class="thr-mount" data-anchor="r:' + esc(id) + '"></div></dd>' +
-      (was ? '<dt>Was</dt><dd class="dim">' + h.statement + '</dd>' : '') +
-      '<dt>Falsifier</dt><dd class="fals">' + h.falsifier + '</dd>' +
-      '<dt>Source</dt><dd>' + h.source + '</dd>' +
-      (h.detail ? '<dt>Context</dt><dd>' + h.detail + '</dd>' : '') +
-      '<dt>Checks</dt><dd>' + (h.checks.length ? '<ul>' + h.checks.map(function (c) { return '<li>' + c + '</li>' }).join("") + '</ul>' : '<span class="unc">none yet: nothing proves this row</span>') + '</dd>' +
-      '<dt>Code</dt><dd>' + (r.code.length ? (r.snippets.length ? r.snippets.map(snippet).join("") : '<ul>' + r.code.map(function (c) { return '<li><code>' + esc(c) + '</code></li>' }).join("") + '</ul>') : '<span class="dim">none named</span>') + '</dd>' +
+    P.open('<div class="phead"><span class="rid">' + esc(r.id) + ' · ' + esc(r.group) + '</span><button class="x" type="button" aria-label="' + esc(L("panel.closeAria")) + '" title="' + esc(L("panel.close")) + '" data-close>×</button></div><h3>' + headText(r) + '</h3><dl>' +
+      '<dt>' + L("req.p.priority") + '</dt><dd>' + $(".prio", document.getElementById(id)).outerHTML + (h.why ? '<div class="dim">' + L("req.p.lean", { name: L("req.pri." + r.priority) }) + h.why + '</div>' : '') + '</dd>' +
+      '<dt>' + L("req.p.kind") + '</dt><dd>' + $(".kind", document.getElementById(id)).outerHTML + '</dd>' +
+      '<dt>' + L("req.p.status") + '</dt><dd>' + $(".stat", document.getElementById(id)).outerHTML + '</dd>' +
+      '<dt>' + L("req.p.thread") + '</dt><dd><div class="thr-mount" data-anchor="r:' + esc(id) + '"></div></dd>' +
+      (was ? '<dt>' + L("req.p.was") + '</dt><dd class="dim">' + h.statement + '</dd>' : '') +
+      '<dt>' + L("req.p.falsifier") + '</dt><dd class="fals">' + h.falsifier + '</dd>' +
+      '<dt>' + L("req.p.source") + '</dt><dd>' + h.source + '</dd>' +
+      (h.detail ? '<dt>' + L("req.p.context") + '</dt><dd>' + h.detail + '</dd>' : '') +
+      '<dt>' + L("req.p.checks") + '</dt><dd>' + (h.checks.length ? '<ul>' + h.checks.map(function (c) { return '<li>' + c + '</li>' }).join("") + '</ul>' : '<span class="unc">' + L("req.p.noChecks") + '</span>') + '</dd>' +
+      '<dt>' + L("req.p.code") + '</dt><dd>' + (r.code.length ? (r.snippets.length ? r.snippets.map(snippet).join("") : '<ul>' + r.code.map(function (c) { return '<li><code>' + esc(c) + '</code></li>' }).join("") + '</ul>') : '<span class="dim">' + L("req.noneNamed") + '</span>') + '</dd>' +
       '</dl><div class="nav"><a href="#" data-step="-1">' + (at > 0 ? "← " + esc(list[at - 1]) : "") + '</a><a href="#" data-step="1">' + (at >= 0 && at < list.length - 1 ? esc(list[at + 1]) + " →" : "") + '</a></div>')
     T.mount($(".thr-mount", panelEl), "r:" + id)
   }
@@ -216,8 +217,8 @@
     // the ref opens in the IDE (shared/codelink.ts); one it cannot open carries the reason, never a dead link
     // an instance not built yet is a step to take: the ref stays plain code with a soft note, never struck out (#247)
     var note = s.note ? '<span class="idenote' + (s.pending ? " soft" : "") + '">' + esc(s.note) + "</span>" : ""
-    var head = s.href ? '<a class="sref idelink" href="' + esc(s.href) + '" data-from-label="' + esc(s.ref) + '"><code>' + esc(s.ref) + "</code></a>" + note : '<span class="sref idelink ' + (s.pending ? 'pending" title="' + esc(s.note + ": " + s.hint) : "missing") + '"><code>' + esc(s.ref) + "</code></span>" + note
-    if (s.missing) return '<div class="snip">' + head + (s.note ? "" : ' <span class="unc">not found in the repository</span>') + "</div>"
+    var head = s.href ? '<a class="sref idelink" href="' + esc(s.href) + '" target="_blank" rel="noopener" data-from-label="' + esc(s.ref) + '"><code>' + esc(s.ref) + "</code></a>" + note : '<span class="sref idelink ' + (s.pending ? 'pending" title="' + esc(s.note + ": " + s.hint) : "missing") + '"><code>' + esc(s.ref) + "</code></span>" + note
+    if (s.missing) return '<div class="snip">' + head + (s.note ? "" : ' <span class="unc">' + L("req.p.notFound") + '</span>') + "</div>"
     return '<div class="snip">' + head + '<pre><code>' + s.lines.map(function (l, i) {
       var n = s.from + i, hit = n >= s.hit[0] && n <= s.hit[1]
       return '<span class="ln' + (hit ? " hit" : "") + '"><i>' + n + "</i>" + (l || " ") + "</span>"
@@ -231,7 +232,7 @@
     if (tr) { tr.classList.add("sel"); if (scroll) tr.scrollIntoView({ block: "nearest", behavior: "smooth" }) }
     // P.open shows the panel before filling it: the thread box is sized as it mounts, and a hidden box measures 0
     panel(id)
-    history.replaceState(null, "", "#" + id)
+    history.replaceState(history.state, "", "#" + id)
   }
   function step(d) {
     var list = rows().map(function (tr) { return tr.dataset.id }), at = list.indexOf(selected)
@@ -247,11 +248,13 @@
   })
 
   // ── views and filters ──
+  var noteView = window.NB.viewHistory(function (v) { view(v); save() })
   function view(v) {
     st.view = v
     $$(".views button").forEach(function (b) { b.classList.toggle("on", b.dataset.view === v) })
     $("#table").hidden = v !== "table"; $("#trace").hidden = v !== "trace"
     if (v !== "table") select(null)
+    noteView(v)
   }
   $$(".views button").forEach(function (b) { b.addEventListener("click", function () { view(b.dataset.view); save() }) })
   $$("[data-open]").forEach(function (a) { a.addEventListener("click", function (e) { e.preventDefault(); view("table"); save(); select(a.dataset.open, true) }) })
@@ -280,14 +283,14 @@
     var live = M.requirements.filter(function (r) { return statusOf(r) !== "rejected" }), n = { must: 0, should: 0, could: 0, wont: 0 }
     live.forEach(function (r) { n[X.priorityOf(r, st)]++ })
     var touched = M.requirements.filter(function (r) { var t = st.threads["r:" + r.id]; return st.pri[r.id] || st.status[r.id] || (t && t.entries.length) }).length
-    var settled = M.questions.filter(function (x) { return st.pick[x.id] !== undefined }).length
-    $("#stats").innerHTML = X.ORDER.map(function (p) { return '<div class="row"><span><i class="dot" style="background:' + COL[p] + '"></i>' + X.NAMES[p] + "</span><b>" + n[p] + "</b></div>" }).join("") +
-      '<div class="meter" title="share of the requirements not rejected, by priority (the dots above name the colours)">' + X.ORDER.map(function (p) { return '<i style="width:' + (live.length ? n[p] / live.length * 100 : 0) + "%;background:" + COL[p] + '"></i>' }).join("") + "</div>" +
-      ["functional", "non-functional"].map(function (k) { return '<div class="row"><span>' + (FR ? (k === "functional" ? "fonctionnelles" : "non fonctionnelles") : k) + "</span><b>" + live.filter(function (r) { return r.kind === k }).length + "</b></div>" }).join("") +
-      '<div class="row"><span>' + (FR ? "lignes touchées" : "rows you touched") + "</span><b>" + touched + "/" + M.requirements.length + "</b></div>" +
+    var settled = M.questions.filter(function (x) { return x.picked !== undefined || x.answer !== undefined || st.pick[x.id] !== undefined }).length
+    $("#stats").innerHTML = X.ORDER.map(function (p) { return '<div class="row"><span><i class="dot" style="background:' + COL[p] + '"></i>' + L("req.pri." + p) + "</span><b>" + n[p] + "</b></div>" }).join("") +
+      '<div class="meter" title="' + esc(L("req.stats.meter")) + '">' + X.ORDER.map(function (p) { return '<i style="width:' + (live.length ? n[p] / live.length * 100 : 0) + "%;background:" + COL[p] + '"></i>' }).join("") + "</div>" +
+      ["functional", "non-functional"].map(function (k) { return '<div class="row"><span>' + L("req.kinds." + k) + "</span><b>" + live.filter(function (r) { return r.kind === k }).length + "</b></div>" }).join("") +
+      '<div class="row"><span>' + L("req.stats.touched") + "</span><b>" + touched + "/" + M.requirements.length + "</b></div>" +
       // progress, not what is left (pm#90): warn while a question is open, ok once all are answered
-      (M.questions.length ? '<div class="row prog ' + (settled === M.questions.length ? "ok" : "warn") + '" id="qProg"><span>questions</span><b>' + settled + "/" + M.questions.length + (FR ? " répondues" : " answered") + "</b></div>" : "") +
-      '<div class="row"><span>' + (FR ? "non couvertes" : "uncovered") + "</span><b>" + M.requirements.filter(function (r) { return !r.checks.length }).length + "</b></div>"
+      (M.questions.length ? '<div class="row prog ' + (settled === M.questions.length ? "ok" : "warn") + '" id="qProg"><span>' + L("req.stats.questions") + '</span><b>' + settled + "/" + M.questions.length + L("req.stats.answered") + "</b></div>" : "") +
+      '<div class="row"><span>' + L("req.stats.uncovered") + "</span><b>" + M.requirements.filter(function (r) { return !r.checks.length }).length + "</b></div>"
   }
   var links = $$(".rail nav a"), ids = links.map(function (a) { return a.getAttribute("href").slice(1) })
   function spy() {
@@ -302,7 +305,7 @@
   other.addEventListener("input", function () { st.other = other.value; grow(other); save() })
   addEventListener("keydown", function (e) {
     var ae = document.activeElement, typing = !!ae && (ae.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/.test(ae.tagName) || !!(ae.closest && ae.closest("[contenteditable]:not([contenteditable=false])")))
-    if ((e.ctrlKey || e.metaKey) && e.shiftKey && e.key === "Enter" && !document.getElementById("liveSend")) { e.preventDefault(); return copy() }
+    if ((e.ctrlKey || e.metaKey) && e.shiftKey && (e.key === "Enter" || e.code === "NumpadEnter") && !document.getElementById("liveSend")) { e.preventDefault(); return copy() }
     if (e.key === "Escape") { if (typing) return document.activeElement.blur(); if (selected) return select(null) }
     if (typing || e.ctrlKey || e.metaKey || e.altKey) return
     if (e.key === "j" || e.key === "ArrowDown") { e.preventDefault(); step(1) }
@@ -351,14 +354,14 @@
   window.brainstormEffects = function (map) { if (PN) PN.setEffects(map) }
   function copy(all) {
     var t = answers(all)
-    if (!t) return toast("Nothing changed yet")
-    navigator.clipboard.writeText(t).then(function () { toast("Answers copied") }, function () { toast("The browser blocked the clipboard") })
+    if (!t) return toast(L("bar.nothing"))
+    navigator.clipboard.writeText(t).then(function () { toast(L("bar.copied")) }, function () { toast(L("bar.clipboard")) })
   }
   $("#copyAll").addEventListener("click", function (e) { copy(e.shiftKey) })
   $("#spec").addEventListener("click", function () {
     var a = document.createElement("a"), url = URL.createObjectURL(new Blob([X.spec(M, st)], { type: "text/markdown" }))
     a.href = url; a.download = "REQUIREMENTS.md"; document.body.appendChild(a); a.click(); a.remove()
-    setTimeout(function () { URL.revokeObjectURL(url) }, 1000); toast("REQUIREMENTS.md downloaded")
+    setTimeout(function () { URL.revokeObjectURL(url) }, 1000); toast(L("req.downloaded"))
   })
   $("#reset").addEventListener("click", function () {
     st = blank()
@@ -370,5 +373,5 @@
   if (PN) PN.start()
   if (!E && Object.keys(st.threads).length) save()
   var h = location.hash.slice(1); if (h && byId[h]) select(h, true)
-  if (savedEl && (Object.keys(st.pri).length + Object.keys(st.status).length + Object.keys(st.threads).length + Object.keys(st.pick).length)) savedEl.textContent = "kept in this browser"
+  if (savedEl && (Object.keys(st.pri).length + Object.keys(st.status).length + Object.keys(st.threads).length + Object.keys(st.pick).length)) savedEl.textContent = L("bar.saved")
 })()

@@ -8,10 +8,11 @@
 ;(function () {
   var KEY = (window.BRAINSTORM_KEY || "brainstorm") + ":v1:new"
   var EPHEMERAL = /[?&]ephemeral\b/.test(location.search)
-  var FR = /^fr\b/i.test((document.body && document.body.getAttribute("data-lang")) || document.documentElement.getAttribute("lang") || "")
-  var W = FR
-    ? { tag: "nouveau", read: "marquer comme lu", all: "tout marquer comme lu", list: "voir les nouveautés", head: "en-tête", n: function (k) { return k + (k > 1 ? " nouveautés" : " nouveauté") } }
-    : { tag: "new", read: "mark as read", all: "mark all as read", list: "show what is new", head: "header", n: function (k) { return k + " new" } }
+  var T = function (k, v) { return window.NB && window.NB.t ? window.NB.t(k, v) : k }
+  var W = {
+    get tag() { return T("new.tag") }, get read() { return T("new.read") }, get all() { return T("new.all") }, get list() { return T("new.list") }, get head() { return T("new.head") },
+    n: function (k) { return T(k > 1 ? "new.many" : "new.one", { n: k }) }
+  }
   var mem = null, box = null, bar = null, count = null, list = null
   function $$(s, r) { return Array.prototype.slice.call((r || document).querySelectorAll(s)) }
   function flat(s) { return String(s || "").replace(/​/g, "").replace(/\s+/g, " ").trim() }
@@ -47,13 +48,16 @@
     return !z ? "" : z.el.tagName === "HEADER" ? W.head : flat(z.h ? z.h.textContent : "")
   }
   function shortWords(el) {
-    var t = el.querySelector(".stmt, .q-head b, .adr-head b, :scope > h3, .ihead") || el
+    var t = el.querySelector(".stmt, .q-head b, .adr-head b, .rtitle, :scope > h3, .ihead") || el
     return flat(t.textContent).slice(0, 60)
   }
   function draw() {
     if (!box) { box = document.createElement("div"); box.className = "newmarks"; box.setAttribute("aria-live", "polite"); document.body.appendChild(box) }
     box.innerHTML = ""
     var now = open(), heads = []
+    // data-newopen marks an element whose badge is showing, for a template's own CSS: it goes with the badge, the build's data-new does not
+    $$("[data-newopen]").forEach(function (el) { el.removeAttribute("data-newopen") })
+    now.forEach(function (el) { el.setAttribute("data-newopen", "") })
     now.forEach(function (el) {
       var m = document.createElement("span"); m.className = "newmark"; m.newFor = el
       var t = document.createElement("span"); t.textContent = W.tag; m.appendChild(t)
@@ -110,7 +114,9 @@
     }
     list.hidden = false; fill(true)
     var r = count.getBoundingClientRect()
-    list.style.top = (r.bottom + 6) + "px"; list.style.left = Math.max(8, Math.min(r.left, window.innerWidth - list.offsetWidth - 8)) + "px"
+    // shared/place.js: under the count, flipped above or to the left when there is no room, scrolling when too tall; kept so on resize and scroll
+    window.NB.place.apply(list, r, { gap: 6 })
+    if (!list.__placed) { list.__placed = true; window.NB.place.track(list, function () { return count.getBoundingClientRect() }, { gap: 6 }) }
     count.setAttribute("aria-expanded", "true")
   }
   function closeList() {
@@ -137,14 +143,22 @@
   }
   function place() {
     if (!box) return
-    var sx = window.scrollX || 0, sy = window.scrollY || 0
-    Array.prototype.forEach.call(box.children, function (m) {
-      var e, r = m.newFor && m.newFor.isConnected ? m.newFor.getBoundingClientRect() : null
-      if (!r || (!r.width && !r.height)) { m.hidden = true; return }
-      m.hidden = false
-      if (m.classList.contains("newzone")) { m.style.left = (r.right + sx + 4) + "px"; m.style.top = (r.top + sy) + "px" }
+    var sx = window.scrollX || 0, sy = window.scrollY || 0, ms = Array.prototype.slice.call(box.children)
+    // every read first, then every write: a read after each pill's write forced a layout per pill, 754 of them
+    // on a board of 59 components each time a map changed level or went full page
+    var at = ms.map(function (m) {
+      var r = m.newFor && m.newFor.isConnected ? m.newFor.getBoundingClientRect() : null
+      if (!r || (!r.width && !r.height)) return null
       // a one-line item (a relation) has no border to sit on: the pill follows its text instead of covering it
-      else if (m.newFor.tagName === "LI" && (e = endOf(m.newFor))) { m.style.left = (e.right + sx + 6) + "px"; m.style.top = (e.top + sy + (e.height - m.offsetHeight) / 2) + "px" }
+      return { r: r, e: !m.classList.contains("newzone") && m.newFor.tagName === "LI" ? endOf(m.newFor) : null }
+    })
+    ms.forEach(function (m, i) { m.hidden = !at[i] })
+    var hs = ms.map(function (m, i) { return at[i] && at[i].e ? m.offsetHeight : 0 })
+    ms.forEach(function (m, i) {
+      var a = at[i]; if (!a) return
+      var r = a.r, e = a.e
+      if (m.classList.contains("newzone")) { m.style.left = (r.right + sx + 4) + "px"; m.style.top = (r.top + sy) + "px" }
+      else if (e) { m.style.left = (e.right + sx + 6) + "px"; m.style.top = (e.top + sy + (e.height - hs[i]) / 2) + "px" }
       else { m.style.left = (r.left + sx - 6) + "px"; m.style.top = (r.top + sy - 10) + "px" }
     })
   }

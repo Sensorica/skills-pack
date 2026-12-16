@@ -9,7 +9,7 @@
   var $$ = function (s, r) { return Array.prototype.slice.call((r || document).querySelectorAll(s)) }
   var esc = function (s) { return String(s == null ? "" : s).replace(/[&<>"]/g, function (c) { return { "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c] }) }
   var text = function (html) { var d = document.createElement("div"); d.innerHTML = html || ""; return d.textContent || "" }
-  var SEV = { critical: 0, high: 1, medium: 2, low: 3, nit: 4 }, SEVS = Object.keys(SEV)
+  var FD = window.NB.findings, SEV = FD.SEV, SEVS = FD.SEVS // a finding's card, row, badge, export line and identity: shared/findings.js
   // a local board has no forge review to submit: its verdict is a word to the session, in words that say so
   var VERDICTS = B.local ? [["approve", "Ready for a PR"], ["comment", "Comment"], ["request-changes", "Needs work"]] : [["approve", "Approve"], ["comment", "Comment"], ["request-changes", "Request changes"]]
   var LIVE = /^https?:$/.test(location.protocol)
@@ -57,50 +57,11 @@
   function indexData() {
     files = D.files; byPath = {}
     files.forEach(function (f) { byPath[f.path] = f })
-    allFindings = (B.findings || []).slice().sort(function (a, b) { return SEV[a.severity] - SEV[b.severity] || (a.file < b.file ? -1 : a.file > b.file ? 1 : a.line - b.line) })
-    if (reconcileFindings()) save()
+    allFindings = FD.sort(B.findings || [])
+    if (FD.reconcile(st, B.findings || [], text)) save()
   }
-  // A finding id is a position in one round's list, so a board rewritten for a new round reuses f1 for a different
-  // finding. Measured on pr355 (24 Oct): their round-1 keep and note landed on the new f1. What they wrote on a finding is
-  // therefore held against its identity (file, side, title) and follows the finding that carries it now. The line is
-  // not part of it, since a rebase or a corrected anchor moves it; it only tells apart two findings with one title in
-  // one file, the nearest wins. State whose finding is gone is set aside, never deleted, and comes back if a later
-  // round restores that finding.
-  function findingIdentity(f) { return { k: f.file + ":" + (f.side === "old" ? "L" : "R") + ":" + text(f.title).replace(/\s+/g, " ").trim(), line: f.line } }
-  // at write time the board on screen is the one the state was written against, so that is when its identity is taken
-  function stampFindings() {
-    if (!allFindings) return
-    var ids = {}
-    allFindings.forEach(function (f) { ids[f.id] = findingIdentity(f) })
-    Object.keys(st.findingIds).forEach(function (id) { if (!st.findings[id]) delete st.findingIds[id] })
-    Object.keys(st.findings).forEach(function (id) { if (ids[id]) st.findingIds[id] = ids[id] })
-  }
-  function reconcileFindings() {
-    var now = {}, byKey = {}, moved = {}, changed = false
-    ;(B.findings || []).forEach(function (f) { var i = now[f.id] = findingIdentity(f); (byKey[i.k] = byKey[i.k] || []).push(f.id) })
-    Object.keys(st.findings).forEach(function (id) {
-      var was = st.findingIds[id]
-      if (!was || typeof was !== "object") return // a review comment's state, or state from before identities were kept
-      var cands = byKey[was.k] || [], to = cands.slice().sort(function (a, b) { return Math.abs(now[a].line - was.line) - Math.abs(now[b].line - was.line) || (a === id ? -1 : b === id ? 1 : 0) })[0]
-      if (to === id && was.k === now[id].k) return
-      var item = { s: st.findings[id], taken: st.taken["f:" + id] }
-      if (to && !moved[to]) moved[to] = item
-      else st.orphans[was.k] = item
-      delete st.findings[id]; delete st.taken["f:" + id]; delete st.findingIds[id]; changed = true
-    })
-    Object.keys(moved).forEach(function (id) {
-      // the finding already holds state that stays: the arrival waits aside rather than overwrite it
-      if (st.findings[id]) { st.orphans[now[id].k + "#" + Date.now()] = moved[id]; return }
-      st.findings[id] = moved[id].s; st.findingIds[id] = now[id]
-      if (moved[id].taken !== undefined) st.taken["f:" + id] = moved[id].taken
-    })
-    Object.keys(now).forEach(function (id) {
-      var back = st.orphans[now[id].k]
-      if (back && !st.findings[id]) { st.findings[id] = back.s; if (back.taken !== undefined) st.taken["f:" + id] = back.taken; delete st.orphans[now[id].k]; changed = true }
-      if (st.findings[id] && JSON.stringify(st.findingIds[id]) !== JSON.stringify(now[id])) { st.findingIds[id] = now[id]; changed = true }
-    })
-    return changed
-  }
+  // what they wrote on a finding follows its identity (file, side, title) across rounds: FD.stamp and FD.reconcile
+  function stampFindings() { FD.stamp(st, allFindings, text) }
   indexData()
   var anchorOf = function (path, side, line) { return path + "#" + side + line }
   var fAnchor = function (f) { return anchorOf(f.file, f.side === "old" ? "L" : "R", f.line) }
@@ -181,6 +142,7 @@
   // board's own markup and in a store of their own (one T walks every anchor of its store). A note leaves only once
   // "Draft my reply" is pressed; a change made after that leaves with Send (leavesOnceEntered) ──
   var TR = window.NB.threads.create({
+    draftsAs: "reply",
     state: function () { st.replyThreads = st.replyThreads || {}; st.taken = st.taken || {}; return { threads: st.replyThreads, taken: st.taken } },
     save: save, answers: {}, label: function (k) { return k }, leavesOnceEntered: true, oneEntry: true, wrap: "rthr", hide: function () { return true },
     actions: [{ intent: "reply", label: "✎ Draft my reply", heading: "Draft my replies" }],
@@ -283,9 +245,9 @@
   var batchTpl = document.getElementById("batchList"), beforeBatch = sideView
   function setSide(v) { if (v === "batch" && !batchTpl) return; if (v === "batch" && sideView !== "batch") beforeBatch = sideView; sideView = v; drawSide() }
   function changedRow(p, depth) {
-    var f = byPath[p], fs = findingsIn(p), worst = fs.length ? fs.map(function (x) { return sevOf(x.id, x.severity) }).sort(function (a, b) { return SEV[a] - SEV[b] })[0] : "", mine = commentsIn(p)
+    var f = byPath[p], fs = findingsIn(p), mine = commentsIn(p)
     var k = kindOf(f), from = fromOf(f)
-    return '<button type="button" class="file changed ' + esc(k) + (active === "file:" + p ? " on" : "") + (st.viewed[p] ? " viewed" : "") + '" style="--depth:' + depth + '" data-open="file:' + esc(p) + '" title="' + esc(p + " · " + k + (f.oldPath ? " from " + f.oldPath : "")) + '">' + stMark(f) + '<span class="fn">' + esc(p.split("/").pop()) + (from ? '<span class="from">from ' + esc(from) + "</span>" : "") + '</span><span class="meta">' + (fs.length ? '<span class="badge ' + worst + '" title="' + fs.length + ' finding(s)">' + fs.length + "</span>" : "") + (mine ? '<span class="badge me" title="your comments">' + mine + "</span>" : "") + '<span class="add">+' + f.additions + '</span><span class="del">−' + f.deletions + "</span></span></button>"
+    return '<button type="button" class="file changed ' + esc(k) + (active === "file:" + p ? " on" : "") + (st.viewed[p] ? " viewed" : "") + '" style="--depth:' + depth + '" data-open="file:' + esc(p) + '" title="' + esc(p + " · " + k + (f.oldPath ? " from " + f.oldPath : "")) + '">' + stMark(f) + '<span class="fn">' + esc(p.split("/").pop()) + (from ? '<span class="from">from ' + esc(from) + "</span>" : "") + '</span><span class="meta">' + FD.badge(fs, function (x) { return sevOf(x.id, x.severity) }) + (mine ? '<span class="badge me" title="your comments">' + mine + "</span>" : "") + '<span class="add">+' + f.additions + '</span><span class="del">−' + f.deletions + "</span></span></button>"
   }
   function repoRow(p, depth) {
     if (byPath[p]) return changedRow(p, depth)
@@ -528,7 +490,7 @@
   function findingHtml(x) {
     var s = st.findings[x.id] || {}
     var sv = sevOf(x.id, x.severity)
-    return '<div class="ann ' + sv + (s.react === "dismiss" ? " dismissed" : "") + '" id="ann-' + esc(x.id) + '" data-f="' + esc(x.id) + '"><div class="ann-h">' + sevPick("f:" + x.id, sv) + "<b>" + x.title + '</b><span class="who">Claude · ' + x.status + "</span>" + (x.revised ? '<span class="badge rev" title="I rewrote this finding after your reply">revised</span><span class="dim cnote">' + x.revised + "</span>" : "") + "</div>" + textBody(x.id, x.body, x.raw) + '<div class="acts-row"><button type="button" class="chip' + (s.react === "agree" ? " on" : "") + '" data-react="agree">✓ keep</button>' + editButton(x.id) + '<button type="button" class="chip' + (s.react === "dismiss" ? " on" : "") + '" data-react="dismiss">✕ dismiss</button><button type="button" class="chip" data-reply>💬 reply</button>' + (s.note ? chip(x.revised && s.intent === "review" && taken("f:" + x.id, s.note) ? "folded" : reviewOfFinding[x.id] && taken("f:" + x.id, s.note) ? "review" : liveAnswers(x.id).length && taken("f:" + x.id, s.note) ? "answered" : taken("f:" + x.id, s.note) || s.sentNote === s.note ? "sent" : "draft") : "") + "</div>" + pastHtml(x.id) + (sentOf(x.id) && !(reviewOfFinding[x.id] && taken("f:" + x.id, s.note)) ? '<div class="reply you"><span class="who">You</span><div class="body">' + esc(sentOf(x.id)) + "</div></div>" + (liveAnswers(x.id).length ? liveAnswers(x.id).map(answerHtml).join("") + '<div class="acts-row"><button type="button" class="chip" data-fclear="' + esc(x.id) + '" title="Close this discussion: the thread and your note are cleared from the board">✓ clear</button><button type="button" class="chip" data-reply>💬 reply again</button></div>' : '<p class="dim cnote">sent · waiting for Claude\'s answer here</p>') : "") + (reviewOfFinding[x.id] && s.note && taken("f:" + x.id, s.note) ? '<p class="done-note"><span class="badge rv">✓ added to the review</span> your reply is in the pending review on ' + esc(reviewOfFinding[x.id].file.split("/").pop()) + ":" + (reviewOfFinding[x.id].start ? reviewOfFinding[x.id].start + "–" : "") + reviewOfFinding[x.id].line + ' <a href="#" data-goto-r="' + esc(reviewOfFinding[x.id].id) + '">see it</a></p>' : '') + (!(reviewOfFinding[x.id] && s.note && taken("f:" + x.id, s.note)) && !(sentOf(x.id) && s.note === sentOf(x.id) && !s.reopen) && (s.note || s.open) ? '<textarea data-fnote="' + esc(x.id) + '" placeholder="Your reply or the comment you would post…">' + esc(s.note || "") + '</textarea><div class="acts-row"><button type="button" class="chip go' + (s.intent === "review" ? " on" : "") + '" data-fintent="review" title="Claude reworks this finding with your point; the finding is what goes in the review">↻ Improve the finding</button><button type="button" class="chip go' + (s.intent === "discuss" ? " on" : "") + '" data-fintent="discuss" title="Send your reply to Claude to talk it over">💬 Discuss with Claude</button><button type="button" class="chip" data-cclose>Cancel</button><span class="dim cnote">' + (s.intent ? (s.intent === "review" ? "to fold into the finding" : "to discuss") + (s.note && taken("f:" + x.id, s.note) ? " · sent" : "") : "") + "</span></div>" : "") + "</div>"
+    return FD.card(x, s, { sev: sv, pick: sevPick("f:" + x.id, sv), body: textBody(x.id, x.body, x.raw), edit: editButton(x.id), state: (s.note ? chip(x.revised && s.intent === "review" && taken("f:" + x.id, s.note) ? "folded" : reviewOfFinding[x.id] && taken("f:" + x.id, s.note) ? "review" : liveAnswers(x.id).length && taken("f:" + x.id, s.note) ? "answered" : taken("f:" + x.id, s.note) || s.sentNote === s.note ? "sent" : "draft") : ""), tail: pastHtml(x.id) + (sentOf(x.id) && !(reviewOfFinding[x.id] && taken("f:" + x.id, s.note)) ? '<div class="reply you"><span class="who">You</span><div class="body">' + esc(sentOf(x.id)) + "</div></div>" + (liveAnswers(x.id).length ? liveAnswers(x.id).map(answerHtml).join("") + '<div class="acts-row"><button type="button" class="chip" data-fclear="' + esc(x.id) + '" title="Close this discussion: the thread and your note are cleared from the board">✓ clear</button><button type="button" class="chip" data-reply>💬 reply again</button></div>' : '<p class="dim cnote">sent · waiting for Claude\'s answer here</p>') : "") + (reviewOfFinding[x.id] && s.note && taken("f:" + x.id, s.note) ? '<p class="done-note"><span class="badge rv">✓ added to the review</span> your reply is in the pending review on ' + esc(reviewOfFinding[x.id].file.split("/").pop()) + ":" + (reviewOfFinding[x.id].start ? reviewOfFinding[x.id].start + "–" : "") + reviewOfFinding[x.id].line + ' <a href="#" data-goto-r="' + esc(reviewOfFinding[x.id].id) + '">see it</a></p>' : '') + (!(reviewOfFinding[x.id] && s.note && taken("f:" + x.id, s.note)) && !(sentOf(x.id) && s.note === sentOf(x.id) && !s.reopen) && (s.note || s.open) ? '<textarea data-fnote="' + esc(x.id) + '" placeholder="Your reply or the comment you would post…">' + esc(s.note || "") + '</textarea><div class="acts-row"><button type="button" class="chip go' + (s.intent === "review" ? " on" : "") + '" data-fintent="review" title="Claude reworks this finding with your point; the finding is what goes in the review">↻ Improve the finding</button><button type="button" class="chip go' + (s.intent === "discuss" ? " on" : "") + '" data-fintent="discuss" title="Send your reply to Claude to talk it over">💬 Discuss with Claude</button><button type="button" class="chip" data-cclose>Cancel</button><span class="dim cnote">' + (s.intent ? (s.intent === "review" ? "to fold into the finding" : "to discuss") + (s.note && taken("f:" + x.id, s.note) ? " · sent" : "") : "") + "</span></div>" : "") })
   }
   // what they actually sent on a finding, the text a thread shows as theirs; a draft is not part of the thread yet
   // my answers on a finding that they have not cleared
@@ -745,9 +707,9 @@
     h += '<div class="xs">Definition</div>' + (s.def ? '<div class="xl">' + locLink(s.def) + "</div>" : '<div class="xl dim">outside this repository</div>')
     h += '<div class="xs">References <span class="dim">' + (s.refs.length + (s.more || 0)) + "</span></div>" + (s.refs.length ? '<ul class="xl">' + s.refs.map(function (l) { return "<li>" + locLink(l) + "</li>" }).join("") + "</ul>" : '<div class="xl dim">none in this repository</div>') + (s.more ? '<div class="xl dim">and ' + s.more + " more</div>" : "")
     xrefEl = document.createElement("div"); xrefEl.className = "xref"; xrefEl.innerHTML = h; document.body.appendChild(xrefEl)
-    var w = xrefEl.offsetWidth, ht = xrefEl.offsetHeight
-    xrefEl.style.left = Math.max(8, Math.min(e.clientX, innerWidth - w - 8)) + "px"
-    xrefEl.style.top = Math.max(8, e.clientY + 14 + ht > innerHeight ? e.clientY - ht - 8 : e.clientY + 14) + "px"
+    // shared/place.js: at the pointer, flipped above or to the left when there is no room, scrolling when too tall
+    var at = { x: e.clientX, y: e.clientY }
+    window.NB.place.apply(xrefEl, at, { gap: 14 }); window.NB.place.track(xrefEl, function () { return at }, { gap: 14 })
     // the definition and the references are one list they walk with the arrows: Enter opens, Escape closes
     var first = xrefEl.querySelector("[data-xgo]"); if (first) first.focus()
   }
@@ -770,9 +732,7 @@
     hoverEl = document.createElement("div"); hoverEl.className = "xref xhov"; hoverEl.setAttribute("role", "tooltip")
     hoverEl.innerHTML = hoverHtml(s) + '<div class="xs dim">Ctrl+click for the definition and references</div>'
     document.body.appendChild(hoverEl)
-    var w = hoverEl.offsetWidth, ht = hoverEl.offsetHeight
-    hoverEl.style.left = Math.max(8, Math.min(x, innerWidth - w - 8)) + "px"
-    hoverEl.style.top = Math.max(8, y - ht - 10 < 8 ? y + 18 : y - ht - 10) + "px"
+    window.NB.place.apply(hoverEl, { x: x, y: y }, { gap: 10, prefer: "above" })
   }
   if (X) $("#view").addEventListener("mousemove", function (e) {
     if (e.ctrlKey || e.metaKey || xrefEl) { closeHover(); return }
@@ -1018,7 +978,7 @@
       h += publishHtml()
     }
     if (reviewing()) {
-      h += '<div class="sec-h">Findings <span class="n">' + findings.length + '</span></div><div class="group"><ul class="flist">' + (findings.length ? findings.map(function (f) { var s = st.findings[f.id] || {}; return '<li><button type="button" class="fitem' + (s.react === "dismiss" ? " dismissed" : "") + '" data-goto-f="' + esc(f.id) + '"><span class="badge ' + sevOf(f.id, f.severity) + '">' + sevOf(f.id, f.severity) + '</span><span class="t">' + f.title + '</span><span class="loc">' + esc(f.file) + ":" + f.line + " · " + f.status + "</span>" + (s.react || s.note ? '<span class="state">' + (s.react === "agree" ? "✓ kept" : s.react === "dismiss" ? "✕ dismissed" : "") + (s.note ? (s.react ? " · " : "") + "replied" : "") + "</span>" : "") + "</button></li>" }).join("") : '<li class="empty">No findings.</li>') + "</ul></div>"
+      h += '<div class="sec-h">Findings <span class="n">' + findings.length + '</span></div><div class="group"><ul class="flist">' + (findings.length ? findings.map(function (f) { return FD.item(f, st.findings[f.id], sevOf(f.id, f.severity)) }).join("") : '<li class="empty">No findings.</li>') + "</ul></div>"
       var cs = B.claims || [], bad = cs.filter(function (c) { return c.verdict !== "confirmed" }).length
       if (cs.length) h += '<div class="sec-h">Claims <span class="n">' + (cs.length - bad) + "/" + cs.length + ' confirmed</span></div><div class="group"><a href="#" data-goto-tab="overview" class="empty">' + (bad ? bad + " not confirmed: read them on the Overview" : "All confirmed: details on the Overview") + "</a></div>"
     }
@@ -1140,7 +1100,7 @@
 
   // ── keys ──
   addEventListener("keydown", function (e) {
-    if ((e.ctrlKey || e.metaKey) && e.shiftKey && e.key === "Enter" && !document.getElementById("liveSend")) { e.preventDefault(); copy(); return }
+    if ((e.ctrlKey || e.metaKey) && e.shiftKey && (e.key === "Enter" || e.code === "NumpadEnter") && !document.getElementById("liveSend")) { e.preventDefault(); copy(); return }
     // the references popup and the symbol search own the keyboard while they hold the focus
     if ((e.target.closest && e.target.closest("textarea,input,select,.xref,.sev-pop")) || e.ctrlKey || e.metaKey || e.altKey) return
     if (e.key === "n" || e.key === "p") { if (!findings.length) return; fIndex = (fIndex + (e.key === "n" ? 1 : -1) + findings.length) % findings.length; gotoFinding(findings[fIndex].id) }
@@ -1183,12 +1143,20 @@
     history[hashReady ? "pushState" : "replaceState"](null, "", h || location.pathname + location.search)
     hashReady = true
   }
-  // #f=path or #f=path:line (a changed file), #r=path:line (any file of the repo): a line opens the file on it
+  // #f=path or #f=path:line (a changed file), #r=path:line (any file of the repo): a line opens the file on it;
+  // a changed file's bare #path or #path:line is read as #f=
   var hashLine = 0, hashEnd = 0
   function fromHash() {
     if (!location.hash || location.hash === "#") { active = FIXED[0]; navLine = null; return }
     if ((location.hash === "#plan" || location.hash === "#overview") && FIXED.indexOf(location.hash.slice(1)) >= 0) { active = location.hash.slice(1); navLine = null; return }
-    var m = /^#([fr])=(.+?)(?::(\d+)(?:-(\d+))?)?$/.exec(location.hash); if (!m) return
+    var m = /^#([fr])=(.+?)(?::(\d+)(?:-(\d+))?)?$/.exec(location.hash)
+    // the bare #path:line or #path of a changed file, as a part dragged into the drawer's chat names it (shared/chatref.js)
+    if (!m) {
+      var b = /^#(.+?)(?::(\d+)(?:-(\d+))?)?$/.exec(location.hash), bp = ""
+      try { bp = b ? decodeURIComponent(b[1]) : "" } catch (e) { bp = "" }
+      if (!bp || !byPath[bp]) return
+      m = [b[0], "f", b[1], b[2], b[3]]
+    }
     var p = decodeURIComponent(m[2]); var id = (m[1] === "f" && byPath[p] ? "file:" : "repo:") + p
     if (!tabs.some(function (t) { return t.id === id })) tabs.push({ id: id })
     // a line of a repo file is kept too: the file loads later, and the line is shown once it has (pendingLine)
@@ -1216,7 +1184,7 @@
     if (by("discuss").length) out.push("## Discuss with me before the review", "", by("discuss").join("\n"), "")
     lines = by("")
     if (lines.length) out.push("## Line comments", "", lines.join("\n"), "")
-    var fline = function (f) { var s = st.findings[f.id], n = (s.note || "").trim(), sent = n && taken("f:" + f.id, s.note); return "- " + f.id + " (" + sevOf(f.id, f.severity) + ", `" + f.file + ":" + f.line + "`) " + text(f.title) + ": " + (s.react === "agree" ? "keep" : s.react === "dismiss" ? "dismiss" : "reply") + (n && !sent ? ". " + n : "") }
+    var fline = function (f) { var s = st.findings[f.id], n = (s.note || "").trim(), sent = n && taken("f:" + f.id, s.note); return FD.line(f, sevOf(f.id, f.severity), s, n && !sent ? n : "", text) }
     var fr = function (want) { return findings.filter(function (f) { var s = st.findings[f.id]; return s && (s.note || "").trim() && !taken("f:" + f.id, s.note) && (s.intent || "") === want }) }
     if (fr("review").length) out.push("## Improve these findings with my point", "", "Fold each into the finding itself (no new comment on the same lines).", "", fr("review").map(fline).join("\n"), "")
     if (fr("discuss").length) out.push("## Discuss these findings with me", "", fr("discuss").map(fline).join("\n"), "")

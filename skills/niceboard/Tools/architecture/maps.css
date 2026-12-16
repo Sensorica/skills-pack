@@ -8,16 +8,14 @@
 .figwrap .fn{display:inline-block;min-width:1.4rem;height:1.4rem;line-height:1.3rem;text-align:center;border:1px solid var(--dim);border-radius:50%;font-size:.75rem;margin-right:.45rem}
 .figwrap .figtools{display:flex;justify-content:flex-end;gap:.4rem;margin:0 0 .4rem}
 .fig{overflow-x:auto;text-align:center;border-radius:6px;cursor:default}
-.fig svg{max-width:100%;max-height:40rem;width:auto;height:auto}
+.fig svg{max-width:100%;max-height:40rem;width:auto;height:auto;overflow:visible}
+/* overflow:visible: a box near the drawing's edge glows past its viewBox instead of being cut by it; the figure around still clips at its own frame */
 .fig .m-dark{display:none}
 html.dark .fig .m-dark{display:block}html.dark .fig .m-light{display:none}
 /* every box is a button to its spec; the open one is ringed in every diagram it appears in */
 .fig svg g[id*="-flowchart-"]{cursor:pointer}
 .fig svg g[id*="-flowchart-"]:hover{filter:drop-shadow(0 0 3px var(--accent))}
-.fig svg g.sel{filter:drop-shadow(0 0 2px var(--warn)) drop-shadow(0 0 8px var(--warn))}
-/* the thick outline of a ringed box is in each SVG's own style (Architecture.ts C4_RULES), where it can outrank the kind fills */
-@media (prefers-reduced-motion:no-preference){.fig svg g.sel{animation:selpulse 1.2s ease-out 2}}
-@keyframes selpulse{50%{filter:drop-shadow(0 0 4px var(--warn)) drop-shadow(0 0 22px var(--warn))}}
+/* the thick outline, the glow and its pulse of a ringed box are in each SVG's own style and defs (maps.ts C4_RULES, glowDefs): a CSS drop-shadow() on an SVG <g> is clipped by the browser to a box a few pixels wider than the element, which showed as a square frame around the halo */
 
 /* pm#71, pm#72: a map keeps the diagram at its natural size (text at the size it was drawn) and pans and
    zooms in place instead of shrinking it into the column; the panel never squeezes the drawing smaller */
@@ -37,6 +35,7 @@ body.map-dragging{-webkit-user-select:none;user-select:none}
 .map .figwrap figcaption{display:none}
 /* C4 notation from the theme: people and containers in the accent, externals grey and dashed, stores as cylinders */
 .fig svg g.k_person :is(path,rect,circle,polygon,ellipse){fill:color-mix(in srgb,var(--accent) 48%,var(--panel))!important;stroke:var(--accent)!important;stroke-width:2px}
+html.dark .fig svg g.k_person :is(path,rect,circle,polygon,ellipse){fill:color-mix(in srgb,var(--accent) 36%,var(--panel))!important}
 .fig svg :is(g.k_service,g.k_module,g.k_ui,g.k_store) :is(path,rect,polygon,ellipse){fill:color-mix(in srgb,var(--accent) 26%,var(--panel))!important;stroke:var(--accent)!important}
 .fig svg g.k_external :is(path,rect,polygon){fill:color-mix(in srgb,var(--dim) 32%,var(--panel))!important;stroke:var(--dim)!important;stroke-dasharray:6 4}
 /* Mermaid sizes each label box once, at build time, from its own font metrics: a label drawn a hair wider here spills, never clips */
@@ -82,3 +81,25 @@ body.map-full .panel:not([hidden]){position:fixed;top:.8rem;right:.8rem;bottom:.
 body.show-now .fig svg :is(g.ch_new,path.ch_new,g.label.ch_new){display:none}
 body.show-now .fig svg g.edgeLabel:has(> g.label.ch_new){display:none}
 body.show-change .fig svg g.node:not(.ch_new,.ch_modified,.ch_removed),body.show-change .fig svg path.flowchart-link:not(.ch_new,.ch_modified,.ch_removed),body.show-change .fig svg g.edgeLabel:not(:has(> g.label:is(.ch_new,.ch_modified,.ch_removed))){opacity:.18}
+/* phases (maps.ts phaseBar, maps.js): a phase picked shows the architecture as it stands after it; a layer's box toggles that layer */
+.phbar{display:flex;flex-wrap:wrap;align-items:center;gap:.3rem .45rem;margin:.45rem 0 0;font-size:.84rem}
+.phbar .phlab{color:var(--dim);font-weight:700;text-transform:uppercase;letter-spacing:.06em;font-size:.72rem;margin-right:.2rem}
+.phbar .phc{display:inline-flex;align-items:center;gap:0}
+.phbar .phpick{padding:.12rem .55rem}
+.phbar .phc .phpick{border-radius:6px 0 0 6px}
+.phbar .phpick.on{background:var(--accent);color:var(--bg);border-color:var(--accent)}
+.phbar .phon{display:inline-flex;align-items:center;padding:0 .35rem;border:1px solid var(--line);border-left:0;border-radius:0 6px 6px 0;align-self:stretch;cursor:pointer}
+.phbar .phon input{margin:0;accent-color:var(--accent);cursor:pointer}
+.fig svg .ph-off{display:none!important}
+.fig svg .ph-plain .c4ch{display:none!important}
+/* the minimap (maps.js paintMini): the whole level in the map's head, beside the breadcrumb, while the view shows only part of it, its boxes, the hub filled, a frame where the view is; never over the figure, where it hid a box at 1280 */
+.minimap{flex:none;display:inline-flex;align-items:center;gap:.35rem;padding:2px 4px;border:1px solid var(--line);border-radius:6px;background:var(--panel);cursor:pointer;line-height:1}
+.minimap:hover{border-color:var(--accent)}
+.minimap[hidden]{display:none}
+.minimap .mm-cap{font-size:.66rem;color:var(--dim);text-transform:uppercase;letter-spacing:.05em;white-space:nowrap}
+.minimap svg{display:block;height:2.1rem;width:auto;max-width:7.5rem}
+.minimap .mm-n{fill:color-mix(in srgb,var(--accent) 45%,var(--panel));stroke:none}
+.minimap .mm-hub{fill:var(--accent)}
+.minimap .mm-l{stroke:var(--ink);stroke-opacity:.55;stroke-width:1px;vector-effect:non-scaling-stroke}
+.minimap .mm-b{fill:none;stroke:var(--dim);stroke-dasharray:24 16;stroke-width:8;vector-effect:non-scaling-stroke;stroke-width:1px}
+.minimap .mm-v{fill:color-mix(in srgb,var(--ink) 8%,transparent);stroke:var(--ink);stroke-width:1.5px;vector-effect:non-scaling-stroke}

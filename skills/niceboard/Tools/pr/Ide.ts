@@ -19,6 +19,7 @@ import { join, resolve } from "node:path"
 import { gatherSha } from "./Gather.ts"
 import { buildPR } from "./PR.ts"
 import { ideDir } from "../shared/codelink.ts"
+import { writeBoardFile } from "../shared/writeboard.ts"
 
 const git = (dir: string, args: string[]) => execFileSync("git", ["-C", dir, ...args], { encoding: "utf8", stdio: ["ignore", "pipe", "pipe"] }).trim()
 
@@ -30,7 +31,7 @@ export async function buildIde(repoDir: string, rev = "HEAD", opts: { code?: boo
   const src = `---\ntemplate: pr\ndata: ide.pr.json\n${data.hl ? "code: ide.code\n" : ""}---\n\n# ${data.title}\n`
   const source = join(dir, "ide.md"), html = join(dir, "ide.html")
   writeFileSync(source, src)
-  writeFileSync(html, buildPR(src, { out: html, source: "ide.md", sourcePath: source, drawer: false }))
+  writeBoardFile(html, buildPR(src, { out: html, source: "ide.md", sourcePath: source, drawer: false }))
   return { dir, html, sha }
 }
 

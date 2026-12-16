@@ -6,11 +6,19 @@
  * as markdown. Two fenced blocks carry the model the diagrams are generated from:
  *
  *   ```board-components   id, name, level (system, container, component), parent, kind (person,
- *                         external, service, store, module, ui), tech, does, satisfies, code, change
+ *                         external, service, store, module, ui), tech, does, satisfies, code, change, entry, links
  *   ```board-relations    from, to, says, via, change
  *
  * `change` says what the design does to a box or an arrow: `existing` (the default, it is there today), `new`,
  * `modified` or `removed`; the maps draw each apart and the spec says it in words.
+ *
+ * `phase` names the step of the design that brings a box, an arrow or an interface about, one of the ordered labels
+ * declared in the frontmatter (`phases: today, U1, U2`). A box or an arrow with a phase and no `change` is `new` in it.
+ * The maps and the Specification then show the architecture as it stands after any phase; a page with no `phases:`
+ * draws as before, and a `phase` on it fails the build.
+ *
+ * `entry` marks a box where the system is entered: `true`, or a short text naming who enters there
+ * (`entry: adoptant`). The maps draw ▶ before its name and a button in each map's head rings them all.
  *
  * Every diagram on the page is generated from these two blocks, so a box without its spec cannot exist,
  * and a relation or a parent naming a component the page does not have fails the build.
@@ -20,6 +28,10 @@
  *
  *   ```board-interfaces   id, component, kind (route, function, event, config, type), lang, signature,
  *                         contract, satisfies: drawn in its component's Specification section
+ *
+ * `links` is a list of `{ label, url }`, each url an http(s) address or a site-relative `/path`: the pages that
+ * explain a box, an arrow or an interface (an issue, a design note, a published doc), listed in its spec.
+ * `repo: <owner>/<name>` with `sha:` in the frontmatter makes every `code` ref a link to that file at that commit on GitHub.
  *
  *   ```board-threads      on (adr:<id>, c:<id>, if:<id>), to, text, revised: Claude's answers in the
  *                         threads of a decision, a component or an interface (shared/threads.ts)
@@ -38,14 +50,27 @@ export type Kind = (typeof KINDS)[number]
 
 export const CHANGES = ["existing", "new", "modified", "removed"] as const
 export type Change = (typeof CHANGES)[number]
-export type Component = { id: string; name: string; level: Level; parent?: string; kind: Kind; tech?: string; does?: string; satisfies: string[]; code: string[]; change?: Change }
-export type Relation = { from: string; to: string; says?: string; via?: string; change?: Change }
+/** The words a board shows for a status in place of `new`, `modified` or `removed`, from the frontmatter keys `change-new`,
+ * `change-modified` and `change-removed`. The stored `change:` values never change; only what the page says does. */
+export type ChangeLabels = Partial<Record<Exclude<Change, "existing">, string>>
+export function changeLabelsOf(frontmatter: Record<string, string>): ChangeLabels {
+  const out: ChangeLabels = {}
+  for (const ch of ["new", "modified", "removed"] as const) {
+    const v = frontmatter[`change-${ch}`]?.trim()
+    if (v) out[ch] = v
+  }
+  return out
+}
+/** a page that explains an item, listed in its spec: an http(s) address or a site-relative `/path` */
+export type Link = { label: string; url: string }
+export type Component = { id: string; name: string; level: Level; parent?: string; kind: Kind; tech?: string; does?: string; satisfies: string[]; code: string[]; change?: Change; entry?: true | string; phase?: string; links?: Link[] }
+export type Relation = { from: string; to: string; says?: string; via?: string; change?: Change; phase?: string; links?: Link[] }
 /** the anchor of a thread on an architecture board: a decision, a component, an interface */
 export const ANCHOR = { adr: (id: string) => `adr:${id}`, component: (id: string) => `c:${id}`, iface: (id: string) => `if:${id}` }
 export const IFACE_KINDS = ["route", "function", "event", "config", "type"] as const
 /** the languages a signature may be highlighted in, each with the file extension the highlighter keys on */
 export const LANGS: Record<string, string> = { typescript: "ts", javascript: "js", yaml: "yaml", json: "json", rust: "rs", php: "php", bash: "sh", toml: "toml", sql: "sql", python: "py", go: "go", graphql: "graphql" }
-export type Interface = { id: string; component: string; kind: (typeof IFACE_KINDS)[number]; lang: string; signature: string; contract?: string; satisfies: string[] }
+export type Interface = { id: string; component: string; kind: (typeof IFACE_KINDS)[number]; lang: string; signature: string; contract?: string; satisfies: string[]; phase?: string; links?: Link[] }
 export type Adr = { id: string; title: string; context?: string; options: { pick: string; effect?: string }[]; lean?: number; why?: string; consequences?: string; satisfies: string[]; touches: string[]; picked?: number }
 export type Part = { kind: "markdown"; text: string } | { kind: "mermaid"; source: string } | { kind: "map" } | { kind: "later"; block: string; count: number } | { kind: "adrs"; ids: string[] }
 export type Section = { id: string; title: string; parts: Part[] }
@@ -53,6 +78,8 @@ export type ArchitectureDoc = {
   frontmatter: Record<string, string>
   title: string
   lang: "en" | "fr"
+  /** the design's steps in order (frontmatter `phases:`), empty when the page declares none */
+  phases: string[]
   intro: Part[]
   sections: Section[]
   components: Component[]
@@ -67,10 +94,10 @@ export type ArchitectureDoc = {
 
 export class ArchitectureError extends Error {}
 
-const COMPONENT_FIELDS = ["id", "name", "level", "parent", "kind", "tech", "does", "satisfies", "code", "change"]
-const RELATION_FIELDS = ["from", "to", "says", "via", "change"]
+const COMPONENT_FIELDS = ["id", "name", "level", "parent", "kind", "tech", "does", "satisfies", "code", "change", "entry", "phase", "links"]
+const RELATION_FIELDS = ["from", "to", "says", "via", "change", "phase", "links"]
 const ADR_FIELDS = ["id", "title", "context", "options", "lean", "why", "consequences", "satisfies", "touches", "picked"]
-const IFACE_FIELDS = ["id", "component", "kind", "lang", "signature", "contract", "satisfies"]
+const IFACE_FIELDS = ["id", "component", "kind", "lang", "signature", "contract", "satisfies", "phase", "links"]
 const LATER = ["annexe"]
 const REFUSED = ["stickies", "decisions", "compare", "idea", "sketch", "reply", "index", "requirements", "questions"]
 // a component id is a Mermaid node id: plain, and never one of the words a flowchart reserves
@@ -109,12 +136,69 @@ function items(data: unknown, block: string, line: number, fields: string[]): Re
   })
 }
 
+/** Whether a link may be published: http(s) to a host that is not this machine, or a path from the site's root, never
+ * `file:`, a loopback address or a `..` step. */
+export function linkUrlOk(url: string): boolean {
+  // a `..` step is refused as the browser reads it: percent-encoded dots decode to the same step
+  const steps = (path: string) => { try { return decodeURIComponent(path).split(/[/\\]/).includes("..") } catch { return true } }
+  if (/^\/(?!\/)/.test(url)) return !steps(url.split(/[?#]/)[0]!)
+  let u: URL
+  try { u = new URL(url) } catch { return false }
+  if (u.protocol !== "https:" && u.protocol !== "http:") return false
+  // this machine by any of its names: localhost (a trailing dot too), a loopback or unspecified address, IPv4 or IPv6
+  const host = u.hostname.toLowerCase().replace(/\.$/, "")
+  if (host === "localhost" || host.endsWith(".localhost") || /^127\./.test(host) || host === "0.0.0.0") return false
+  if (/^\[(::1?|::ffff:(127\.|0\.0\.0\.0|7f)[^\]]*|0*:)/.test(host)) return false
+  return !steps(u.pathname) && !steps(url.split(/[?#]/)[0]!)
+}
+
+function linksOf(o: Record<string, unknown>, block: string, line: number, at: string): Link[] | undefined {
+  const v = o.links
+  if (v === undefined || v === null) return undefined
+  if (!Array.isArray(v) || !v.length) fail(block, line, `${at}: links must be a non-empty list of label and url`)
+  return v.map((x, i) => {
+    if (!x || typeof x !== "object" || Array.isArray(x)) fail(block, line, `${at}: link ${i + 1} must be a mapping of label and url`)
+    const bad = Object.keys(x).filter((f) => f !== "label" && f !== "url")
+    if (bad.length) fail(block, line, `${at}: link ${i + 1}: unknown field \`${bad[0]}\` (fields: label, url)`)
+    const label = text(x as Record<string, unknown>, "label", block, line, `${at} link ${i + 1}`, true)!
+    const url = text(x as Record<string, unknown>, "url", block, line, `${at} link ${i + 1}`, true)!
+    if (!linkUrlOk(url)) fail(block, line, `${at}: link ${i + 1}: url \`${url}\` must be an http(s) address that is not this machine, or a site-relative /path, with no ..`)
+    return { label, url }
+  })
+}
+
 /** `change`, when given: one of CHANGES; `existing` is the default and is not stored. */
 function changeOf(o: Record<string, unknown>, block: string, line: number, at: string): Change | undefined {
   const v = text(o, "change", block, line, at, false)?.toLowerCase()
   if (v === undefined) return undefined
   if (!(CHANGES as readonly string[]).includes(v)) fail(block, line, `${at}: change must be one of ${CHANGES.join(", ")}`)
   return v === "existing" ? undefined : (v as Change)
+}
+
+/** The frontmatter's `phases:`: ordered labels, comma separated, each once. */
+export function phasesOf(v: string | undefined): string[] {
+  const out = (v ?? "").split(",").map((x) => x.trim()).filter(Boolean)
+  const twice = out.find((x, i) => out.indexOf(x) !== i)
+  if (twice) throw new ArchitectureError(`frontmatter phases: ${twice} is named twice`)
+  return out
+}
+
+/** `phase`, when given: one of the page's declared phases. */
+function phaseOf(o: Record<string, unknown>, phases: string[], block: string, line: number, at: string): string | undefined {
+  const v = text(o, "phase", block, line, at, false)
+  if (v === undefined) return undefined
+  if (!phases.length) fail(block, line, `${at}: phase ${v} needs the phases the page declares, in its frontmatter (phases: today, U1, U2)`)
+  if (!phases.includes(v)) fail(block, line, `${at}: phase must be one of ${phases.join(", ")}`)
+  return v
+}
+
+/** `entry`, when given: true, or a short text naming who enters there; false or absent is no entry point. */
+function entryOf(o: Record<string, unknown>, block: string, line: number, at: string): true | string | undefined {
+  const v = o.entry
+  if (v === undefined || v === null || v === false) return undefined
+  if (v === true) return true
+  if (typeof v === "string" && v.trim()) return v.trim()
+  fail(block, line, `${at}: entry must be true or a short text naming who enters there`)
 }
 
 export function slugify(s: string): string {
@@ -135,6 +219,7 @@ export function parseArchitecture(src: string): ArchitectureDoc {
     offset = fm[0].split("\n").length - 1
   }
   const lines = body.split("\n")
+  const phases = phasesOf(frontmatter.phases)
   const components: Component[] = []
   const relations: { r: Relation; line: number }[] = []
   const parents: { c: Component; line: number }[] = []
@@ -210,6 +295,12 @@ export function parseArchitecture(src: string): ArchitectureDoc {
         }
         const change = changeOf(o, block, line, id)
         if (change) c.change = change
+        const phase = phaseOf(o, phases, block, line, id)
+        if (phase) { c.phase = phase; if (!change && phase !== phases[0]) c.change = "new" }
+        const entry = entryOf(o, block, line, id)
+        if (entry) c.entry = entry
+        const links = linksOf(o, block, line, id)
+        if (links) c.links = links
         components.push(c)
         if (parent) parents.push({ c, line })
       }
@@ -221,6 +312,10 @@ export function parseArchitecture(src: string): ArchitectureDoc {
         const r: Relation = { from: text(o, "from", block, line, at, true)!, to: text(o, "to", block, line, at, true)!, says: text(o, "says", block, line, at, false), via: text(o, "via", block, line, at, false) }
         const change = changeOf(o, block, line, `${r.from} → ${r.to}`)
         if (change) r.change = change
+        const phase = phaseOf(o, phases, block, line, `${r.from} → ${r.to}`)
+        if (phase) { r.phase = phase; if (!change && phase !== phases[0]) r.change = "new" }
+        const links = linksOf(o, block, line, `${r.from} → ${r.to}`)
+        if (links) r.links = links
         relations.push({ r, line })
       }
     } else if (block === "adrs") {
@@ -258,7 +353,7 @@ export function parseArchitecture(src: string): ArchitectureDoc {
         if (!LANGS[lang]) fail(block, line, `${id}: lang must be one of ${Object.keys(LANGS).join(", ")}`)
         const sig = o.signature
         if (typeof sig !== "string" || !sig.trim()) fail(block, line, `${id}: signature is required, as a block of code (signature: |)`)
-        ifaces.push({ i: { id, component: text(o, "component", block, line, id, true)!, kind: kind as Interface["kind"], lang, signature: sig.replace(/\n+$/, ""), contract: text(o, "contract", block, line, id, false), satisfies: strings(o, "satisfies", block, line, id) }, line })
+        ifaces.push({ i: { id, component: text(o, "component", block, line, id, true)!, kind: kind as Interface["kind"], lang, signature: sig.replace(/\n+$/, ""), contract: text(o, "contract", block, line, id, false), satisfies: strings(o, "satisfies", block, line, id), ...((ph) => (ph ? { phase: ph } : {}))(phaseOf(o, phases, block, line, id)), ...(o.links !== undefined ? { links: linksOf(o, block, line, id) } : {}) }, line })
       }
     } else if (block === "threads") {
       // answers wait for the whole page: an answer may name a component written further down
@@ -302,8 +397,13 @@ export function parseArchitecture(src: string): ArchitectureDoc {
     try { got = parseThreadAnswers(b.data, b.line, known) } catch (e) { if (e instanceof ThreadsError) throw new ArchitectureError(e.message); throw e }
     for (const [anchor, list] of Object.entries(got)) (threads[anchor] ??= []).push(...list)
   }
+  // code refs link to GitHub at the board's commit: the repository is owner/name, and a link needs the commit
+  if (frontmatter.repo !== undefined) {
+    if (!/^[A-Za-z0-9_.-]+\/[A-Za-z0-9_.-]+$/.test(frontmatter.repo)) throw new ArchitectureError(`frontmatter repo: \`${frontmatter.repo}\` must be <owner>/<name>, a GitHub repository`)
+    if (!/^[0-9a-f]{7,40}$/i.test(frontmatter.sha ?? "")) throw new ArchitectureError("frontmatter repo: needs sha:, the commit its code refs link to (7 to 40 hex digits)")
+  }
   const lang = frontmatter.lang === "fr" ? "fr" : "en"
-  return { frontmatter, title: title || "Architecture", lang, intro, sections, components, relations: relations.map((x) => x.r), adrs: adrs.map((x) => x.a), interfaces: ifaces.map((x) => x.i), threads, later }
+  return { frontmatter, title: title || "Architecture", lang, phases, intro, sections, components, relations: relations.map((x) => x.r), adrs: adrs.map((x) => x.a), interfaces: ifaces.map((x) => x.i), threads, later }
 }
 
 /** Whether a source asks for the architecture template: `template: architecture` in its frontmatter. */

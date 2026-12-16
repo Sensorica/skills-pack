@@ -17,12 +17,14 @@
  * stage's board (pm#74 b). Owned by `SoftwareDesign/Workflows/InterfacesBoard.md`. It speaks the Live contract of every
  * board (`.bar`, `#copyAll`, `#saved`, BRAINSTORM_KEY, window.brainstormAnswers, window.brainstormItems).
  */
+import { chantierMeta } from "../chantier.ts"
 import { readFileSync, writeFileSync } from "node:fs"
 import { basename, isAbsolute, join } from "node:path"
 import { escapeHtml, inline, render } from "../render/RenderMarkdown.ts"
 import { resolveTheme } from "../render/projectTheme.ts"
 import { iconLink, resolveIcon } from "../projectIcon.ts"
 import { SHARED_JS } from "../Board.ts"
+import { VIEWER_CSS, VIEWER_SCRIPT, viewerHtml } from "../render/DiagramViewer.ts"
 import { codeLink } from "../shared/codelink.ts"
 import { ERRS_HTML, ERRS_SCRIPT } from "../render/ErrorBanner.ts"
 import { pinsMarkup, pinsOn } from "../shared/pinkeys.ts"
@@ -36,6 +38,7 @@ import { parseArchitecture, type ArchitectureDoc, type Interface } from "../arch
 import type { Requirement } from "../requirements/parse.ts"
 import { type FileSpec, type InterfacesDoc, InterfacesError, parseInterfaces, traceFiles } from "./parse.ts"
 import { tableHtml, tablesFor } from "./human.ts"
+import { langOf } from "../shared/chrome.ts"
 
 const HERE = import.meta.dir
 
@@ -43,6 +46,9 @@ export type InterfacesOptions = { out: string; source: string; sourcePath?: stri
 
 const scriptJson = (v: unknown) => JSON.stringify(v).replaceAll("<", "\\u003c").replaceAll("\u2028", "\\u2028").replaceAll("\u2029", "\\u2029")
 
+/** A paragraph that opens on bold text is a lead: its bold opening is set as a small heading. Marked here, not
+ *  matched in CSS, because `strong:first-child` ignores text nodes and would also lift a bold word in mid-sentence. */
+export const markLeads = (html: string): string => html.replace(/<p><strong>/g, '<p class="lead"><strong>')
 
 /** The architecture source the frontmatter names, read from the source's own repository only: a repo-relative
  * `.md`, resolved through symlinks, never outside the git root, never on a public build. */
@@ -120,8 +126,20 @@ function headerHtml(f: FileSpec, i: Interface | undefined, known: Map<string, Re
 
 /** What a person reads before the code (pm#99): the file's own human: markdown, then the tables the template
  * reads out of a JSON Schema or a policy manifest. Empty when the file has neither: its code then opens. */
+/** A markdown table is as wide as its longest row; it scrolls inside its own wrapper instead of widening the page. */
+function scrollTables(html: string): string {
+  return html.replace(/<table\b[\s\S]*?<\/table>/g, (t) => `<div class="tscroll">${t}</div>`)
+}
+
 function humanHtml(f: FileSpec): string {
-  return (f.human ? `<div class="hprose">${render(f.human)}</div>` : "") + tablesFor(f.path, f.lang, f.code).map((t) => tableHtml(t, `f:${f.path}`)).join("")
+  return (f.human ? `<div class="hprose">${scrollTables(render(f.human))}</div>` : "") + tablesFor(f.path, f.lang, f.code).map((t) => tableHtml(t, `f:${f.path}`)).join("")
+}
+
+/** Each code line a human-table row came from, named by the row's first cell, so a comment there says which row. */
+function rowNames(f: FileSpec): Record<number, string> {
+  const out: Record<number, string> = {}
+  for (const t of tablesFor(f.path, f.lang, f.code)) for (const r of t.rows) if (r.line && !(r.line in out)) out[r.line] = (r.cells[0] ?? "").replace(/<[^>]+>/g, "").replace(/&lt;/g, "<").replace(/&gt;/g, ">").replace(/&quot;/g, '"').replace(/&amp;/g, "&").trim()
+  return out
 }
 
 export function buildInterfaces(src: string, opts: InterfacesOptions): string {
@@ -141,7 +159,7 @@ export function buildInterfaces(src: string, opts: InterfacesOptions): string {
   if (doc.threads) try { answers = parseThreadAnswers(doc.threads.data, doc.threads.line, anchors) } catch (e) { if (e instanceof ThreadsError) throw new InterfacesError(e.message); throw e }
   const cov = coverageOf(doc.files, ifaces, reqs)
   if (!opts.public) writeFileSync(opts.out.replace(/\.html$/, "") + ".issues.json", JSON.stringify({ source: opts.source, seeds: issueSeeds(doc.files, ifaces, reqs) }, null, 2) + "\n")
-  const t = resolveTheme(opts.out, { themeFile: opts.themeFile })
+  const t = resolveTheme(opts.out, { themeFile: opts.themeFile, lang: doc.frontmatter.lang })
   const theme = opts.public && isAbsolute(t.source) ? { ...t, source: basename(t.source) } : t
   const key = `brainstorm:${basename(opts.out)}`
   const title = doc.title.replace(/[*_`]/g, "") || "Interfaces"
@@ -155,7 +173,7 @@ export function buildInterfaces(src: string, opts: InterfacesOptions): string {
   const model = {
     title,
     source: opts.source,
-    files: doc.files.map((f) => ({ path: f.path, group: componentOf(f), status: f.status, header: headerHtml(f, f.interface ? byIface.get(f.interface) : undefined, known), human: humanHtml(f), lines: highlightLines(f.code, f.path), plain: f.code.split("\n"), test: f.test, interface: f.interface ?? null, seed: seedOf(f, ifaces, reqs), ...ideOf(f) })),
+    files: doc.files.map((f) => ({ path: f.path, group: componentOf(f), status: f.status, header: headerHtml(f, f.interface ? byIface.get(f.interface) : undefined, known), human: humanHtml(f), rows: rowNames(f), lines: highlightLines(f.code, f.path), plain: f.code.split("\n"), test: f.test, interface: f.interface ?? null, seed: seedOf(f, ifaces, reqs), ...ideOf(f) })),
     answers,
     cover: {
       interfaces: cov.interfaces.map((i) => ({ id: i.id, title: `${i.id} (${i.component})`, all: i.all })),
@@ -169,10 +187,10 @@ export function buildInterfaces(src: string, opts: InterfacesOptions): string {
   const lc = lifecycleOf(doc.frontmatter, { sourcePath: opts.sourcePath, out: opts.out })
   const gaps = cov.interfaces.filter((i) => !i.files.length).length + cov.musts.filter((m) => !m.files.length).length
   return `<!doctype html>
-<html lang="${escapeHtml(doc.frontmatter.lang || "en")}">
+<html lang="${langOf(doc.frontmatter.lang)}">
 <head>
 <meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="viewport" content="width=device-width, initial-scale=1">${chantierMeta(src)}
 <title>${escapeHtml(title)}</title>
 <!-- template: interfaces · theme: ${escapeHtml(theme.source)} · source: ${escapeHtml(opts.source)} -->
 ${iconLink(resolveIcon(opts.out, { iconFile: opts.iconFile }), opts.public)}
@@ -180,22 +198,25 @@ ${iconLink(resolveIcon(opts.out, { iconFile: opts.iconFile }), opts.public)}
 ${theme.css}
 ${MOTION_CSS}
 ${css}
+${VIEWER_CSS}
 </style>
 </head>
-<body class="interfaces">
+<body class="interfaces" data-lang="${langOf(doc.frontmatter.lang)}">
 <nav class="bar"><button type="button" class="name" id="toTop" title="back to the top (the coverage, the tree and the file)">${escapeHtml(title)}</button><span class="pill${gaps ? " warn" : " ok"}" id="gapN" title="interfaces and accepted Musts realised by no file">${gaps ? `${gaps} gap${gaps === 1 ? "" : "s"}` : "no gap"}</span><span class="pill" id="verdictN" title="files with your verdict"></span><span class="sp"></span><span id="saved"></span>${pins.button}<button class="btn" id="seeds" type="button" title="the accepted files as issue seeds, one per file with its test (JSON)">⬇ issue seeds</button><button class="btn" id="reset" type="button">reset</button><button class="btn" id="copyAll" type="button" title="Ctrl+Shift+Enter">copy my answers</button></nav>
 ${lc ? `<div class="lcwrap">${lifecycleHtml(lc)}</div>` : ""}
 ${coverageHtml(cov, archRead?.path ?? null, !!reqs)}
 <div class="ide">
 <aside class="side" id="side" aria-label="files"></aside>
-<main class="ed">${doc.intro ? `<details class="intro" id="intro" open><summary>About these contracts</summary>${render(doc.intro)}</details>` : ""}<div class="view" id="view"></div></main>
+<main class="ed">${doc.intro ? `<details class="intro" id="intro" open><summary>About these contracts</summary>${markLeads(render(doc.intro))}</details>` : ""}<div class="view" id="view"></div></main>
 </div>
 <footer class="status"><span>${doc.files.length} file${doc.files.length === 1 ? "" : "s"} · architecture <code>${escapeHtml(archRead?.path ?? "none")}</code></span><span class="sp"></span><span id="pos"></span><span class="dim">click or drag line numbers to comment · Alt+click a declaration · ] / [ files</span></footer>
+${viewerHtml()}
 ${pins.body}
 <div class="toast" id="toast"></div>
 ${ERRS_HTML}
 <script>${ERRS_SCRIPT}window.BRAINSTORM_KEY=${scriptJson(key)};window.IFACE_MODEL=${scriptJson(model)};${opts.drawer === false ? "window.BRAINSTORM_DRAWER=false;" : ""}</script>
 <script>
+${inlined("../shared/fuzzy.js")}
 ${inlined("../shared/editor.js")}
 ${SHARED_JS}
 ${inlined("../shared/threads.js")}
@@ -204,6 +225,9 @@ ${pins.js}
 </script>
 <script>
 ${inlined("interfaces.js")}
+</script>
+<script>
+${VIEWER_SCRIPT}
 </script>
 </body>
 </html>

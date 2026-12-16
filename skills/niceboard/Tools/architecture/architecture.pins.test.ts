@@ -9,5 +9,6 @@ pinCases({
   build: (src, out) => buildArchitecture(src, { out, source: "arch.md", noDiagrams: true }),
   src: readFileSync(join(import.meta.dir, "fixtures/sample.md"), "utf8"),
   target: "#AD1 .adr-head",
+  diagram: true,
   key: "adr:",
 })
