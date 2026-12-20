@@ -11,8 +11,8 @@
 ## Steps
 
 1. Re-walk `04-ResourceIndex.md` hubs (or equivalent ARG).
-2. Drive query: names containing `TEMPLATE` and `(S) TEMPLATE`; sort by modifiedTime; flag `- old`, HISTORICAL, ARCHIVED.
-3. Diff against `Templates/Catalog.md` — add missing living TEMPLATEs; mark historical; never omit living ones.
+2. Drive query: names containing `(S)` **or** `TEMPLATE`; sort by modifiedTime; flag `- old`, HISTORICAL, ARCHIVED.
+3. Diff against `Templates/Catalog.md` and `Praxis/Catalog.md` — add missing living TEMPLATEs and `(S)` praxis docs; mark historical; never omit living ones. `(S)` docs that are not TEMPLATEs belong in the praxis catalog.
 4. Update ArgIndex concept sources (`as_of` dates); regenerate JSON isomorphic to YAML.
 5. Refresh Excerpts for changed P0 concepts.
 6. Bump `Knowledge/VERSION` (patch for excerpt-only; minor for new concepts; major for authority/schema breaks).

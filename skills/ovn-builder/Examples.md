@@ -18,7 +18,13 @@ User: “Is our coop actually an OVN?”
 Route: DiagnoseOvnness.  
 Emit: evaluation profile, capture risks, HumanEscalation for ambiguous capture trajectory.
 
-## 4. Collaborative entrepreneurship
+## 4. Develop venture capacity / outreach
+
+User: “We need programmers and an outreach plan.”  
+Route: DevelopCapacity.  
+Emit: resource sort, outreach-plan.md grounded in `(S)` Outreach praxis, landing-path gaps, HumanEscalation if brand/capture/exclusion gates fire.
+
+## 5. Collaborative entrepreneurship
 
 User: “Help us pick a business model that fits p2p.”  
 Route: CollaborativeEntrepreneurship modes A (Enterprise Stack) and/or B (patterns).  
