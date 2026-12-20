@@ -2,6 +2,8 @@
 
 Policy: every living Sensorica Drive document whose name contains TEMPLATE is listed here for remix when launching a new OVN. Prefer Remix-tier genericized files when present; always keep Drive Source URLs.
 
+`(S)` foundational docs that are **not** TEMPLATEs live in `Praxis/Catalog.md`. Do not skip a living TEMPLATE because UpdateProtocol previously queried only some names.
+
 Tiers: **Remix** | **Link+describe** | **Historical** | **TODO**
 
 | Name | fileId | Drive URL | Tier | Skill path | Workflows |
@@ -31,7 +33,8 @@ Tiers: **Remix** | **Link+describe** | **Historical** | **TODO**
 | (S) TEMPLATE - Grant Funding Collaboration Alchemy | 1eh4SQNT4QPJQniphlbU5Bwsh0RHqH_uW_2Nk8gK9lgQ | https://docs.google.com/spreadsheets/d/1eh4SQNT4QPJQniphlbU5Bwsh0RHqH_uW_2Nk8gK9lgQ/edit | Remix notes | GrantFundingAlchemyNotes.md | CollaborativeEntrepreneurship, KickstartVenture |
 | (S) TEMPLATE - Funding Proposal | 1PKrrPkINWfwJxwWKxw8dPclrKBX957C4kz8FgVv5Abk | https://docs.google.com/document/d/1PKrrPkINWfwJxwWKxw8dPclrKBX957C4kz8FgVv5Abk/edit | Remix | FundingProposal.md | KickstartVenture, GenerateTemplatePack |
 | (S) TEMPLATE paper study report proposal | 14rSnbArrkj2psIxWewTWmGNIO_kVWjbwv28NF2GfSWM | https://docs.google.com/document/d/14rSnbArrkj2psIxWewTWmGNIO_kVWjbwv28NF2GfSWM/edit | Remix | PaperStudyReportProposal.md | GenerateTemplatePack |
-| (S) TEMPLATE - Communications for ventures | 12L_29ayAp-D7UpxF-Xo56PbBWdYRIQHZyulte3IwJEQ | https://docs.google.com/document/d/12L_29ayAp-D7UpxF-Xo56PbBWdYRIQHZyulte3IwJEQ/edit | Remix | VentureCommunications.md | CreateVenture, KickstartVenture |
+| (S) TEMPLATE - Communications for ventures | 12L_29ayAp-D7UpxF-Xo56PbBWdYRIQHZyulte3IwJEQ | https://docs.google.com/document/d/12L_29ayAp-D7UpxF-Xo56PbBWdYRIQHZyulte3IwJEQ/edit | Remix | VentureCommunications.md | CreateVenture, KickstartVenture, DevelopCapacity |
+| TEMPLATE - Building Capacity for ventures | 1aGzUwqUHMDQG29YnMzwgE6RVvV93vcPmso4ALLUeuGI | https://docs.google.com/document/d/1aGzUwqUHMDQG29YnMzwgE6RVvV93vcPmso4ALLUeuGI/edit | Link+describe | ../WorkPackagePlanning.md | CreateVenture, KickstartVenture, DevelopCapacity |
 | (S) TEMPLATE - Join venture form | 1Gmb7zPxZTPeQS8yoJoKTcKCrT8QEnS5rGVS9xIKU-UQ | https://docs.google.com/forms/d/1Gmb7zPxZTPeQS8yoJoKTcKCrT8QEnS5rGVS9xIKU-UQ/edit | Link+describe | (join-form field notes in VentureFolderSkeleton) | CreateVenture |
 | (S) TEMPLATE - OVN CUSTODIAN Agreement - old | 1l422fkADzWjNZkNZ91uGvB6OHAjpZt9Qmlcs_SL5YRQ | https://docs.google.com/document/d/1l422fkADzWjNZkNZ91uGvB6OHAjpZt9Qmlcs_SL5YRQ/edit | Historical | — do not prefer | — |
 | Exchange firm **agreement** TEMPLATE | — | — | TODO | ExchangeFirmAgreement.md stub | SetupCustodianAndExchange |

@@ -21,3 +21,6 @@
 | Network of networks | Federated OVNs / nested governance |
 | Holoptism | Horizontal and vertical transparency of activity and context |
 | Work package | Planning axis: Capacity, Deliverables, Dissemination, Process |
+| Capacity development | Grow an agent's ability to act; preferred over “capacity building” |
+| Outreach | Seeded many-to-many communication to attract resources or disseminate deliverables |
+| `(S)` doc | Foundational Sensorica Drive document; living praxis even when the name does not contain TEMPLATE |

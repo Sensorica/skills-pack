@@ -8,7 +8,8 @@
 ## Praxis
 
 - Sensorica — https://www.sensorica.co/ (historical precursor and living practice)
-- Google Drive TEMPLATEs and `(S)` structural documents — see `ovn-builder/Templates/Catalog.md` for per-file Source URLs
+- Google Drive TEMPLATEs — see `Templates/Catalog.md` for per-file Source URLs
+- Google Drive `(S)` foundational praxis, including `(S) Outreach - best practices and resource doc` — see `Praxis/Catalog.md`
 - Mature venture folders (PEP Master, Greens for Good, Nondominium) — structure patterns only
 
 ## Evaluation / entrepreneurship

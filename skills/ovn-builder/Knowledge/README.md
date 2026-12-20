@@ -6,3 +6,4 @@ Offline doctrine/praxis index for OvnBuilder.
 - `Excerpts/` — compressed excerpts
 - `UpdateProtocol.md` — how to refresh
 - `VERSION` — Knowledge pack semver (independent of skill version)
+- Living `(S)` praxis catalog: `../Praxis/Catalog.md`

@@ -1,7 +1,7 @@
 {
   "schema_version": 1,
-  "knowledge_version": "1.0.0",
-  "generated_at": "2026-11-03",
+  "knowledge_version": "1.1.0",
+  "generated_at": "2026-12-20",
   "authority_order": [
     "ovn_wiki",
     "living_praxis",
@@ -844,7 +844,141 @@
         "VentureFolderSkeleton.md"
       ],
       "related": [
-        "ovn.venture"
+        "ovn.venture",
+        "ovn.capacity",
+        "ovn.outreach"
+      ]
+    },
+    {
+      "id": "ovn.capacity",
+      "title": "Capacity and capacity development",
+      "layer": "doctrine",
+      "aliases": [
+        "capacity building",
+        "capacity development"
+      ],
+      "summary": "Capacity is an attribute of agents. Prefer capacity development. Human capacity grows through Outreach → Onboarding → Orientation → Support → Animation.",
+      "sources": [
+        {
+          "type": "ovn_wiki",
+          "title": "Capacity",
+          "url": "https://ovn.world/index.php?title=Capacity",
+          "as_of": "2026-12-20"
+        },
+        {
+          "type": "living_praxis",
+          "title": "TEMPLATE - Building Capacity for ventures",
+          "url": "https://docs.google.com/document/d/1aGzUwqUHMDQG29YnMzwgE6RVvV93vcPmso4ALLUeuGI/edit",
+          "as_of": "2026-12-20"
+        }
+      ],
+      "excerpt": "Excerpts/ovn.capacity.md",
+      "workflows": [
+        "DevelopCapacity",
+        "CreateVenture",
+        "KickstartVenture"
+      ],
+      "templates": [
+        "WorkPackagePlanning.md"
+      ],
+      "related": [
+        "ovn.outreach",
+        "ovn.onboarding",
+        "ovn.engagement",
+        "ovn.work_package_planning"
+      ]
+    },
+    {
+      "id": "ovn.outreach",
+      "title": "Outreach",
+      "layer": "praxis",
+      "aliases": [
+        "find contributors",
+        "capacity outreach"
+      ],
+      "summary": "Seeded many-to-many communication for capacity and dissemination. Attract → Apply → Retain. Combine broadcast, targeted, and stigmergic outreach.",
+      "sources": [
+        {
+          "type": "ovn_wiki",
+          "title": "Outreach",
+          "url": "https://ovn.world/index.php?title=Outreach",
+          "as_of": "2026-12-20"
+        },
+        {
+          "type": "living_praxis",
+          "title": "(S) Outreach - best practices and resource doc",
+          "url": "https://docs.google.com/document/d/1QjNXOmn2oshhsHaB60jh1j5xtjV22ckzk2c1mx2dQx4/edit",
+          "as_of": "2026-12-20"
+        }
+      ],
+      "excerpt": "Excerpts/ovn.outreach.md",
+      "workflows": [
+        "DevelopCapacity",
+        "CreateVenture",
+        "KickstartVenture"
+      ],
+      "templates": [
+        "OutreachBestPractices.md",
+        "VentureCommunications.md"
+      ],
+      "related": [
+        "ovn.capacity",
+        "ovn.onboarding",
+        "ovn.engagement",
+        "ovn.stigmergy",
+        "ovn.brand_rules_praxis"
+      ]
+    },
+    {
+      "id": "ovn.onboarding",
+      "title": "Onboarding",
+      "layer": "doctrine",
+      "aliases": [],
+      "summary": "Integrate new agents so they can take productive action. Also a culture filter. Different agent types need different funnels.",
+      "sources": [
+        {
+          "type": "ovn_wiki",
+          "title": "Onboarding",
+          "url": "https://ovn.world/index.php?title=Onboarding",
+          "as_of": "2026-12-20"
+        }
+      ],
+      "excerpt": "Excerpts/ovn.onboarding.md",
+      "workflows": [
+        "DevelopCapacity",
+        "CreateVenture"
+      ],
+      "templates": [],
+      "related": [
+        "ovn.capacity",
+        "ovn.outreach",
+        "ovn.engagement"
+      ]
+    },
+    {
+      "id": "ovn.engagement",
+      "title": "Engagement",
+      "layer": "doctrine",
+      "aliases": [],
+      "summary": "Keep enough redundancy per role that work completes when nobody is contracted to stay. Bite-size documented tasks raise participation.",
+      "sources": [
+        {
+          "type": "ovn_wiki",
+          "title": "Engagement",
+          "url": "https://ovn.world/index.php?title=Engagement",
+          "as_of": "2026-12-20"
+        }
+      ],
+      "excerpt": "Excerpts/ovn.engagement.md",
+      "workflows": [
+        "DevelopCapacity",
+        "KickstartVenture"
+      ],
+      "templates": [],
+      "related": [
+        "ovn.capacity",
+        "ovn.outreach",
+        "ovn.onboarding"
       ]
     },
     {

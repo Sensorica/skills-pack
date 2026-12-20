@@ -18,7 +18,7 @@ CreateVenture artifacts.
 `kickstart-plan.md`, RoomForPlanning fill notes
 
 ## Knowledge concepts
-`ovn.stigmergy`, `ovn.planning`, funding TEMPLATEs
+`ovn.stigmergy`, `ovn.planning`, `ovn.capacity`, `ovn.outreach`, funding TEMPLATEs
 
 ## Human gates
 - Escalate conflict-prone kickoffs and capital terms.
@@ -26,6 +26,7 @@ CreateVenture artifacts.
 ## Guidance
 Use RoomForPlanning, FundingProposal, GrantFundingAlchemyNotes, milestone + workpackage drawings from Catalog.
 Start contribution logging early (CasBenefitNotes).
+If skills or contributors are missing, run DevelopCapacity and ground outreach in `OutreachBestPractices.md` / `(S)` Outreach Drive URL.
 
 ## Failure / UNVERIFIED
 If Knowledge lacks a claim, mark UNVERIFIED / NEEDS SOURCE — do not invent doctrine or legal facts.
