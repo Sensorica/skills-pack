@@ -1,7 +1,7 @@
 {
   "schema_version": 1,
-  "knowledge_version": "1.1.0",
-  "generated_at": "2026-12-20",
+  "knowledge_version": "1.4.0",
+  "generated_at": "2026-12-28",
   "authority_order": [
     "ovn_wiki",
     "living_praxis",
@@ -85,7 +85,7 @@
       "aliases": [
         "Sensorica"
       ],
-      "summary": "Reference living OVN practice; cite for history and help, not as required user brand.",
+      "summary": "Reference living OVN practice; cite for history, examples, and help, not as required user brand. Inside Sensorica, operational work goes to SensoricaAffiliate.",
       "sources": [
         {
           "type": "sensorica_site",
@@ -108,11 +108,13 @@
       ],
       "excerpt": null,
       "workflows": [
-        "Orient"
+        "Orient",
+        "CallSensoricaAffiliate"
       ],
       "templates": [],
       "related": [
-        "ovn.definition"
+        "ovn.definition",
+        "companion.sensorica_affiliate"
       ]
     },
     {
@@ -152,7 +154,9 @@
       "related": [
         "ovn.project",
         "ovn.custodian",
-        "ovn.exchange_firm"
+        "ovn.exchange_firm",
+        "ovn.sponsor",
+        "ovn.service_vs_support"
       ]
     },
     {
@@ -469,7 +473,50 @@
       ],
       "related": [
         "ovn.custodian",
-        "ovn.commons"
+        "ovn.commons",
+        "ovn.fourth_sector"
+      ]
+    },
+    {
+      "id": "ovn.fourth_sector",
+      "title": "Fourth sector",
+      "layer": "doctrine",
+      "aliases": [
+        "4th sector",
+        "fourth sector",
+        "p2p sector"
+      ],
+      "summary": "Orthogonal socioeconomic sector for p2p / open / collaborative practice — nondominium property, collaborative entrepreneurs, stigmergic governance; not subsumed under private, public, or solidarity (3rd) sectors.",
+      "sources": [
+        {
+          "type": "ovn_wiki",
+          "title": "Fourth sector",
+          "url": "https://ovn.world/index.php?title=Fourth_sector",
+          "as_of": "2026-11-07"
+        },
+        {
+          "type": "living_praxis",
+          "title": "Fourth Sector rationale - Sensorica (Inspiration)",
+          "url": "https://docs.google.com/document/d/1RPZzvrLx1yy3_HeTYk7dhxyRnNmIk0O6GRC8zRBqbf4/edit",
+          "as_of": "2026-11-07"
+        }
+      ],
+      "excerpt": "Excerpts/ovn.fourth_sector.md",
+      "workflows": [
+        "Orient",
+        "CollaborativeEntrepreneurship",
+        "SetupCustodianAndExchange",
+        "DiagnoseOvnness",
+        "DesignGovernance"
+      ],
+      "templates": [],
+      "related": [
+        "ovn.nondominium",
+        "ovn.economic_model",
+        "ovn.definition",
+        "ovn.commons",
+        "ce.enterprise_stack",
+        "ce.pattern_library"
       ]
     },
     {
@@ -1031,6 +1078,208 @@
       "templates": [],
       "related": [
         "ovn.nondominium"
+      ]
+    },
+    {
+      "id": "ovn.sponsor",
+      "title": "Sponsor",
+      "layer": "doctrine",
+      "aliases": [
+        "support counterpart"
+      ],
+      "summary": "Support-relation counterpart of a Support venture; collaborative and non-transactional; often shares infrastructure; outcome intended for the commons. wiki:Sponsor is marked incomplete.",
+      "sources": [
+        {
+          "type": "ovn_wiki",
+          "title": "Sponsor",
+          "url": "https://ovn.world/index.php?title=Sponsor",
+          "as_of": "2026-12-22"
+        },
+        {
+          "type": "ovn_wiki",
+          "title": "Venture",
+          "url": "https://ovn.world/index.php?title=Venture",
+          "as_of": "2026-12-22"
+        }
+      ],
+      "excerpt": "Excerpts/ovn.sponsor.md",
+      "workflows": [
+        "CreateVenture",
+        "SetupCustodianAndExchange",
+        "DesignGovernance",
+        "Orient"
+      ],
+      "templates": [
+        "GovernanceCanvas.md"
+      ],
+      "related": [
+        "ovn.service_vs_support",
+        "ovn.stakeholder",
+        "ovn.custodian"
+      ]
+    },
+    {
+      "id": "ovn.stakeholder",
+      "title": "Stakeholder",
+      "layer": "doctrine",
+      "aliases": [],
+      "summary": "Agent with interest in a venture or OVN; may advocate, shield, or facilitate; acts are not logged contributions and not tied to benefit redistribution.",
+      "sources": [
+        {
+          "type": "ovn_wiki",
+          "title": "Stakeholder",
+          "url": "https://ovn.world/index.php?title=Stakeholder",
+          "as_of": "2026-12-22"
+        }
+      ],
+      "excerpt": "Excerpts/ovn.stakeholder.md",
+      "workflows": [
+        "DesignGovernance",
+        "Orient",
+        "SetupCustodianAndExchange"
+      ],
+      "templates": [
+        "GovernanceCanvas.md"
+      ],
+      "related": [
+        "ovn.sponsor",
+        "ovn.contribution"
+      ]
+    },
+    {
+      "id": "ovn.service_vs_support",
+      "title": "Service vs Support ventures",
+      "layer": "doctrine",
+      "aliases": [
+        "Client",
+        "Support venture",
+        "Service venture"
+      ],
+      "summary": "Service = transactional Client relation mediated by Custodian; Support = collaborative Sponsor relation. wiki:Client is a redlink.",
+      "sources": [
+        {
+          "type": "ovn_wiki",
+          "title": "Venture",
+          "url": "https://ovn.world/index.php?title=Venture",
+          "as_of": "2026-12-22"
+        },
+        {
+          "type": "ovn_wiki",
+          "title": "Sponsor",
+          "url": "https://ovn.world/index.php?title=Sponsor",
+          "as_of": "2026-12-22"
+        }
+      ],
+      "excerpt": "Excerpts/ovn.service_vs_support.md",
+      "workflows": [
+        "CreateVenture",
+        "SetupCustodianAndExchange",
+        "GenerateTemplatePack"
+      ],
+      "templates": [
+        "VentureGovernanceService.md",
+        "VentureGovernanceEndogenous.md"
+      ],
+      "related": [
+        "ovn.sponsor",
+        "ovn.venture",
+        "ovn.custodian"
+      ]
+    },
+    {
+      "id": "ovn.organizational_interface",
+      "title": "Organizational interface",
+      "layer": "doctrine",
+      "aliases": [
+        "interface"
+      ],
+      "summary": "Structural element that lets one activity context interact with another; legal structure is an interface with organizations, government, and market.",
+      "sources": [
+        {
+          "type": "ovn_wiki",
+          "title": "Organizational interface",
+          "url": "https://ovn.world/index.php?title=Organizational_interface",
+          "as_of": "2026-12-22"
+        }
+      ],
+      "excerpt": "Excerpts/ovn.organizational_interface.md",
+      "workflows": [
+        "SetupCustodianAndExchange",
+        "DesignGovernance",
+        "BootstrapNetwork"
+      ],
+      "templates": [],
+      "related": [
+        "ovn.legal_structure",
+        "ovn.custodian",
+        "ovn.exchange_firm"
+      ]
+    },
+    {
+      "id": "companion.sensorica_affiliate",
+      "title": "SensoricaAffiliate companion",
+      "layer": "praxis",
+      "aliases": [
+        "Sensorica skill",
+        "SensoricaAffiliate"
+      ],
+      "summary": "Operational Sensorica skill. Call when the agent operates inside Sensorica, including Sensorica grants. WriteGrant is the grant conductor. Grant trust/CAS design returns from DesignGrantPacket.",
+      "sources": [
+        {
+          "type": "complementary",
+          "title": "SensoricaAffiliate handoff contract",
+          "url": "https://www.sensorica.co/",
+          "as_of": "2026-12-22",
+          "notes": "Companion skill; not a wiki doctrine page"
+        }
+      ],
+      "excerpt": "Excerpts/companion.sensorica_affiliate.md",
+      "workflows": [
+        "CallSensoricaAffiliate",
+        "Orient",
+        "DesignGrantPacket"
+      ],
+      "templates": [],
+      "related": [
+        "ovn.sensorica_precursor",
+        "ovn.community_services"
+      ]
+    },
+    {
+      "id": "ovn.community_services",
+      "title": "Community Services / Community Support",
+      "layer": "doctrine",
+      "aliases": [
+        "Community Support",
+        "Community Services"
+      ],
+      "summary": "Mutualized peer help among ventures; Sensorica Community Support for funding, outreach, and collaborative entrepreneurship. Not a Client service. Inside Sensorica, operational work goes to SensoricaAffiliate.",
+      "sources": [
+        {
+          "type": "ovn_wiki",
+          "title": "Venture",
+          "url": "https://ovn.world/index.php?title=Venture",
+          "as_of": "2026-12-22"
+        },
+        {
+          "type": "sensorica_site",
+          "title": "Community support",
+          "url": "https://www.sensorica.co/products/community-support",
+          "as_of": "2026-12-22"
+        }
+      ],
+      "excerpt": "Excerpts/ovn.community_services.md",
+      "workflows": [
+        "CallSensoricaAffiliate",
+        "KickstartVenture",
+        "CollaborativeEntrepreneurship",
+        "Orient"
+      ],
+      "templates": [],
+      "related": [
+        "companion.sensorica_affiliate",
+        "ovn.venture",
+        "ovn.service_vs_support"
       ]
     }
   ],

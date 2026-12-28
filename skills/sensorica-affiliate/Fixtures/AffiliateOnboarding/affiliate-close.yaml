@@ -1,0 +1,16 @@
+schema_version: 1
+affiliate:
+  display_name: "Fixture Close"
+  affiliation_level: close
+  skills: []
+  interests: ["sensing"]
+  availability_note: "evenings"
+preferences:
+  preferred_ventures: []
+  language: en
+ovnbuilder:
+  installed: false
+  skill_path: ""
+writing_papers:
+  installed: false
+  skill_path: ""

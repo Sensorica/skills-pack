@@ -10,6 +10,9 @@ Contributions log + evaluation design; contribution types; transparency; portabi
 ## Constraints
 Infrastructure-agnostic CAS; prefer no-NRP TEMPLATE notes unless NRP chosen.
 
+## Environment gate
+CAS **design** stays here. Logging a contribution in the current Sensorica CAS is CallSensoricaAffiliate.
+
 ## Inputs
 Venture list; contribution types.
 

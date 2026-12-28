@@ -1,0 +1,18 @@
+schema_version: 1
+affiliate:
+  display_name: ""
+  affiliation_level: close   # unaffiliated | close | active | core | inactive
+  # active = freelancer / collaborative entrepreneur
+  # core = contribution-based stewardship in a venture or the network
+  skills: []
+  interests: []
+  availability_note: ""
+preferences:
+  preferred_ventures: []
+  language: en
+ovnbuilder:
+  installed: false
+  skill_path: ""
+writing_papers:
+  installed: false
+  skill_path: ""

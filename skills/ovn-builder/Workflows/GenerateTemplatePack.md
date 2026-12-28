@@ -12,6 +12,9 @@ Pack index with Remix fills + Drive URLs for every applicable Catalog entry.
 ## Constraints
 TPL7–TPL8 Catalog completeness; disclaimers; jurisdiction warning if empty.
 
+## Environment gate
+Generic template packs stay here. Remixing Sensorica TEMPLATEs into a living Sensorica venture is CallSensoricaAffiliate after the pack exists. Outside Sensorica, generalize identity (`SensoricaReference.md`).
+
 ## Inputs
 network.yaml; venture type.
 

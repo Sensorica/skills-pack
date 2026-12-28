@@ -2,6 +2,10 @@
 
 Organizations are complex. OVN wiki + this skill help you DIY; **experienced humans** swim the social and economic complexity. Sensorica has lived the OVN model since early 2011.
 
+## Community Support (inside Sensorica)
+
+When the agent operates inside Sensorica and an affiliate needs peer help for funding, outreach, or collaborative entrepreneurship, call sensorica-affiliate. Community Support is mutualized peer help, not OVN-support consulting and not a Client service: https://www.sensorica.co/products/community-support
+
 ## Primary help desk
 
 **OVN support (accredited specialists):**  

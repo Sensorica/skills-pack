@@ -35,7 +35,7 @@
     {
       "id": "aikido",
       "name": "Aikido",
-      "traditional": "Aikido is a Japanese martial art in which the strenght of an attacker is turned against the attacker. As a business model, Aikido allows a company to offer something diametrically opposed to the image and mindset of the competition.",
+      "traditional": "Aikido is a Japanese martial art in which the strenght of an attacker is used against himself. As a business model, Aikido allows a company to offer something diametrically opposed to the image and mindset of the competition.",
       "p2p_description": "Offer something diametrically opposed to the image and mindset of other actors in the ecosystem.",
       "material_distributed": "For example, DIY hardware is not distributed as a product and is highly customizable, thus changing the paradigm of market-based product distribution. This model of hardware production is very disruptive.",
       "examples": "",
@@ -217,7 +217,7 @@
     {
       "id": "fractional_ownership",
       "name": "Fractional Ownership",
-      "traditional": "Sharing of a certain asset class among a group of owners. Typically the asset is capital-intensive but is only required on an occasional basis. While the customer benefits from the owner's rights, the entire capital does not have to be provided by them alone.",
+      "traditional": "Sharing of a certain asset class among a group of owners. Typically the asset is capital-intensive but is only required on an occasional basis. While the customer benefits from the owner's rights, the entire capital does not have to be provided by him or her alone.",
       "p2p_description": "Share and mutualize, or help your beneficiaries to gain access to shared assets at low costs.",
       "material_distributed": "",
       "examples": "Ex. access to a Makerspace or a Fablab.",
@@ -303,7 +303,7 @@
     {
       "id": "ingredient_branding",
       "name": "Ingredient Branding",
-      "traditional": "This is the inclusion of a branded ingredient originating from different suppliers into a product. the user product is then advertised as containing the ingredient product and stressing the added value it brings to the customer.",
+      "traditional": "This is the inclusion of a branded ingredient originating from different suppliers into a product. The principal product is then advertised as containing the ingredient product and stressing the added value it brings to the customer.",
       "p2p_description": "Include an very well-known and prized ingredient in your offering. Your offering will be noticed for containing that special ingredient. This ingredient can also be immaterial (ex. fair trade label) and even intangible (ex. spiritual dimension).",
       "material_distributed": "",
       "examples": "",
@@ -487,7 +487,7 @@
     {
       "id": "pay_per_use",
       "name": "Pay Per Use",
-      "traditional": "In this model, the actual usage of a service or product is metered. The customer pays on the basis of what they effectively consume. The company is able to attract customers who whish to benefit from the additional flexibility, which might be priced higher.",
+      "traditional": "In this model, the actual usage of a service or product is metered. The customer pays on the basis of what he or she effectivelly consumes. The company is able to attract customers who whish to benefit from the additional flexibility, which might be priced higher.",
       "p2p_description": "The usage of your offering is metered and your benefit is in proportion to the use that your beneficiaries make of it. You offer flexibility to your beneficiaries.",
       "material_distributed": "",
       "examples": "",
@@ -630,7 +630,7 @@
       "id": "self_service",
       "name": "Self-service",
       "traditional": "A part of the value creation ois transferred to the customer in exchange for lower price of the service or product. This is particularly suited for process steps that add relatively little perceived value for the customer, but incur high costs. Customers benefit from efficiency and time savings, while putting in their own effort. This can also increase efficiency, since in some cases, the customer can execute a calue adding step more quickly and in a more target-oriented manner than the company.",
-      "p2p_description": "Transfer some processes that can generate high costs to you, to your beneficiaries (ex. assembly when you send them a kit). These transfered processes must not increase the valuation of your offer much. This increases efficiency, since the user can perform this process according to their needs.",
+      "p2p_description": "Transfer some processes that can generate high costs to you, to your beneficiaries (ex. assembly when you send them a kit). These transfered processes must not increase the valuation of your offer much. This increases efficiency, since the user can perform this process acording to his needs.",
       "material_distributed": "",
       "examples": "",
       "dependability_measures": "",
@@ -657,7 +657,7 @@
     {
       "id": "solution_provider",
       "name": "Solution Provider",
-      "traditional": "A full service provider offers total coverage of products and services in a particular domain, consolidated via a single point of contact. Special know-how is given to the customer in order to increase their efficiency and performance. By becoming a full service provider, a company can prevent revenue losses by extending their service and adding it to the product. Additionally, close contact with the customer allows great insight into the customer habits and needs, which can be used to improve the products and services.",
+      "traditional": "A full service provider offers total coverage of products and services in a particular domain, consolidated via a single point of contact. Special know-how is given to the customer in order to increase his or her efficiency and performance. By becoming a full service provider, a company can prevent revenue losses by extending their service and adding it to the product. Additionally, close contact with the customer allows great insight into the customer habits and needs, which can be used to improve the products and services.",
       "p2p_description": "Your offer covers everything in a specific domain, consolidated via a single point of entry. You provide special know-how, in order to increase efficiancy and performance. This model helps to prevent losses, extends your offerings. Also benefit from close relation with your beneficiaries, greater insight into their needs, which can be used as feedback.",
       "material_distributed": "",
       "examples": "",

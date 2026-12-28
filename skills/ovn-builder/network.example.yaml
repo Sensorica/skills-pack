@@ -6,6 +6,7 @@ network:
   mission: ""
   jurisdiction: ""
   disclaimer_locale: en
+  operating_environment: ""   # "" | sensorica | other — sensorica triggers SensoricaAffiliate handoff
   help_destinations:
     - name: OVN wiki
       url: https://ovn.world/

@@ -14,7 +14,9 @@ Network-of-networks / Network / Venture / Local — map decision rights, norms, 
 ## Canvas fields
 
 Purpose: {{purpose}}  
-Stakeholders: {{stakeholders}}  
+Interested parties: {{interested_parties}}  
+Wiki Stakeholders (interest without logged contribution): {{stakeholders}}  
+Sponsors / Clients (if any): {{sponsors_clients}}  
 Decision processes: {{decision_processes}}  
 Conflict paths: {{conflict_paths}}  
 Transparency surfaces: {{transparency}}  

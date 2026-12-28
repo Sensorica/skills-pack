@@ -1,6 +1,6 @@
 # Knowledge pack
 
-Offline doctrine/praxis index for OvnBuilder.
+Offline doctrine/praxis index for OvnBuilder. Knowledge pack 1.4.0 adds the Sensorica grant-conductor return path.
 
 - `ArgIndex.yaml` / `ArgIndex.json` — isomorphic concept index
 - `Excerpts/` — compressed excerpts

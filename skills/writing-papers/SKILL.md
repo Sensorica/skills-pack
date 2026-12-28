@@ -125,5 +125,6 @@ User: "Expand section 3 so it compares X with Y, and use sources/local/memo.md"
 ## Related skills
 
 - `ovn-builder`: OVN and P2P doctrine for pieces on those subjects.
+- `sensorica-affiliate`: Sensorica operational praxis, including grants and papers written inside Sensorica.
 - `isa`: an essay is a valid ISA subject; use it when the piece needs testable done-criteria beyond a brief.
 - `put-it-down`: capture a conversation into a page when the output is a note, not a piece.

@@ -7,7 +7,8 @@ Ventures plan along four **work packages** (align folder skeleton and living TEM
 | **Capacity** | Capacity / Building Capacity | Skills, tools, space, relationships needed to deliver. Outreach here sources skills and resources (`ovn.capacity`, `ovn.outreach`) |
 | **Deliverables** | Deliverables / R&D | Products, services, research outputs |
 | **Dissemination** | Dissemination / pipeline | Outreach for adoption, publishing, market/commons interface. Reuse the same outreach method as Capacity |
-| **Process** | Process / methodology | How the venture works day to day |
+| **Process** | Process / Process Maintenance / methodology | How the venture works day to day |
+| **Wrapping up** | Wrapping up | Close, archive, and hand off when a venture ends |
 
 ## Visual TEMPLATEs (Link+describe — remix by copy in Drive)
 

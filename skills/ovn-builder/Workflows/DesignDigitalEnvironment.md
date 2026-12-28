@@ -11,6 +11,9 @@ Feature matrix vs principles; stigmergy/visibility checks; example stacks with c
 ## Constraints
 INF*: features first; caveats on every example.
 
+## Environment gate
+Designing a new environment stays here. Navigating the current Sensorica environment is CallSensoricaAffiliate. Outside Sensorica, Sensorica tools are examples only (`SensoricaReference.md`).
+
 ## Inputs
 Existing tools; constraints.
 

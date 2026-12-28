@@ -10,6 +10,9 @@ Benefit dimensions sketch; algorithm/policy; fairness and capture checks.
 ## Constraints
 Disclaimer; no claim of legal sufficiency; reciprocity pattern not universal law.
 
+## Environment gate
+Benefit-algorithm design stays here, including when SensoricaAffiliate handed off the job. Cite 5% as Sensorica praxis unless the user’s network adopts it.
+
 ## Inputs
 CAS design; revenue contexts.
 

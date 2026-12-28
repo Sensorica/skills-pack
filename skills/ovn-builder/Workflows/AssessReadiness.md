@@ -11,6 +11,9 @@
 ## Constraints
 Evidence-based scores; mark UNVERIFIED.
 
+## Environment gate
+Readiness of a new or other OVN stays here. Sensorica affiliate next-step navigation is CallSensoricaAffiliate.
+
 ## Inputs
 Cause narrative; resource notes; community reach.
 

@@ -6,6 +6,8 @@
 4. **Complementary** — Sensorica/Multitude blogs, p2p Foundation wiki  
 5. **HISTORICAL / ARCHIVED / `- old`** — context only; do not prefer  
 
-Sensorica = precursor + help destination (`HelpHumans.md`), not required user brand.
+Sensorica = precursor + reference implementation + help destination (`HelpHumans.md`, `SensoricaReference.md`), not required user brand.
+
+When the agent operates inside Sensorica, operational how-to belongs to SensoricaAffiliate. OvnBuilder still owns OVN-form doctrine and design.
 
 When doctrine is missing from Knowledge: mark **UNVERIFIED / NEEDS SOURCE** — do not invent.

@@ -27,7 +27,8 @@ When a Human gate fires, emit:
 | Benefit weights / fairness disputes | Facilitator with CAS praxis; conflict mediation | DesignContributionAccounting, DesignBenefitRedistribution, DiagnoseOvnness |
 | Ethos / culture / exclusion | Network weaver; community facilitator | BootstrapNetwork, DesignGovernance, Orient |
 | Trust repair / conflict / fork | Social calibration; lived OVN conflict experience | DesignGovernance, DiagnoseOvnness, KickstartVenture |
-| Capital vs commons (sponsor capture) | Collaborative entrepreneur with OVN field experience | CollaborativeEntrepreneurship, DesignBenefitRedistribution, SetupCustodianAndExchange |
+| Capital vs commons (sponsor capture) | Collaborative entrepreneur with OVN field experience | CollaborativeEntrepreneurship, DesignBenefitRedistribution, SetupCustodianAndExchange, DesignGrantPacket |
+| Grant custody / partner payment path / funder IP | Lawyer-in-jurisdiction; host finance officer; OVN custodian experience | DesignGrantPacket, SetupCustodianAndExchange |
 | Physical lab / liability / co-funded equipment | Custodian + local ops | SetupCustodianAndExchange, Cofunding template |
 | Ambiguous OVNness / capture trajectory | P2P evaluation experience | DiagnoseOvnness |
 | Multi-party kickoff / work-party design | Facilitator; stigmergy+planning judgment | CreateVenture, KickstartVenture |

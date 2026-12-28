@@ -10,6 +10,9 @@ Bootstrap plan: roles skeleton, governance levels stub, environment feature map,
 ## Constraints
 Feature-first tools; no mandatory NRP product.
 
+## Environment gate
+Bootstrapping Sensorica-as-already-living is not this workflow; CallSensoricaAffiliate for Sensorica operations. Outside Sensorica, use Sensorica as a reference OVN (`SensoricaReference.md`).
+
 ## Inputs
 AssessReadiness output; jurisdiction if known.
 

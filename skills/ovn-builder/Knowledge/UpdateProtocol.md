@@ -19,6 +19,9 @@
 7. Note skill CHANGELOG if agent behavior changes; excerpt-only may skip skill bump.
 8. Check whether Exchange firm **agreement** TEMPLATE appeared — close TODO if found.
 9. Spot-check 10 doctrinal claims → ArgIndex.
+10. Re-read `wiki:Sponsor`, `wiki:Stakeholder`, `wiki:Organizational interface`, and `wiki:Venture#Service vs Support ventures`. Keep `wiki:Client` as a redlink until a page exists.
+11. Confirm SensoricaAffiliate companion pointers still match `SensoricaAffiliateHandoff.md`.
+12. Re-read `wiki:Venture#Funding ventures` and Sensorica `https://www.sensorica.co/products/community-support`. Keep Community Support distinct from Client service.
 
 ## Precedence
 

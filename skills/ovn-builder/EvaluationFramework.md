@@ -30,3 +30,7 @@ Use qualitative bands (strong / mixed / weak / absent) plus evidence citations. 
 ## Ethos / Truth-Value cross-check (SHOULD)
 
 When diagnosing, briefly note ethos alignment and whether value claims match observable contribution/benefit traces.
+
+## Sector placement (SHOULD)
+
+Locate the subject on **private / public / solidarity (3rd) / fourth** using property regime, governance, and organizational architecture (`FourthSector.md`, `ovn.fourth_sector`). OVN-like practice is expected in the **Fourth Sector** (nondominium, contribution-linked benefits, stigmergy / peer governance, collaborative entrepreneurship). Flag trajectories that capture the network into another sector’s box (e.g. private enclosure, solidarity legal-form subsumption, public dependency as identity) without denying legitimate **interfaces** (grants, exchange firms).

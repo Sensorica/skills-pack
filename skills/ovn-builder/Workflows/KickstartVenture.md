@@ -11,6 +11,9 @@ Stigmergy vs planning guidance; first deliverables; logging practice; funding op
 ## Constraints
 Balance stigmergy and planning; no mandatory crowdfunding vendor.
 
+## Environment gate
+If the environment is Sensorica, CallSensoricaAffiliate for living Sensorica kickstart, including Community Support when the venture needs peer help for funding, outreach, or collaborative entrepreneurship. Otherwise transpose Sensorica kickstart examples via `SensoricaReference.md`.
+
 ## Inputs
 CreateVenture artifacts.
 
