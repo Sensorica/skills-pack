@@ -31,25 +31,25 @@ User: “Help us pick a business model that fits p2p.”
 Route: CollaborativeEntrepreneurship modes A (Enterprise Stack) and/or B (patterns).  
 Emit: stack map with OVN checks; ranked patterns with adaptation rules; Fourth Sector / collaborative-entrepreneur framing; capital-governance human gate.
 
-## 5. SensoricaAffiliate handoff
+## 6. SensoricaAffiliate handoff
 
 User (inside Sensorica): “Help me join PEP Master and log my contribution.”  
 Route: CallSensoricaAffiliate.  
 Emit: `sensorica-affiliate-handoff.md`. Do not invent Sensorica Drive procedure.
 
-## 6. Sensorica as reference outside Sensorica
+## 7. Sensorica as reference outside Sensorica
 
 User: “Show us how a support venture works with a university, then adapt it to our network.”  
 Route: Orient or CreateVenture + `SensoricaReference.md`.  
 Emit: OVN-form pattern (Sponsor / Support venture), one Sensorica example, then a transposed design for the user’s network. Do not require Sensorica brand, Drive, or Discord.
 
-## 7. Grant design packet
+## 8. Grant design packet
 
 User (inside Sensorica): “SensoricaAffiliate needs a grant design packet for a trust scheme and contribution rewards.”  
 Route: DesignGrantPacket.  
 Emit: `grant-design-packet.md` with funder / host / partner / Sponsor kept distinct; trust objects as a proposal; budget exclusions; open decisions left open. Return to SensoricaAffiliate for funder-form mapping.
 
-## 8. Community Support
+## 9. Community Support
 
 User (inside Sensorica): “I need help funding Nondominium.”  
 Route: CallSensoricaAffiliate.  
